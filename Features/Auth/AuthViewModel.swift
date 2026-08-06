@@ -22,6 +22,18 @@ class AuthViewModel: ObservableObject {
     @Published var myIDPassData: String = ""
     @Published var requiredLegalDocuments: [LegalDocument] = []
     @Published var acceptedLegalTerms: Bool = false
+    /// True once `POST /auth/myid/session` has answered 201 for this user — the
+    /// moment the consent tick stops being a client-side boolean and becomes a
+    /// `LegalAcceptance` row. `accepted_legal_documents` is validated and written
+    /// by that one controller (`CreateMyIdSessionController.php:28-31,52-59,71-79`)
+    /// and echoed back in `data.legal.accepted_documents`.
+    ///
+    /// Nothing else in the flow records it. `POST /legal/acceptances` is the only
+    /// endpoint that exists for the purpose and it sits inside `identity.verified`
+    /// (`routes/api.php:163-165`), which a phone-only token cannot satisfy — so
+    /// there is no order of client calls that writes the row without MyID starting.
+    /// Read by `canSkipMyIDForNow`.
+    @Published private(set) var hasServerRecordedLegalAcceptance: Bool = false
 
     /// The agreement the welcome screen shows, before a phone number is typed.
     ///
@@ -162,6 +174,11 @@ class AuthViewModel: ObservableObject {
             myIDPassData = ""
             requiredLegalDocuments = []
             acceptedLegalTerms = false
+            // The rows are written against a user id, but the number about to be
+            // typed may be a different person's, and this flag is the client's only
+            // claim that they exist. It has to be re-earned by the next
+            // `myid/session`, not inherited from the session that just died.
+            hasServerRecordedLegalAcceptance = false
             // The welcome gate is about to be shown again, and a gate that comes
             // back pre-ticked is not a gate. The persisted acceptance survives —
             // it is the record of what was agreed, not the state of this control.
@@ -380,6 +397,28 @@ class AuthViewModel: ObservableObject {
 
     var canStartMyIDSession: Bool {
         acceptedLegalTerms && isMyIDBirthDateValid && isMyIDPassDataValid
+    }
+
+    /// Whether "Skip for now" may be offered at all.
+    ///
+    /// Skipping mints an `.authenticated` session on the phone-only token, and the
+    /// first `/me` after it is read for `legal.acceptance_required`
+    /// (`GetUserLegalStatusAction.php:34-41`). With no acceptance row written the
+    /// answer is `true` with a non-empty `required_documents`, so
+    /// `AppState.requiresLegalAcceptance` flips and `LegalReacceptanceView` covers
+    /// the whole window (`QarzQursApp.swift:293`) — and its Accept posts
+    /// `/legal/acceptances`, which is inside `identity.verified` and therefore
+    /// answers 403 for exactly as long as MyID has not been passed. The install is
+    /// then unusable, and the only exit is the one thing the person just declined.
+    /// So the skip must not exist before the row does.
+    ///
+    /// Second arm: a deployment that publishes no agreement at all.
+    /// `loadRequiredLegalDocuments` sets `acceptedLegalTerms` against an empty
+    /// document list only for `acceptance_required == false`, and `/me` computes its
+    /// answer from the same `ListRequiredLegalDocumentsAction` — so there is no row
+    /// that could be missing and no gate that can be raised.
+    var canSkipMyIDForNow: Bool {
+        hasServerRecordedLegalAcceptance || (requiredLegalDocuments.isEmpty && acceptedLegalTerms)
     }
 
     var canRequestOTP: Bool {
@@ -956,13 +995,31 @@ class AuthViewModel: ObservableObject {
     /// 403. This one skips those steps entirely and completes onboarding instead.
     ///
     /// What the person gets is a real but narrow session. A phone-only token
-    /// reaches `/me`, `/enums`, `/logout`, `DELETE /me` and the MyID routes, and
-    /// nothing else (`routes/api.php:121-159`) — so Home, Chats and Activity are
-    /// empty and every money action raises the identity gate that
-    /// `performAfterIdentityVerification` already owns. That is the honest
-    /// shape of "later", not a degraded one: the alternative was a wall.
+    /// reaches `/me`, `/enums`, `/logout`, `DELETE /me`, the two device-token
+    /// routes and the MyID routes, and nothing else (`routes/api.php:121-159`) —
+    /// so Home, Chats and Activity are empty and every money action raises the
+    /// identity gate that `performAfterIdentityVerification` already owns. That is
+    /// the honest shape of "later", not a degraded one: the alternative was a wall.
+    ///
+    /// **App Review note.** The guideline 1.2 safety controls are in that "nothing
+    /// else": `GET /reports/reasons`, `POST /reports` and the three `/me/blocks`
+    /// routes are all inside `identity.verified` (`routes/api.php:177-188`, under a
+    /// comment that says so on purpose), so in a skipped session every Report and
+    /// Block tap answers 403. Nobody who skips can exercise the controls Apple is
+    /// asking to see, and a reviewer cannot pass MyID — it wants a real Uzbek
+    /// passport and a liveness scan. Whether the 1.2 routes should move out from
+    /// behind the gate is a backend/product decision tracked separately; until it
+    /// lands, the demo-account notes in the Apple reply must say not to tap
+    /// "Skip for now".
     func skipMyIDForNow(appState: AppState) {
         guard case .onboarding = appState.sessionState else { return }
+        // The load-bearing precondition, not a formality: skipping before the
+        // acceptance row exists lands an authenticated session whose only visible
+        // control is a terms gate that 403s forever. `canSkipMyIDForNow` carries the
+        // whole argument. Both call sites already hide the button in that state, so
+        // this is the invariant restated where it is enforced rather than a branch
+        // the UI can reach.
+        guard canSkipMyIDForNow else { return }
         guard let token = tokenStore.getToken(), !token.isEmpty else {
             // No token means `verify-otp` never landed, so there is nothing to
             // carry into the app. Starting from the number is the only exit.
@@ -1062,6 +1119,12 @@ class AuthViewModel: ObservableObject {
             // the server may have moved past.
             PreAuthLegalAcceptanceStore.clear()
             legalTermsAcceptedBeforeSignIn = false
+            // Same 201, one further consequence: from here the account has a
+            // `LegalAcceptance` row, so leaving MyID for later can no longer strand
+            // the user behind a re-acceptance gate they have no route to satisfy.
+            // This is what makes "Skip for now" safe to offer on step 4 and never
+            // before it (`canSkipMyIDForNow`).
+            hasServerRecordedLegalAcceptance = true
             Analytics.track(
                 "auth_myid_session_created",
                 properties: myIDSDKDiagnosticProperties()
@@ -1223,6 +1286,10 @@ class AuthViewModel: ObservableObject {
         clearSensitiveMyIDState()
         requiredLegalDocuments = []
         acceptedLegalTerms = false
+        // This path exists to change the number, so the next OTP may authenticate a
+        // different user — for whom no acceptance row exists. Same reasoning as the
+        // `.signedOut` reset in `bootstrap`.
+        hasServerRecordedLegalAcceptance = false
         // The document set is being refetched, so the claim that step 3's toggle
         // came from the welcome gate has nothing to point at until it is.
         legalTermsAcceptedBeforeSignIn = false

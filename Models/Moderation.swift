@@ -367,11 +367,108 @@ enum BlockedContentMasking {
     }
 
     /// What a hidden field renders as.
-    static var placeholder: String { "content_hidden_blocked".localized }
+    static var placeholder: String { PlaceholderCopy.string("content_hidden_blocked") }
 
     /// The name of someone the viewer has blocked. Distinct from `placeholder`
     /// so a row still reads as a person rather than as a redacted note.
-    static var blockedPersonPlaceholder: String { "blocked_user_name_placeholder".localized }
+    static var blockedPersonPlaceholder: String {
+        PlaceholderCopy.string("blocked_user_name_placeholder")
+    }
+
+    /// What a hidden GROUP title renders as.
+    ///
+    /// A third placeholder, for the same reason `blockedPersonPlaceholder` is a
+    /// second one: a group is a container the viewer still has money in.
+    /// `effects.changes_balances` is `false` (handoff §13.8) — blocking the owner
+    /// leaves every obligation inside the group live, open and the viewer's to
+    /// settle — so collapsing every such group to one identical string turns the
+    /// Groups tab into rows that cannot be told apart, on exactly the screen the
+    /// viewer needs in order to pay. Numbering keeps the authored string off the
+    /// display AND keeps the container identifiable, which is the trade
+    /// `UserBlock.resolvedDisplayName` already makes with "User #45".
+    static func blockedGroupTitle(id: Int) -> String {
+        String(format: PlaceholderCopy.string("group_number_fallback"), id)
+    }
+
+    /// The placeholder copy, resolved for the language that is on DISK.
+    ///
+    /// `String.localized` funnels through `LocalizationManager.shared.localized`,
+    /// which reads `@Published var language` — a property the in-app switcher
+    /// writes on the main actor (`ProfileView.swift:34-35`). Every mask above runs
+    /// inside a `Decodable` initialiser, and those run off the main actor by
+    /// design (`APIClient.swift:10-11`), so `.localized` here was precisely the
+    /// cross-thread read this codebase already forbids. `storedLanguage`
+    /// (`LocalizationManager.swift:29-32`) is the documented accessor for it —
+    /// same value, read from `UserDefaults`, which is thread-safe — and
+    /// `APIClient.acceptLanguageHeader` (:226-231) and
+    /// `ProfileLegalSupport.pageURL` (:144-147) are its two existing users.
+    ///
+    /// KNOWN RESIDUE, weighed and accepted. Masking runs at DECODE, so whatever
+    /// this returns is baked into the stored model, and nothing in the app
+    /// refetches when the language changes: `language.didSet` only persists, and
+    /// `QarzQursApp.swift:331` re-renders the tree from the same cached models.
+    /// So a user who switches language sees already-decoded masked rows in the
+    /// PREVIOUS language until their next fetch. The alternative — keep a marker
+    /// in the model and localize at render — moves the decision back to the ~100
+    /// `Text` sites a user-authored string reaches, which is the failure this
+    /// whole design exists to prevent (see `Registry` above). The bug it buys is
+    /// a placeholder in the wrong language; the bug the alternative buys is a
+    /// render site somebody forgot and a slur on screen. Nothing is left UNmasked
+    /// either way. The clean close is a refetch on language change, which belongs
+    /// to whoever owns the picker, not to the decode boundary.
+    private enum PlaceholderCopy {
+        private static let lock = NSLock()
+        nonisolated(unsafe) private static var cachedLanguage: LocalizationManager.Language?
+        nonisolated(unsafe) private static var cache: [String: String] = [:]
+
+        static func string(_ key: String) -> String {
+            let language = LocalizationManager.storedLanguage
+
+            lock.lock()
+            if cachedLanguage != language {
+                // The switch invalidates every entry, not just the one asked for:
+                // they were all resolved against the language that just left.
+                cachedLanguage = language
+                cache = [:]
+            } else if let hit = cache[key] {
+                lock.unlock()
+                return hit
+            }
+            lock.unlock()
+
+            let resolved = resolve(key, in: language)
+
+            lock.lock()
+            // Only kept if the language has not moved again since the read above;
+            // a straggler would otherwise outlive the switch that invalidated it.
+            if cachedLanguage == language { cache[key] = resolved }
+            lock.unlock()
+
+            return resolved
+        }
+
+        /// The same chain `LocalizationManager.localized(key:language:)` walks —
+        /// the selected `.lproj`, then `en.lproj`, then the key itself. Spelled
+        /// out rather than called because that method is `private` and takes its
+        /// language from the published property instead of from an argument.
+        private static func resolve(
+            _ key: String,
+            in language: LocalizationManager.Language
+        ) -> String {
+            if let path = Bundle.main.path(forResource: language.rawValue, ofType: "lproj"),
+               let bundle = Bundle(path: path) {
+                let value = NSLocalizedString(key, tableName: nil, bundle: bundle, value: key, comment: "")
+                if value != key { return value }
+            }
+            guard let englishPath = Bundle.main.path(
+                forResource: LocalizationManager.Language.english.rawValue,
+                ofType: "lproj"
+            ), let englishBundle = Bundle(path: englishPath) else {
+                return key
+            }
+            return NSLocalizedString(key, tableName: nil, bundle: englishBundle, value: key, comment: "")
+        }
+    }
 
     /// The single decision every render site funnels through.
     ///

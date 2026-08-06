@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		072BD2E8027354E640CA0372 /* PairThreadModerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B07A71E0367FA4401D1A09 /* PairThreadModerationTests.swift */; };
 		EAA92912FBCF555499B64BE3 /* ModerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4F7B04E130C4C23E1C383F /* ModerationTests.swift */; };
 		9D4DC170E6AC9B1D2A434F74 /* PushPermissionPrimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 139DB299C6F765987EE66500 /* PushPermissionPrimer.swift */; };
 		1598BE4591AAE3BBC2E4DE34 /* ReportContentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D289F08DBFCC00BAE79C54F /* ReportContentSheet.swift */; };
@@ -225,6 +226,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A0B07A71E0367FA4401D1A09 /* PairThreadModerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairThreadModerationTests.swift; sourceTree = "<group>"; };
 		4D4F7B04E130C4C23E1C383F /* ModerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModerationTests.swift; sourceTree = "<group>"; };
 		139DB299C6F765987EE66500 /* PushPermissionPrimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushPermissionPrimer.swift; sourceTree = "<group>"; };
 		4D289F08DBFCC00BAE79C54F /* ReportContentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportContentSheet.swift; sourceTree = "<group>"; };
@@ -714,6 +716,7 @@
 		A10000000000000000000004 /* QarzQursTests */ = {
 			isa = PBXGroup;
 			children = (
+				A0B07A71E0367FA4401D1A09 /* PairThreadModerationTests.swift */,
 				4D4F7B04E130C4C23E1C383F /* ModerationTests.swift */,
 				A10000000000000000000002 /* AppCapabilitiesTests.swift */,
 				A20000000000000000000002 /* CashPaymentRecoveryTests.swift */,
@@ -1178,6 +1181,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				072BD2E8027354E640CA0372 /* PairThreadModerationTests.swift in Sources */,
 				EAA92912FBCF555499B64BE3 /* ModerationTests.swift in Sources */,
 				A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */,
 				A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */,

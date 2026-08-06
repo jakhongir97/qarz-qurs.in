@@ -1303,6 +1303,7 @@
 "content_hidden_blocked" = "Содержимое скрыто";
 "blocked_user_name_placeholder" = "Заблокированный пользователь";
 "user_number_fallback" = "Пользователь №%d";
+"group_number_fallback" = "Группа №%d";
 
 /* Report reasons — the seven ReportReason cases GET /reports/reasons ships today
    (Models/Moderation.swift:16-44). Rendered from here rather than from the

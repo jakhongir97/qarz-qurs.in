@@ -161,7 +161,8 @@ struct CashLoanAcceptanceDocument: Codable, Hashable {
         case cashHandover = "cash_handover"
     }
 
-    /// Hand-written only to withhold a blocked counterparty's memo text.
+    /// Hand-written only to withhold a blocked author's memo text — and only
+    /// when that author is someone other than the reader; see `memoAuthorId`.
     ///
     /// **Nothing else on this document is masked, deliberately.** It is the
     /// instrument the reader is about to sign, and `verified_name` is the
@@ -196,17 +197,80 @@ struct CashLoanAcceptanceDocument: Codable, Hashable {
         loanTerms = try container.decodeIfPresent(CashLoanDocumentTerms.self, forKey: .loanTerms)
         cashHandover = try container.decodeIfPresent(CashLoanDocumentHandover.self, forKey: .cashHandover)
 
-        // The memo is the request's own title and note, so its author is the
-        // party who is NOT the viewer. `participant_user_id` is the viewer by
-        // construction — the server renders one document per participant — so
-        // the other of lender/borrower is the author.
-        let viewerId = participantUserId
-        let counterpartyId = [loanTerms?.lender?.userId, loanTerms?.borrower?.userId]
-            .compactMap { $0 }
-            .first { $0 != viewerId }
         memo = try container
             .decodeIfPresent(CashLoanDocumentMemo.self, forKey: .memo)?
-            .masked(againstAuthor: counterpartyId)
+            .masked(againstAuthor: Self.memoAuthorId(
+                documentType: documentType,
+                participantUserId: participantUserId,
+                terms: loanTerms
+            ))
+    }
+
+    /// Who actually typed `memo.title` / `memo.note`, by document type.
+    ///
+    /// This is NOT "the party who is not `participant_user_id`". That derivation
+    /// is wrong for two of the three types the server can build, and the wrong
+    /// half blanks the READER'S OWN words on the instrument they are signing —
+    /// text whose `content_hash` was taken over the real string, which is the
+    /// "showing one text and signing another" failure this file forbids above.
+    /// `BuildCashLoanAcceptanceDocumentAction.php` decides it per producer:
+    ///
+    /// - `cash_loan_lender_handover_declaration` (`:44-57`) — participant is the
+    ///   lender, and `memo` is `nonBindingMemo($title, $note)` built from the
+    ///   arguments the LENDER typed into the review
+    ///   (`CreatePairCashLoanReviewAction.php:124-134`, echoed back verbatim at
+    ///   `CreatePairCashLoanRecordAction.php:181-191`). Author = lender = the
+    ///   reader. Masking here would blank the lender's own note back at them.
+    /// - `borrow_request_lender_handover_declaration` (`:87-99`) — participant is
+    ///   the lender, `memo` is `$borrowRequest->title/note`, and a borrow request
+    ///   is always created by the borrower (`CreatePairBorrowRequestAction.php:103`
+    ///   sets `$borrowerId = $actorId`). Author = borrower = the counterparty.
+    /// - `cash_loan_borrower_receipt_confirmation` (`:131-144`) — participant is
+    ///   the borrower, `memo` is again `$borrowRequest->title/note`. Author =
+    ///   borrower = the reader on the borrower-raised flow. See the caveat below
+    ///   for the lender-recorded flow.
+    ///
+    /// The three names are exhaustive: the evidence endpoint rejects any other
+    /// `document_type` outright (`GetCashLoanAgreementEvidenceAction.php:216-247`,
+    /// `$allowedDocumentTypes`), so an unrecognised type is not a live shape. It
+    /// returns nil rather than guessing a counterparty, because guessing wrong is
+    /// how the previous derivation blanked the reader's own words; the sentinel
+    /// and `serverFlagged` arms of `BlockedContentMasking.mask` still run.
+    ///
+    /// **Known residue — `cash_loan_borrower_receipt_confirmation` on the
+    /// lender-recorded flow.** There the borrow request was created by the LENDER
+    /// (`CreatePairCashLoanRecordAction.php:209-213` copies `$review->title/note`
+    /// into the row, `creator_id = actorId = lender`), so the memo is the
+    /// lender's words and a borrower who blocked the lender still sees them. The
+    /// receipt payload carries nothing that separates the two flows —
+    /// `initiation_type` and `creator_id` live on the enclosing borrow request,
+    /// not in the document — so closing it needs the author passed in from
+    /// `BorrowRequest.init(from:)`, which already resolves exactly this string's
+    /// author for the chat row (Models/Obligation.swift, `textAuthorId`). Erring
+    /// the other way is not neutral: it would blank a borrower's own request note
+    /// on the receipt they are signing, which is the defect this method fixes.
+    private static func memoAuthorId(
+        documentType: String?,
+        participantUserId: Int?,
+        terms: CashLoanDocumentTerms?
+    ) -> Int? {
+        guard let documentType else { return nil }
+        switch documentType {
+        case "cash_loan_lender_handover_declaration":
+            // `participant_user_id` is `$lender->id` on this producer (`:48`), so
+            // it is the same person and the better fallback when an older stored
+            // payload has no `loan_terms` to read the id out of.
+            return terms?.lender?.userId ?? participantUserId
+        case "borrow_request_lender_handover_declaration",
+             "cash_loan_borrower_receipt_confirmation":
+            // Read straight off `loan_terms.borrower.user_id` rather than off
+            // "whoever is not the participant": a stored payload missing
+            // `participant_user_id` used to make that comparison resolve to the
+            // LENDER and disable the mask on a blocked borrower's text entirely.
+            return terms?.borrower?.userId
+        default:
+            return nil
+        }
     }
 }
 
@@ -303,9 +367,20 @@ struct CashLoanDocumentMemo: Codable, Hashable {
     /// `may_modify_economic_terms == false`. The amount, the repayment terms and
     /// the parties' MyID names are left exactly as they are — see
     /// `CashLoanAcceptanceDocument.init(from:)`.
+    ///
+    /// There is deliberately no `guard isAuthorBlocked(authorId) else { return
+    /// self }` in front of this. The local blocked-id set is only one of the
+    /// three OR-ed signals `BlockedContentMasking.mask` weighs
+    /// (`Models/Moderation.swift:479-489`): an early return on it alone skips the
+    /// sentinel test, so a `[content_hidden_blocked]` the server ever starts
+    /// sending here would land on the label verbatim and break contract rule 13.
+    /// `/me/blocks` is fetched once per verified session
+    /// (`App/AppState.swift:184-186`), so a block taken on another device is
+    /// exactly the case where the sentinel is the only signal this device has.
+    /// `maskAuthored` already returns the value untouched when
+    /// nothing fires, so dropping the guard costs one comparison per field.
     func masked(againstAuthor authorId: Int?) -> CashLoanDocumentMemo {
-        guard BlockedContentMasking.isAuthorBlocked(authorId) else { return self }
-        return CashLoanDocumentMemo(
+        CashLoanDocumentMemo(
             title: BlockedContentMasking.maskAuthored(title, authorId: authorId),
             note: BlockedContentMasking.maskAuthored(note, authorId: authorId),
             binding: binding,

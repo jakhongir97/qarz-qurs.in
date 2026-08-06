@@ -1777,16 +1777,170 @@ final class AppCapabilitiesTests: XCTestCase {
 
     /// Nested and repeated structures are redacted too — a sensitive key inside
     /// an array of objects is exactly where a recursive walk gets forgotten.
+    ///
+    /// The fixture used to put its only secret in a nested DICTIONARY and give
+    /// the array `[{"code":…, "version":…}]`, asserting nothing but `version`'s
+    /// survival. `code` is redacted by the key list on any path, so deleting the
+    /// array branch of `redactedValue` outright — `return value` — left all
+    /// three assertions passing. A test that cannot fail is worse than no test,
+    /// so the secret now lives INSIDE the array element and its absence is what
+    /// is asserted.
     func testNetworkBodyRedactionReachesNestedValues() throws {
         let data = Data(
-            #"{"sdk":{"client_hash":"secret-hash","environment":"debug"},"documents":[{"code":"qarz_qurs_terms","version":"2026-08-05"}]}"#.utf8
+            #"{"sdk":{"client_hash":"secret-hash","environment":"debug"},"documents":[{"client_hash":"array-secret","version":"2026-08-05"}]}"#.utf8
         )
 
         let description = try XCTUnwrap(NetworkLogRedaction.sanitizedBodyDescription(data))
 
-        XCTAssertFalse(description.contains("secret-hash"))
+        XCTAssertFalse(description.contains("secret-hash"), "a secret in a nested object")
+        XCTAssertFalse(
+            description.contains("array-secret"),
+            "a secret inside an ARRAY ELEMENT — the walk must recurse through arrays, not just dictionaries"
+        )
         XCTAssertTrue(description.contains("debug"), "a non-sensitive sibling must survive")
-        XCTAssertTrue(description.contains("2026-08-05"))
+        XCTAssertTrue(
+            description.contains("2026-08-05"),
+            "a non-sensitive sibling INSIDE the array element must survive too"
+        )
+    }
+
+    /// `display_name`, both acceptance-document party names and the cash-handover
+    /// `verified_name` are as much PII as the `first_name`/`last_name` that were
+    /// already on the list. They sat one line below them in the same log entry,
+    /// which made the output read as complete while it was not: a contacts sync
+    /// printed the chosen name of the entire address book.
+    func testPersonNamesOnEveryWireKeyAreSensitive() throws {
+        [
+            "display_name",   // GET /me, /contacts §13.1, /users, /me/blocks, PUT /me/name
+            "creditor_name",  // acceptance_document.summary §7.3 — the other party's legal name
+            "debtor_name",    // acceptance_document.summary §7.3 — this party's legal name
+            "verified_name",  // cash handover counterparty, Models/CashLoan.swift:233
+            "name",           // ExpenseParticipant, Models/ExpenseBundle.swift:384
+            "first_name",
+            "last_name",
+            "full_name"
+        ].forEach { key in
+            XCTAssertTrue(NetworkLogRedaction.isSensitiveKey(key), key)
+        }
+
+        // A block hides words, never money — and neither does this log. Amount,
+        // currency, date, status and row id all have to survive, or the log stops
+        // being able to say which row the server objected to.
+        [
+            "amount", "amount_minor", "currency_code", "due_date",
+            "status", "balance", "id", "title", "version"
+        ].forEach { key in
+            XCTAssertFalse(NetworkLogRedaction.isSensitiveKey(key), key)
+        }
+
+        let body = Data(
+            #"{"display_name":"Yulduz","summary":{"creditor_name":"KARIMOV KARIM","debtor_name":"YULDUZ AZIZOVA","period":"August"},"amount":"125000.00","currency_code":"UZS","due_date":"2026-09-01","status":"PENDING"}"#.utf8
+        )
+        let description = try XCTUnwrap(
+            NetworkLogRedaction.sanitizedBodyDescription(body, isResponse: true)
+        )
+
+        XCTAssertFalse(description.contains("Yulduz"))
+        XCTAssertFalse(description.contains("KARIMOV KARIM"))
+        XCTAssertFalse(description.contains("YULDUZ AZIZOVA"))
+        XCTAssertTrue(description.contains("125000.00"))
+        XCTAssertTrue(description.contains("UZS"))
+        XCTAssertTrue(description.contains("2026-09-01"))
+        XCTAssertTrue(description.contains("PENDING"))
+    }
+
+    /// `sanitizedEndpointPath` strips the verification uuid out of the URL line,
+    /// and §2.5's success body then carried the SAME uuid back under a plain
+    /// `id` three lines down in the same log entry. Closing that loop must not
+    /// cost the row ids — `id` is an integer row number nearly everywhere in
+    /// this contract, including `user.id` in this very response.
+    func testVerificationCapabilityIDIsRedactedButRowIDsSurvive() throws {
+        let verificationID = "3f6c1a54-0000-4000-8000-abcdef012345"
+        let body = Data(
+            """
+            {"token":"new-bearer","user":{"id":43,"role":"user","identification_status":2},\
+            "verification":{"id":"\(verificationID)","provider":"myid","status":2,\
+            "result_code":"SUCCESS","comparison_value":"0.9950"}}
+            """.utf8
+        )
+
+        let description = try XCTUnwrap(
+            NetworkLogRedaction.sanitizedBodyDescription(body, isResponse: true)
+        )
+
+        XCTAssertFalse(
+            description.contains(verificationID),
+            "the uuid the URL sanitiser removes must not return under `verification.id`"
+        )
+        XCTAssertTrue(description.contains("43"), "`user.id` is a row number and must survive")
+        XCTAssertTrue(description.contains("myid"), "the shape is the point of the log")
+        XCTAssertFalse(description.contains("SUCCESS"))
+        XCTAssertFalse(description.contains("0.9950"))
+    }
+
+    /// The `code` exemption belongs to the error envelope, which §1.4 puts at the
+    /// top level. Threaded recursively it also spared every nested `code` —
+    /// including `agreements[].document_payload` (§11.10), a server-defined blob
+    /// whose keys this client does not control.
+    func testErrorCodeExemptionDoesNotReachNestedBlobs() throws {
+        let nested = Data(
+            #"{"data":{"agreements":[{"document_payload":{"code":"nested-should-not-print"}}]}}"#.utf8
+        )
+        let description = try XCTUnwrap(
+            NetworkLogRedaction.sanitizedBodyDescription(nested, isResponse: true)
+        )
+        XCTAssertFalse(description.contains("nested-should-not-print"))
+
+        // The envelope itself is untouched by the narrowing — this is the whole
+        // reason the exemption exists.
+        let envelope = Data(#"{"message":"Nope.","code":"identity.verification_required"}"#.utf8)
+        let envelopeDescription = try XCTUnwrap(
+            NetworkLogRedaction.sanitizedBodyDescription(envelope, isResponse: true)
+        )
+        XCTAssertTrue(envelopeDescription.contains("identity.verification_required"))
+    }
+
+    /// The non-JSON branch printed 2000 raw characters with no redaction at all.
+    /// Two reachable ways a secret landed there: a top-level JSON scalar (the
+    /// JSON parse is deliberately without `.fragmentsAllowed`, so a bare quoted
+    /// token failed it), and a debug/WAF page echoing the request headers.
+    func testNonJSONBodiesAreRedactedAndBounded() throws {
+        let scalar = Data("\"3f6c1a54-0000-4000-8000-abcdef012345\"".utf8)
+        let scalarDescription = try XCTUnwrap(NetworkLogRedaction.sanitizedBodyDescription(scalar))
+        XCTAssertFalse(
+            scalarDescription.contains("3f6c1a54"),
+            "a top-level JSON scalar has no key to test, so its value must be omitted"
+        )
+
+        let gatewayPage = """
+        <!DOCTYPE html>
+        <html><head><title>504 Gateway Time-out</title></head>
+        <body>Denied request: GET /me
+        Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.signature
+        </body></html>
+        """
+        let pageDescription = try XCTUnwrap(
+            NetworkLogRedaction.sanitizedBodyDescription(Data(gatewayPage.utf8))
+        )
+        XCTAssertFalse(pageDescription.contains("eyJhbGciOiJIUzI1NiJ9"))
+        XCTAssertTrue(
+            pageDescription.contains("504 Gateway Time-out"),
+            "the gateway's own diagnosis is why anyone reads this line"
+        )
+
+        let echoedLine = "Denied: GET /auth/verify?otp=123456&locale=uz Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.a.b"
+        let echoDescription = try XCTUnwrap(
+            NetworkLogRedaction.sanitizedBodyDescription(Data(echoedLine.utf8))
+        )
+        XCTAssertFalse(echoDescription.contains("123456"))
+        XCTAssertFalse(echoDescription.contains("eyJhbGciOiJIUzI1NiJ9"))
+        XCTAssertTrue(echoDescription.contains("locale=uz"), "a harmless parameter must survive")
+
+        let flood = String(repeating: "x", count: 4000)
+        let floodDescription = try XCTUnwrap(
+            NetworkLogRedaction.sanitizedBodyDescription(Data(flood.utf8))
+        )
+        XCTAssertLessThan(floodDescription.count, 700, "a one-line 4KB body must not print whole")
     }
 
     /// `code` is a credential in a REQUEST — the OTP, and the MyID one-time code —
@@ -1806,9 +1960,16 @@ final class AppCapabilitiesTests: XCTestCase {
         )
         XCTAssertTrue(responseDescription.contains("identity.myid.request_failed"))
     }
-// The fence ends here. Only the two tests above need it — `NetworkLogRedaction`
-// itself lives inside `#if DEBUG` (APIClient.swift:344). `ProfileLegalSupport`
-// does not, so fencing its tests meant a Release-configuration run silently
+// The fence ends here, and it covers EVERY test above it in this block — the
+// count has grown since it was written and the comment said "the two tests
+// above". They all need it: `NetworkLogRedaction` is itself declared inside the
+// `#if DEBUG` that opens the debug-logging section of `Core/APIClient.swift`
+// (`APIClient.swift:486`; the comment cited `:344`, which has not been that
+// fence for several commits), so naming the type at all fails to compile in a
+// Release configuration.
+//
+// The fence stops here rather than running on, because `ProfileLegalSupport` is
+// NOT DEBUG-only: fencing its tests meant a Release-configuration run silently
 // dropped them and still exited 0.
 #endif
 

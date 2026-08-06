@@ -194,11 +194,18 @@ struct VerifyOTPView: View {
                         metrics: metrics,
                         action: openSupport
                     )
-                } else if let onSkip {
+                } else if let onSkip, viewModel.canSkipMyIDForNow {
                     // Not offered on a §2.5 terminal refusal: that wall means this
                     // phone belongs to a different verified person, and dropping
                     // such an account into the app would be answering an identity
                     // conflict by ignoring it. Support is the only move there.
+                    //
+                    // `canSkipMyIDForNow` is true throughout this step by
+                    // construction — reaching it at all took a 201 from
+                    // `myid/session`, which is what writes the legal acceptance the
+                    // skipped session will be asked for. Stated rather than assumed,
+                    // because the cost of being wrong is a permanently walled install
+                    // (`AuthViewModel.canSkipMyIDForNow`).
                     AuthSecondaryButton(
                         title: "skip_for_now".localized,
                         metrics: metrics,

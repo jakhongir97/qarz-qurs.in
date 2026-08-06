@@ -508,10 +508,38 @@ enum NetworkLogRedaction {
             "invitelink"
         ].contains { normalized.contains($0) }
         || [
+            // Every wire key in this contract that carries a PERSON'S NAME.
+            // `first_name`/`last_name`/`full_name` were listed and the rest were
+            // not, so the log read as complete while printing the same person one
+            // line further down:
+            //   `display_name`  — `GET /me`, `GET /contacts` (§13.1), `GET /users`,
+            //                     `GET /me/blocks`, and sent by `PUT /me/name`
+            //                     (`Models/User.swift:455`,
+            //                     `Models/Moderation.swift:228`,
+            //                     `Features/ContactsViewModel.swift:32`). A contacts
+            //                     sync prints the chosen name of the whole address book.
+            //   `creditor_name`,
+            //   `debtor_name`   — `acceptance_document.summary` (§7.3), i.e. BOTH
+            //                     parties' MyID legal names, on every debt/expense
+            //                     show carrying a pending acceptance row
+            //                     (`Models/Obligation.swift:1087-1088`).
+            //   `verified_name` — the counterparty's MyID legal name on a cash
+            //                     handover (`Models/CashLoan.swift:233`).
+            //   `name`          — a participant's name. No response in the handoff
+            //                     uses a bare `name` for a label or an enum, so this
+            //                     is always a person here
+            //                     (`Models/ExpenseBundle.swift:384`).
+            // Exact matches, not substrings: `currency_code`-style keys and any
+            // future `*_name` label must not be swept up by a `contains("name")`.
+            "name",
             "firstname",
             "lastname",
             "middlename",
             "fullname",
+            "displayname",
+            "verifiedname",
+            "creditorname",
+            "debtorname",
             "birthdate",
             "dateofbirth",
             "gender",
@@ -562,58 +590,200 @@ enum NetworkLogRedaction {
             .replacingOccurrences(of: "%3credacted%3e", with: "<redacted>")
     }
 
-    /// `isResponse` spares the error envelope's machine `code`.
+    /// Parent keys whose plain `id` child is a one-time capability rather than a
+    /// row number.
     ///
-    /// `isSensitiveKey` treats "code" as a credential, which is right for a
-    /// REQUEST — that is the OTP and the MyID one-time code. Applied to a
-    /// response it redacted the one field the log exists to show: a 400 printed
-    /// as `{"code": "<redacted>", "message": "Unable to confirm the MyID session."}`,
+    /// `sanitizedEndpointPath` exists for one reason: to turn
+    /// `/auth/myid/verifications/{id}/complete` into `<redacted>`. But §2.5
+    /// answers that call with `{"token": …, "user": …, "verification": {"id":
+    /// "<uuid>", …}}` — key is a plain `id`, so the log entry stripped the uuid
+    /// from its URL line and printed the same uuid back three lines down under
+    /// `Result:`. The URL sanitiser closed nothing on its own.
+    ///
+    /// Scoped to the enclosing key on purpose. `id` is an integer row number
+    /// nearly everywhere in this contract (`user.id` in this very response,
+    /// `debt.id`, `participants[].id`), and blanket-redacting it would hide the
+    /// one field that says WHICH row a response is about — the opposite of what
+    /// this log is for.
+    private static let capabilityIDParentKeys: Set<String> = [
+        "verification",
+        "verifications"
+    ]
+
+    /// The body, printed in full shape with every sensitive VALUE replaced.
+    ///
+    /// A field COUNT is useless when the thing you are debugging is WHICH field
+    /// the server objected to, so the shape is printed whole and only values are
+    /// replaced — the same `isSensitiveKey` list the URL and header sanitisers
+    /// use, applied recursively. A passport number, a bearer token or a MyID
+    /// one-time code never reaches the console; `{"message": …, "code":
+    /// "identity.myid.request_failed"}` does.
+    ///
+    /// There is no Release arm in here and there must not be one: this whole
+    /// enum sits inside the `#if DEBUG` that opens at `APIClient.swift:486`, so
+    /// a Release build never reaches this function and never puts a request or
+    /// response body in the device log, whatever its keys. (The `#else` bodies
+    /// that used to sit here returned `"<JSON object N fields omitted>"` and
+    /// friends. Nested inside an outer `#if DEBUG` they could not compile under
+    /// any configuration, while reading exactly as if a live Release path
+    /// existed.)
+    ///
+    /// `isResponse` spares the error envelope's machine `code`. `isSensitiveKey`
+    /// treats "code" as a credential, which is right for a REQUEST — that is the
+    /// OTP and the MyID one-time code. Applied to a response it redacted the one
+    /// field the log exists to show: a 400 printed as
+    /// `{"code": "<redacted>", "message": "Unable to confirm the MyID session."}`,
     /// hiding `identity.myid.request_failed` from the person reading the log to
     /// find exactly that. Responses do not carry one-time codes; requests do.
     static func sanitizedBodyDescription(_ data: Data?, isResponse: Bool = false) -> String? {
         guard let data, !data.isEmpty else { return nil }
 
         if let object = try? JSONSerialization.jsonObject(with: data) {
-#if DEBUG
-            // A field COUNT is useless when the thing you are debugging is which
-            // field the server objected to. The shape is printed in full and
-            // only sensitive VALUES are replaced — same `isSensitiveKey` list the
-            // URL and header sanitisers use, applied recursively — so a passport
-            // number, a bearer token or a MyID one-time code still never reaches
-            // the console, while `{"message": …, "code": "identity.myid.request_failed"}`
-            // does.
-            //
-            // DEBUG only. A Release build must not put request or response
-            // bodies in the device log at all, whatever their keys.
             return prettyPrinted(redacting: object, isResponse: isResponse)
-#else
-            if let dictionary = object as? [String: Any] {
-                return "<JSON object \(dictionary.count) fields omitted>"
-            }
-            if let array = object as? [Any] {
-                return "<JSON array \(array.count) items omitted>"
-            }
-            return "<JSON scalar omitted>"
-#endif
+        }
+
+        // The parse above is without `.fragmentsAllowed`, so a top-level JSON
+        // scalar — a bare quoted string, which is exactly the shape a lone token
+        // or capability arrives in — fails it and used to fall through to the
+        // free-text branch below and print verbatim. Re-parsing with fragments
+        // allowed is how that case gets recognised. A scalar carries no key to
+        // put to `isSensitiveKey`, so its value is omitted rather than guessed
+        // at; this is the branch the old dead `#else` arm named and never
+        // reached.
+        if (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) != nil {
+            return "<JSON scalar \(data.count)B omitted>"
         }
 
         if let text = String(data: data, encoding: .utf8) {
-#if DEBUG
-            // A non-JSON body is usually an HTML error page or a proxy's plain
-            // text, and its first line is the whole diagnosis.
-            return text.count > 2000 ? String(text.prefix(2000)) + "…" : text
-#else
-            _ = text
-            return "<non-JSON text \(data.count)B omitted>"
-#endif
+            return plainTextPreview(text, byteCount: data.count)
         }
         return "<binary \(data.count)B omitted>"
     }
 
-#if DEBUG
+    /// How much of a non-JSON body is worth printing.
+    ///
+    /// This branch used to emit 2000 raw characters with no redaction of any
+    /// kind. A Laravel/Ignition debug page, or a proxy/WAF page that echoes the
+    /// request it denied, echoes the request HEADERS with it — so
+    /// `Authorization: Bearer …` went to the console whole, from the one branch
+    /// the key walk cannot reach.
+    private static let plainTextPreviewLimit = 500
+
+    /// A non-JSON body is an HTML error page or a proxy's plain text. It has no
+    /// keys to walk, so redaction here works on SHAPE: cut to the line that
+    /// carries the diagnosis, then scrub credential-shaped runs out of what is
+    /// left, using the same `isSensitiveKey` list as the JSON walk so the rule
+    /// keeps one owner. The byte count travels along so nobody reads the preview
+    /// as the whole body.
+    private static func plainTextPreview(_ text: String, byteCount: Int) -> String {
+        let lines = text.components(separatedBy: .newlines)
+        let firstLine = lines
+            .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+
+        var preview = String(firstLine.prefix(plainTextPreviewLimit))
+        // Cut BEFORE scrubbing, so the regex work is bounded by this constant
+        // rather than by whatever a minified 2MB error page decided to put on
+        // one line — this runs on the thread that just took the response.
+        if firstLine.count > plainTextPreviewLimit {
+            preview += "…"
+        }
+        if preview.hasPrefix("<"), let title = htmlTitle(in: text) {
+            preview += " <title>\(title)</title>"
+        }
+
+        let scrubbed = redactedFreeText(preview)
+        guard !scrubbed.isEmpty else {
+            return "<non-JSON \(byteCount)B, no printable first line>"
+        }
+        return "<non-JSON \(byteCount)B> \(scrubbed)"
+    }
+
+    /// The document title of an HTML error body. `<!DOCTYPE html>` is a true
+    /// statement about the response and a useless one, while gateways and WAFs
+    /// put the actual diagnosis ("504 Gateway Time-out") in the title — so a
+    /// first-line-only preview of markup would say nothing but "not JSON".
+    /// Bounded to the head of the document: this runs on the response thread.
+    private static func htmlTitle(in text: String) -> String? {
+        let head = String(text.prefix(8000))
+        guard let range = head.range(
+            of: #"<title[^>]*>[^<]{0,200}</title>"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) else {
+            return nil
+        }
+        let tag = head[range]
+        guard let contentStart = tag.firstIndex(of: ">"),
+              let closingTag = tag.range(of: "</", options: .backwards) else {
+            return nil
+        }
+        let inner = tag[tag.index(after: contentStart)..<closingTag.lowerBound]
+        let trimmed = inner.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The two shapes a credential takes in text that has no JSON structure:
+    /// `Key: value` — one header per line, value running to the end of the line,
+    /// which is how an echoed request block is printed — and `key=value`, which
+    /// is an echoed request line or a form body. Group 1 is the key, group 2 the
+    /// value; the key is put to `isSensitiveKey`, so this shares its list with
+    /// the JSON walk and the query-string sanitiser instead of keeping a second
+    /// one that would drift.
+    private static let freeTextPairPatterns: [String] = [
+        #"(?im)^[ \t]*([A-Za-z][A-Za-z0-9_-]*)[ \t]*:[ \t]*(.+)$"#,
+        #"([A-Za-z][A-Za-z0-9_-]*)=([^&\s"'<>]+)"#
+    ]
+
+    private static func redactedFreeText(_ text: String) -> String {
+        // A bare `Bearer eyJ…` with no header name in front of it: a quoted curl
+        // line, or a proxy naming the credential it just rejected. The pair
+        // patterns below cannot see this one — there is no key next to it.
+        var scrubbed = text.replacingOccurrences(
+            of: #"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"#,
+            with: "Bearer <redacted>",
+            options: .regularExpression
+        )
+        for pattern in freeTextPairPatterns {
+            scrubbed = redactingSensitivePairs(in: scrubbed, pattern: pattern)
+        }
+        return scrubbed
+    }
+
+    /// Replaces group 2 wherever group 1 is a sensitive key. Rebuilt over
+    /// `NSString` offsets because that is the coordinate space
+    /// `NSRegularExpression` reports in, and a body can carry any UTF-16.
+    private static func redactingSensitivePairs(in text: String, pattern: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let source = text as NSString
+        var rebuilt = ""
+        var cursor = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            let keyRange = match.range(at: 1)
+            let valueRange = match.range(at: 2)
+            guard keyRange.location != NSNotFound,
+                  valueRange.location != NSNotFound,
+                  valueRange.location >= cursor,
+                  isSensitiveKey(source.substring(with: keyRange)) else {
+                continue
+            }
+            rebuilt += source.substring(
+                with: NSRange(location: cursor, length: valueRange.location - cursor)
+            )
+            rebuilt += "<redacted>"
+            cursor = valueRange.location + valueRange.length
+        }
+        guard cursor > 0 else { return text }
+        return rebuilt + source.substring(from: cursor)
+    }
+
     /// The JSON with every sensitive value replaced, printed over several lines.
     private static func prettyPrinted(redacting object: Any, isResponse: Bool) -> String {
-        let redacted = redactedValue(object, isResponse: isResponse)
+        let redacted = redactedValue(
+            object,
+            isResponse: isResponse,
+            isTopLevel: true,
+            parentKey: ""
+        )
         guard JSONSerialization.isValidJSONObject(redacted),
               let data = try? JSONSerialization.data(
                 withJSONObject: redacted,
@@ -625,21 +795,51 @@ enum NetworkLogRedaction {
         return text
     }
 
-    private static func redactedValue(_ value: Any, isResponse: Bool) -> Any {
+    private static func redactedValue(
+        _ value: Any,
+        isResponse: Bool,
+        isTopLevel: Bool,
+        parentKey: String
+    ) -> Any {
         if let dictionary = value as? [String: Any] {
             return dictionary.reduce(into: [String: Any]()) { result, entry in
-                let isErrorCode = isResponse && normalizeKey(entry.key) == "code"
-                result[entry.key] = (!isErrorCode && isSensitiveKey(entry.key))
+                let normalized = normalizeKey(entry.key)
+                // The exemption belongs to the ERROR ENVELOPE, and §1.4 puts that
+                // envelope at the top level — `{message, code, errors}` is what
+                // `ServerErrorPayload` decodes. Threading `isResponse` down the
+                // whole tree handed the exemption to every nested `code` as well,
+                // including `agreements[].document_payload` (§11.10): a
+                // server-defined blob whose keys this client does not control, so
+                // a `code` appearing inside one would have printed unredacted.
+                let isErrorEnvelopeCode = isResponse && isTopLevel && normalized == "code"
+                let isCapabilityID = normalized == "id"
+                    && capabilityIDParentKeys.contains(parentKey)
+                let isSensitive = (!isErrorEnvelopeCode && isSensitiveKey(entry.key))
+                    || isCapabilityID
+                result[entry.key] = isSensitive
                     ? "<redacted>"
-                    : redactedValue(entry.value, isResponse: isResponse)
+                    : redactedValue(
+                        entry.value,
+                        isResponse: isResponse,
+                        isTopLevel: false,
+                        parentKey: normalized
+                    )
             }
         }
         if let array = value as? [Any] {
-            return array.map { redactedValue($0, isResponse: isResponse) }
+            // Elements inherit the ARRAY's key rather than losing it: the parent
+            // of every `{"id": …}` inside `verifications` is `verifications`.
+            return array.map {
+                redactedValue(
+                    $0,
+                    isResponse: isResponse,
+                    isTopLevel: false,
+                    parentKey: parentKey
+                )
+            }
         }
         return value
     }
-#endif
 }
 
 private final class NetworkDebugLogger {
@@ -661,6 +861,10 @@ private final class NetworkDebugLogger {
     private let orderLock = NSLock()
     private let emissionLock = NSLock()
     private var nextOrder = 0
+    /// The ceiling on ANY single logged value — query string, request body and
+    /// response body all pass through `truncated`. Generous on purpose: an error
+    /// body is a few hundred bytes and must never be cut, so this exists only to
+    /// stop a list endpoint from turning one log entry into a console flood.
     private let bodyPreviewLimit = 20_000
 
     private init() {}
@@ -685,7 +889,18 @@ private final class NetworkDebugLogger {
         if trace.isVoid {
             lines.append("Result: -")
         } else if let responseBodyPreview = NetworkLogRedaction.sanitizedBodyDescription(data, isResponse: true) {
-            appendMultilineValue(label: "Result:", value: responseBodyPreview, to: &lines)
+            // Through `truncated`, not straight to the lines. Printing the body
+            // instead of a field count made `bodyPreviewLimit` matter and at the
+            // same time stopped reaching it: the only remaining caller was the
+            // query-string branch, so `GET /enums` (76 currencies) and
+            // `GET /pairs/{pair}/history?limit=50` dumped their whole
+            // pretty-printed payload through one `print()`, holding
+            // `emissionLock` on the thread that just took the response.
+            appendMultilineValue(
+                label: "Result:",
+                value: truncated(responseBodyPreview),
+                to: &lines
+            )
         } else {
             lines.append("Result: -")
         }
@@ -782,7 +997,12 @@ private final class NetworkDebugLogger {
         }
 
         if (try? JSONSerialization.jsonObject(with: httpBody)) != nil {
-            return NetworkLogRedaction.sanitizedBodyDescription(httpBody) ?? "<JSON body omitted>"
+            // Same cap as the query-string branch above and the response below:
+            // a bulk request body (a contacts sync posts the whole address book)
+            // is as long as any list response.
+            return truncated(
+                NetworkLogRedaction.sanitizedBodyDescription(httpBody) ?? "<JSON body omitted>"
+            )
         }
 
         if let text = String(data: httpBody, encoding: .utf8)?

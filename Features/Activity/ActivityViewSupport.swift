@@ -203,6 +203,68 @@ struct ActivityItemPresentation {
     var overdue: ObligationOverduePresentation?
 }
 
+/// The two strings on a balance row that name somebody, decided again at the
+/// moment they are rendered or written to disk.
+///
+/// `MeBalanceItem` masks inside its `Decodable` initialiser
+/// (`Models/MeBalanceItem.swift:192-242`), which is the right boundary — it is one
+/// edit per model instead of one per `Text` — but it fixes the answer at FETCH
+/// time. `ModerationStore.block()` writes `BlockedContentMasking.Registry` and
+/// posts nothing; no screen in this tab refetches `/me/balances` on a block. So
+/// every row already in memory keeps the name it was decoded with until the next
+/// fetch. Re-asking the registry here costs a set lookup and can only ever add
+/// masking, never remove it: `maskAuthoredName` is idempotent, and an
+/// already-masked value contains no name to leak back.
+///
+/// Only fields whose subject is a specific, identified person go through this.
+/// The title column does not, and must not — the row carries no author id, so the
+/// only id available would be the counterparty's, and applying it would blank the
+/// viewer's OWN titles on every row they share with a blocked person. See the
+/// title slot in `makeCSV` below.
+private enum ActivityBlockedTextSupport {
+    /// The counterparty column/line.
+    ///
+    /// `counterparty.user_id` is the one id on the row that is a person by
+    /// construction: wepay app/Domain/Users/Actions/ListCurrentUserBalanceItemsAction.php:189-199
+    /// derives it from `creditor_id` or `debtor_id` per direction, so it is never
+    /// the viewer and never a third party.
+    static func counterpartyName(for item: MeBalanceItem) -> String? {
+        BlockedContentMasking.maskAuthoredName(
+            item.counterpartyFullName,
+            authorId: item.counterpartyUserId
+        )
+    }
+
+    /// The scope column/line.
+    ///
+    /// A PAIR scope's title *is* the counterparty's name server-side
+    /// (`:219-222`), so it gets the same live re-check. A GROUP scope's title is
+    /// the group's own and belongs to the owner, whom this payload does not name —
+    /// `groupTitlesByScopeId` is how a caller that can reach the app's group cache
+    /// supplies the already-redacted title; callers that cannot pass nothing and
+    /// get the row's own string, which is what every balance surface shows today.
+    static func scopeTitle(
+        for item: MeBalanceItem,
+        groupTitlesByScopeId: [Int: String] = [:]
+    ) -> String? {
+        switch item.scopeType {
+        case .pair:
+            return BlockedContentMasking.maskAuthoredName(
+                item.scopeTitle,
+                authorId: item.counterpartyUserId
+            )
+        case .group:
+            guard let scopeId = item.scopeId,
+                  let resolved = groupTitlesByScopeId[scopeId] else {
+                return item.scopeTitle
+            }
+            return resolved
+        case .none:
+            return item.scopeTitle
+        }
+    }
+}
+
 enum ActivityItemPresentationSupport {
     static func make(
         obligation: Obligation,
@@ -258,8 +320,15 @@ enum ActivityItemPresentationSupport {
     private static func detailText(for item: MeBalanceItem?) -> String? {
         guard let item else { return nil }
 
+        // Both names come from `ActivityBlockedTextSupport`, not from the item
+        // directly, so a block taken this session lands on the next render of this
+        // row instead of on the next fetch. Masking before the de-duplication
+        // below is deliberate: once a pair scope's title and the counterparty
+        // resolve to the same placeholder they collapse to one part, rather than
+        // printing "You owe Blocked user · in Blocked user".
+        let counterpartyName = ActivityBlockedTextSupport.counterpartyName(for: item)
         var parts: [String] = []
-        if let counterparty = normalizedText(item.counterpartyFullName) {
+        if let counterparty = normalizedText(counterpartyName) {
             switch item.balanceType {
             case .pay:
                 parts.append(String(format: "activity_detail_you_owe".localized, counterparty))
@@ -270,8 +339,8 @@ enum ActivityItemPresentationSupport {
             }
         }
 
-        if let scopeTitle = normalizedText(item.scopeTitle),
-           scopeTitle != normalizedText(item.counterpartyFullName) {
+        if let scopeTitle = normalizedText(ActivityBlockedTextSupport.scopeTitle(for: item)),
+           scopeTitle != normalizedText(counterpartyName) {
             parts.append(String(format: "activity_detail_in_scope".localized, scopeTitle))
         }
 
@@ -447,10 +516,23 @@ enum ActivityCSVExportSupport {
 
     /// `truncatedAtRowCap` is the server's per-direction ceiling when the ledger hit
     /// it, and nil when the file holds everything.
+    ///
+    /// `groupTitlesByScopeId` is what the app calls each GROUP scope, keyed by
+    /// `scope.id`. It exists because this file is held to a stricter standard than
+    /// the screen it is made from. A row on screen is transient and one tap from
+    /// the Groups tab, which already renders a blocked owner's group as
+    /// "Group #12" (`Models/Group.swift:97-104`); a CSV is written to disk, handed
+    /// to a share sheet, and read in a spreadsheet months later, where nothing
+    /// corrects it. `/me/balances` sends no `owner_id`, so the balance row cannot
+    /// make that call itself (`MeBalanceItem.groupScopeTitle`) — the caller
+    /// resolves it from `GroupTitleCache` and passes it in. Empty map means the
+    /// group cache is cold, and the row's own title is used: a file that omits the
+    /// scope tells the reader less than one that names it.
     static func makeCSV(
         obligations: [Obligation],
         itemByObligationID: [Int: MeBalanceItem],
-        truncatedAtRowCap: Int? = nil
+        truncatedAtRowCap: Int? = nil,
+        groupTitlesByScopeId: [Int: String] = [:]
     ) -> String {
         var rows: [String] = [row(headerFields)]
 
@@ -463,6 +545,20 @@ enum ActivityCSVExportSupport {
             let currencyCode = item?.displayCurrencyCode
                 ?? MoneyCodec.normalizedCurrencyCode(obligation.currencyCode)
                 ?? "UZS"
+            // Both re-decided against the live blocked set rather than taken off
+            // the decoded row — see `ActivityBlockedTextSupport`. The ledger in
+            // memory was decoded when its page was fetched, which for the case
+            // that matters ("block them, then export") is before the block
+            // existed. Hoisted out of the row literal below so the type checker
+            // sees twelve plain `String`s.
+            let counterpartyField: String = item
+                .flatMap(ActivityBlockedTextSupport.counterpartyName(for:)) ?? ""
+            let scopeField: String = item.flatMap {
+                ActivityBlockedTextSupport.scopeTitle(
+                    for: $0,
+                    groupTitlesByScopeId: groupTitlesByScopeId
+                )
+            } ?? ""
 
             rows.append(
                 row([
@@ -478,8 +574,17 @@ enum ActivityCSVExportSupport {
                     obligation.sourceType.title,
                     obligation.status.title,
                     directionText(for: item),
-                    item?.counterpartyFullName ?? "",
-                    item?.scopeTitle ?? "",
+                    counterpartyField,
+                    scopeField,
+                    // The title column is NOT re-checked, and that is the invariant
+                    // rather than an omission. The row carries no author id —
+                    // `ListCurrentUserBalanceItemsAction.php:225-252` selects
+                    // `source_author_id` for its own masking (`:212-217`) and does
+                    // not emit it — so the only id available to re-check against is
+                    // the counterparty's, and using it would blank titles the
+                    // VIEWER wrote on every row they share with a blocked person.
+                    // The server has already masked this string against the true
+                    // author, and the decode kept the sentinel out of it.
                     presentation.title,
                     // The wire already speaks major units with two decimals
                     // ("50000.00"); a spreadsheet column has to match it, not

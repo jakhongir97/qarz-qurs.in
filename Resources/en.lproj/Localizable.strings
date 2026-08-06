@@ -1517,6 +1517,7 @@
 "content_hidden_blocked" = "Content hidden";
 "blocked_user_name_placeholder" = "Blocked user";
 "user_number_fallback" = "User #%d";
+"group_number_fallback" = "Group #%d";
 
 /* Report reasons — the seven ReportReason cases GET /reports/reasons ships today
    (Models/Moderation.swift:16-44). Rendered from here rather than from the

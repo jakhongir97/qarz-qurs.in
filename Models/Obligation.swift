@@ -810,14 +810,20 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     let targetAmountMinor: Int?
     let sourceTotals: [SourceTotal]?
     let sourceItems: [SourceItem]?
-    /// Whether this document's authored text is withheld from the viewer.
+    /// Whether ANY party this document names is blocked by the viewer.
     ///
     /// Derived entirely on the client: unlike a debt or a consolidation row, the
     /// document blob carries no `content_hidden` key, because
     /// `BuildObligationAcceptanceDocumentAction::withHash` hashes the payload it
     /// built and `FormatObligationConsolidationProposalAction.php:53` embeds it
-    /// untouched — no `maskPayload` call ever reaches inside it. See
-    /// `init(from:)` for why the decision is taken against both parties.
+    /// untouched — no `maskPayload` call ever reaches inside it.
+    ///
+    /// Deliberately NOT the masking decision for `summary`. It is the fallback
+    /// for values the payload attributes to nobody — `source_items[]`, and any
+    /// summary key this build does not know. Everything the document does
+    /// attribute is masked against its own author, and the parties' legal names
+    /// are not masked at all; see `summaryMasking(...)` and
+    /// `maskedSummaryValue(...)`.
     let contentHidden: Bool
 
     enum CodingKeys: String, CodingKey {
@@ -887,16 +893,33 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         targetAmountMinor = try container.decodeIfPresent(Int.self, forKey: .targetAmountMinor)
         sourceTotals = try container.decodeIfPresent([SourceTotal].self, forKey: .sourceTotals)
 
-        // Masked against BOTH parties, because the document never names the
-        // author of any single line.
+        // `hidden` is the WHOLE-DOCUMENT rule: any party this document names is
+        // blocked by the viewer. It governs `source_items[]` and nothing else.
         //
-        // `summary` is built by `BuildObligationAcceptanceDocumentAction::basePayload`
-        // (:170-176) from `title`, `note`, `period`, `creditor_name` and
-        // `debtor_name` — one party's words plus BOTH parties' names, in one
-        // blob, with no per-field attribution. A consent document is a two-party
-        // artifact, so the only people who could have written any of it are the
-        // two it names; hiding it when either is blocked is the only rule that
-        // does not require attribution the payload does not carry. Ids the
+        // It used to govern `summary` as well, and that was wrong in both
+        // directions on the one screen where being wrong costs the most — the
+        // sheet the reader is about to sign:
+        //
+        //   * it blanked `creditor_name` AND `debtor_name` together, so a reader
+        //     who blocked their counterparty was asked to accept an obligation
+        //     whose document could no longer say which side of the debt they
+        //     were on;
+        //   * it blanked `title` on a consolidation proposal THE READER
+        //     THEMSELVES composed, the moment they blocked the reviewer.
+        //
+        // The payload has carried the attribution to fix that all along.
+        // `BuildObligationAcceptanceDocumentAction::basePayload` (:170-176)
+        // sends `creditor_id`/`debtor_id` (:161-162) beside the two names, and
+        // `debt.creator_id`/`expense.creator_id` (:113, :60) beside the
+        // title/note/period it copied off that row;
+        // `BuildPairObligationConsolidationPreviewAction` sends `requester_id`
+        // (:163) beside the title that requester typed. `summaryMasking(...)`
+        // reads them; `maskedSummaryValue(...)` applies them per key.
+        //
+        // `hidden` survives for `source_items[]` because those values genuinely
+        // name no author: the titles and periods are selected out of BOTH
+        // parties' source obligations with no per-row author id
+        // (`BuildPairObligationConsolidationPreviewAction.php:264-291`). Ids the
         // document might state are all consulted, and the viewer's own id among
         // them costs nothing: the server refuses a self-block
         // (`422 moderation.block_self`, handoff §13.8), so it is never in the set.
@@ -915,7 +938,7 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         // anywhere in the target. Nothing recomputes a hash over `summary`, so
         // redacting it for display cannot break an acceptance. `contentHash`
         // itself is never touched.
-        let hidden = Self.authoredTextHidden(
+        let hidden = Self.anyNamedPartyBlocked(
             partyIds: [
                 creditorId,
                 debtorId,
@@ -929,7 +952,16 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
             ]
         )
         contentHidden = hidden
-        summary = Self.decodeSummary(from: container, hidden: hidden)
+        summary = Self.decodeSummary(
+            from: container,
+            masking: Self.summaryMasking(
+                documentType: documentType,
+                requesterId: requesterId,
+                debt: debt,
+                expense: expense,
+                anyPartyBlocked: hidden
+            )
+        )
         // handoff §13.8.1 row 4: `acceptance_document.source_items[].title` is
         // one of the four surfaces the server still returns verbatim. The local
         // `hidden` rather than `self.contentHidden` because a closure may not
@@ -939,8 +971,91 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     }
 
     /// True when any party this document names is blocked by the viewer.
-    private static func authoredTextHidden(partyIds: [Int?]) -> Bool {
+    ///
+    /// The last resort, not the default: it is the right answer only for a value
+    /// the payload attributes to nobody. Anything the document DOES attribute is
+    /// masked against its own author — see `summaryMasking(...)`.
+    private static func anyNamedPartyBlocked(partyIds: [Int?]) -> Bool {
         partyIds.contains { BlockedContentMasking.isAuthorBlocked($0) }
+    }
+
+    /// Who wrote each authored value in `summary`, resolved once per document.
+    ///
+    /// Three decisions rather than one flag, because the two producers attribute
+    /// different subsets of the same key set.
+    private struct SummaryMasking {
+        /// The party who typed `title` and `note` is blocked by the viewer.
+        let authoredHidden: Bool
+        /// The party who typed `period` is blocked. Separate from
+        /// `authoredHidden` because only one of the two producers has a single
+        /// author for it.
+        let periodHidden: Bool
+        /// Fallback for a value this build cannot attribute to anybody.
+        let unattributedHidden: Bool
+
+        /// The pre-attribution rule, kept for payloads that carry no author id.
+        static func unattributable(_ hidden: Bool) -> SummaryMasking {
+            SummaryMasking(
+                authoredHidden: hidden,
+                periodHidden: hidden,
+                unattributedHidden: hidden
+            )
+        }
+    }
+
+    private static func summaryMasking(
+        documentType: String?,
+        requesterId: Int?,
+        debt: DebtDetails?,
+        expense: ExpenseDetails?,
+        anyPartyBlocked: Bool
+    ) -> SummaryMasking {
+        // The obligation-acceptance document copies `summary.title/note/period`
+        // straight off ONE debt or expense row
+        // (`BuildObligationAcceptanceDocumentAction.php:171-173` ← `:106-108`
+        // for a debt, `:53-55` for an expense), so all three have exactly one
+        // author: that row's creator, which the same payload already carries in
+        // `debt.creator_id` (`:113`) / `expense.creator_id` (`:60`).
+        //
+        // `document_type` (`:152`) is consulted rather than inferred, and the
+        // structural test behind it covers a stored payload from before the key
+        // existed — the two shapes are disjoint, only this one carries
+        // `debt`/`expense`.
+        if documentType != "obligation_consolidation_proposal",
+           let rowCreatorId = debt?.creatorId ?? expense?.creatorId {
+            let hidden = BlockedContentMasking.isAuthorBlocked(rowCreatorId)
+            return SummaryMasking(
+                authoredHidden: hidden,
+                periodHidden: hidden,
+                unattributedHidden: anyPartyBlocked
+            )
+        }
+
+        // The consolidation proposal's `summary.title` is the requester's own
+        // typed input — validated on the way in and echoed back into the
+        // document (`PreviewPairObligationConsolidationController.php:37` →
+        // `BuildPairObligationConsolidationPreviewAction.php:155, :168`) — and
+        // the document names them as `requester_id` (`:163`). It sends no `note`
+        // key at all (`:167-172`).
+        //
+        // `summary.period` is deliberately NOT attributed to the requester:
+        // `summarizePeriod()` (`:390-420`) folds the `period` of every source
+        // obligation into one string, and those rows may have been created by
+        // either party, so it keeps the whole-document rule. Over-masking an
+        // aggregate is the safe side; a `period` is `nullable|string|max:255`
+        // free text (`CreatePairDebtController.php:52`), not a computed date.
+        if let requesterId {
+            return SummaryMasking(
+                authoredHidden: BlockedContentMasking.isAuthorBlocked(requesterId),
+                periodHidden: anyPartyBlocked,
+                unattributedHidden: anyPartyBlocked
+            )
+        }
+
+        // Neither shape: a payload older than `debt`/`expense` and
+        // `requester_id`, or a document type this build predates. Nothing to
+        // attribute, so fail closed on the rule that was here before.
+        return .unattributable(anyPartyBlocked)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -1049,19 +1164,31 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
 
     private static func decodeSummary(
         from container: KeyedDecodingContainer<CodingKeys>,
-        hidden: Bool
+        masking: SummaryMasking
     ) -> [String]? {
         guard container.contains(.summary),
               (try? container.decodeNil(forKey: .summary)) != true else {
             return nil
         }
         if let summary = try? container.decode([String].self, forKey: .summary) {
-            // A pre-composed list gives no key to tell an authored line from a
-            // date, so when the document is withheld the whole list goes. The
-            // line COUNT is kept so the card keeps its shape instead of
-            // collapsing to a single mystery bullet.
-            guard hidden else { return summary }
-            return summary.map { _ in BlockedContentMasking.placeholder }
+            // A pre-composed list gives no key to tell an authored line from an
+            // AMOUNT — and this branch used to replace every line with the
+            // placeholder, which is the one thing masking may never do. Contract
+            // rule 14: a block hides words, never money. A server that started
+            // sending `["Amount: 5 000 000 UZS", "Due: 2026-09-01"]` would have
+            // had the sum redacted off the document being signed, while the
+            // object branch three lines down carefully preserves exactly those
+            // values.
+            //
+            // So the lines are kept. Nothing reaches this branch today — both
+            // producers send `summary` as an OBJECT
+            // (`BuildObligationAcceptanceDocumentAction.php:170`,
+            // `BuildPairObligationConsolidationPreviewAction.php:167`) — and a
+            // server that later pre-composes authored text into flat lines is
+            // the same server that has to mask it before sending, exactly as
+            // `/me/balances` already does. Rule 13 still holds per line: the
+            // wire sentinel is never rendered verbatim.
+            return summary.map { BlockedContentMasking.mask($0, isAuthorBlocked: false) ?? $0 }
         }
         guard let decoder = try? container.superDecoder(forKey: .summary),
               let object = try? decoder.container(keyedBy: AcceptanceSummaryCodingKey.self) else {
@@ -1072,7 +1199,7 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
             .sorted(by: summaryKeyPrecedes)
             .compactMap { key -> String? in
                 guard let value = decodeSummaryScalar(from: object, forKey: key) else { return nil }
-                return summaryLine(forKey: key.stringValue, value: value, hidden: hidden)
+                return summaryLine(forKey: key.stringValue, value: value, masking: masking)
             }
         return lines.isEmpty ? nil : lines
     }
@@ -1106,8 +1233,12 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     /// the BARE value rather than being dropped, because `title` and `note` are
     /// user-entered free text carrying the actual meaning of the obligation — a
     /// blank consent document is worse than an unlabelled line.
-    private static func summaryLine(forKey key: String, value rawValue: String, hidden: Bool) -> String {
-        let value = maskedSummaryValue(forKey: key, rawValue, hidden: hidden)
+    private static func summaryLine(
+        forKey key: String,
+        value rawValue: String,
+        masking: SummaryMasking
+    ) -> String {
+        let value = maskedSummaryValue(forKey: key, rawValue, masking: masking)
         switch key {
         case "title":
             return labelledSummaryLine("label_title", value)
@@ -1132,30 +1263,59 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         }
     }
 
-    /// Which summary values are somebody's words and which are facts about the
-    /// row. `due_date` and `source_items_count` survive a block untouched, the
-    /// same way every amount, status and currency does: a block hides words,
-    /// never money or the dates attached to it (contract rule 14). The two name
-    /// keys take the person placeholder so the line still reads as a person
-    /// rather than as a redacted note.
-    private static func maskedSummaryValue(forKey key: String, _ value: String, hidden: Bool) -> String {
+    /// Which summary values are somebody's words, WHOSE words they are, and
+    /// which are not words at all.
+    ///
+    /// - `due_date`, `source_items_count`: facts about the row, never masked —
+    ///   the same way every amount, status and currency is never masked. A block
+    ///   hides words, never money or the dates attached to it (contract rule 14).
+    ///
+    /// - `creditor_name`, `debtor_name`: **never masked on a block.** This is the
+    ///   position `Models/CashLoan.swift:164-174` takes for the same reason, and
+    ///   the one this file used to contradict. The document is the instrument the
+    ///   reader is about to accept, and `userName()`
+    ///   (`BuildObligationAcceptanceDocumentAction.php:199-204`) returns
+    ///   `User::$full_name` — the MyID legal name, issued identity rather than
+    ///   authored content, and precisely what a person signing has to be able to
+    ///   see. Guideline 1.2 is about objectionable text a user typed; blanking a
+    ///   party out of a contract answers it by making the contract unreadable,
+    ///   and the whole-document flag blanked BOTH parties at once, leaving the
+    ///   reader unable to tell which side of the debt they were on. Rule 13 still
+    ///   applies, so the sentinel check stays: only the blocked-author arm is
+    ///   dropped, and the person placeholder is still what a sentinel resolves to
+    ///   so the line reads as a person rather than as a redacted note.
+    ///
+    /// - `title`, `note`, `period`: genuinely authored free text (`period` is
+    ///   `nullable|string|max:255`, `CreatePairDebtController.php:52`), masked
+    ///   against the party who actually typed it — see `summaryMasking(...)`.
+    private static func maskedSummaryValue(
+        forKey key: String,
+        _ value: String,
+        masking: SummaryMasking
+    ) -> String {
         switch key {
         case "due_date", "source_items_count":
             return value
         case "creditor_name", "debtor_name":
-            return BlockedContentMasking.maskAuthoredName(
+            return BlockedContentMasking.maskName(value, isAuthorBlocked: false) ?? value
+        case "title", "note":
+            return BlockedContentMasking.mask(
                 value,
-                authorId: nil,
-                serverFlagged: hidden
+                isAuthorBlocked: masking.authoredHidden
+            ) ?? value
+        case "period":
+            return BlockedContentMasking.mask(
+                value,
+                isAuthorBlocked: masking.periodHidden
             ) ?? value
         default:
-            // `title`, `note`, `period` — and any key a later server adds, which
-            // `summaryLine` renders as the BARE value, so treating an unknown key
-            // as authored is the only safe default.
-            return BlockedContentMasking.maskAuthored(
+            // Any key a later server adds, which `summaryLine` renders as the
+            // BARE value — no label, no attribution — so it is treated as
+            // authored by somebody unidentified and takes the whole-document
+            // rule. Treating an unknown key as authored is the only safe default.
+            return BlockedContentMasking.mask(
                 value,
-                authorId: nil,
-                serverFlagged: hidden
+                isAuthorBlocked: masking.unattributedHidden
             ) ?? value
         }
     }

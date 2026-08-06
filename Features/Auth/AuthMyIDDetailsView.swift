@@ -15,7 +15,6 @@ struct AuthMyIDDetailsView: View {
     /// Send Code there spent another SMS from the hourly allowance. When this is
     /// wired the chevron asks first and then really does start over.
     var onRestart: (() -> Void)? = nil
-    var onSkip: (() -> Void)? = nil
     @FocusState private var focusedField: MyIDDetailsField?
     @State private var birthDateText = ""
     @State private var birthDateDigits = ""
@@ -230,31 +229,29 @@ struct AuthMyIDDetailsView: View {
                 await viewModel.loadRequiredLegalDocuments()
             }
         } bottom: { metrics in
-            VStack(spacing: AppSpacing.small) {
-                AuthPrimaryButton(
-                    title: "continue".localized,
-                    isLoading: viewModel.isLoading,
-                    isEnabled: viewModel.canStartMyIDSession,
-                    metrics: metrics,
-                    action: startMyID
-                )
-
-                // Identity is what unlocks acting on money, not what unlocks the
-                // app. Someone who does not have their passport to hand should be
-                // able to arrive and verify later rather than be turned away at
-                // the door — `skipMyIDForNow` completes onboarding on the
-                // phone-only token and every gated action raises the verify
-                // prompt at the moment it is actually needed.
-                if let onSkip {
-                    AuthSecondaryButton(
-                        title: "skip_for_now".localized,
-                        metrics: metrics,
-                        action: onSkip
-                    )
-                    .disabled(viewModel.isLoading)
-                    .opacity(viewModel.isLoading ? 0.55 : 1)
-                }
-            }
+            // Deliberately one button. Identity is what unlocks acting on money
+            // rather than what unlocks the app, so "verify later" is a real product
+            // position — but it cannot be taken from *this* screen, and there is no
+            // client-side way to make it safe here.
+            //
+            // Continue is the call that posts `accepted_legal_documents`, and that
+            // call is the only writer of a `LegalAcceptance` row
+            // (`CreateMyIdSessionController.php:28-31,52-59`). `POST /legal/acceptances`
+            // is inside `identity.verified` (`routes/api.php:163-165`), so a
+            // phone-only token cannot record consent by any other route. Skipping
+            // from in front of Continue therefore produces an authenticated session
+            // whose `/me` answers `acceptance_required: true`, which covers the
+            // window with `LegalReacceptanceView` — whose Accept posts the one route
+            // that session can never call. The offer moves to step 4, on the far
+            // side of the 201 (`AuthViews`, `AuthViewModel.canSkipMyIDForNow`); the
+            // exit from here stays the chevron's start-over.
+            AuthPrimaryButton(
+                title: "continue".localized,
+                isLoading: viewModel.isLoading,
+                isEnabled: viewModel.canStartMyIDSession,
+                metrics: metrics,
+                action: startMyID
+            )
         }
         .onAppear {
             syncInputFields()

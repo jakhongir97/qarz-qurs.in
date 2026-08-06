@@ -316,10 +316,21 @@ struct ReportContentSheet: View {
                     // (`StoreContentReportController.php:27`), so the field stops
                     // there rather than letting a long account come back as a
                     // validation error the user cannot see the cause of.
+                    //
+                    // Through `ComposerTextClamp`, like the other 13 composers,
+                    // because Laravel counts what `mb_strlen` counts — code
+                    // points — and `String.count` counts grapheme clusters. The
+                    // two agree on Latin, Cyrillic and Uzbek prose and part
+                    // company on emoji: 401 family emoji are 401 Characters and
+                    // 2005 scalars, so the old `.count`/`.prefix` pair let the
+                    // field through untouched and the submit came back 422 naming
+                    // no field, under a footer promising 2000 characters.
                     .onChange(of: details) { newValue in
-                        if newValue.count > ModerationFieldLimits.reportDetails {
-                            details = String(newValue.prefix(ModerationFieldLimits.reportDetails))
-                        }
+                        let clamped = ComposerTextClamp.clamped(
+                            newValue,
+                            to: ModerationFieldLimits.reportDetails
+                        )
+                        if clamped != newValue { details = clamped }
                     }
 
                     if showsScreeningWarning {
@@ -468,6 +479,17 @@ struct ReportContentSheet: View {
                 AppHaptics.error()
                 phase = .composing
                 errorMessage = message
+                // A countdown ONLY when the server measured one. Two different
+                // refusals share the code `moderation.report_rate_limited` and
+                // only the per-minute route limiter sends a number; the per-user
+                // hourly cap sends none (see `ModerationStore.submitReport`). On
+                // that one `retryAfter` is nil and this deliberately does
+                // nothing: the banner carries the server's sentence, Submit stays
+                // live, and no "try again in 0:00" appears under a wait nobody
+                // measured. Do not add a guessed fallback here — the auth flow's
+                // `assumedResendCooldownSeconds` works because that cooldown is a
+                // fixed 60s; this one is a rolling hour with no client-knowable
+                // expiry, so any guess is either a lie or a second refusal.
                 if let retryAfter, retryAfter > 0 {
                     retryDeadline = Date().addingTimeInterval(retryAfter)
                 }
@@ -479,11 +501,14 @@ struct ReportContentSheet: View {
 /// The wait the SERVER measured, counted down in place.
 ///
 /// `POST /reports` runs under `throttle:moderation-reports` (`routes/api.php:180`)
-/// — ten an hour per user — and that limiter now sends `retry_after`, so this
-/// number is read rather than the sixty seconds clients used to assume. Clearing
-/// the parent's deadline at zero is the point of the callback: a Submit button
-/// disabled with no visible reason is indistinguishable from a broken one, and
-/// one that never comes back is worse.
+/// — `Limit::perMinute(10)` keyed by user id (`AppServiceProvider::boot`), ten a
+/// MINUTE and not the "ten an hour" this comment used to say — and that limiter
+/// sends both the `Retry-After` header and `retry_after`, so the number below is
+/// read rather than the sixty seconds clients used to assume. The other 429 on
+/// the same code, the per-user hourly cap, sends no number and never presents
+/// this view at all. Clearing the parent's deadline at zero is the point of the
+/// callback: a Submit button disabled with no visible reason is
+/// indistinguishable from a broken one, and one that never comes back is worse.
 private struct ReportRetryCountdown: View {
     let deadline: Date
     let onExpired: () -> Void

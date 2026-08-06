@@ -25,6 +25,10 @@ struct PairChatView: View {
     @StateObject private var expensesViewModel: ExpensesViewModel
     @StateObject private var payViewModel: PayViewModel
     @ObservedObject private var localState = PairChatLocalStateStore.shared
+    /// The viewer's blocked set. This screen is the one that carries the Block
+    /// verb, so it is also the one that has to answer for Apple's "instantly" —
+    /// see `handleModerationChange`.
+    @ObservedObject private var moderation = ModerationStore.shared
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
@@ -340,6 +344,9 @@ struct PairChatView: View {
             if isTimelineNearBottom {
                 bottomScrollSignal += 1
             }
+        }
+        .onChange(of: moderation.blockedUserIds) { _ in
+            handleModerationChange()
         }
         // In-chat action failures (borrow decisions, cash confirm/dispute,
         // consolidation decisions) must never fail silently.
@@ -784,6 +791,41 @@ struct PairChatView: View {
             currentUserName: appState.currentUser?.fullName,
             currentUserFallback: "you".localized
         )
+    }
+
+    /// Re-fetch the thread whenever the viewer's blocked set moves.
+    ///
+    /// The rows are masked at DECODE (`Models/Pair.swift:482-494`), so a block
+    /// taken from a row's own long-press menu changed nothing that was already on
+    /// screen: the slur stayed, above a menu still offering Block for the same
+    /// person. `PairTimelineBlockedText` closes that at render for the fields the
+    /// cards draw; this closes it for everything a fresh decode owns and render
+    /// cannot — the counterparty's name in the title bar, the consolidation
+    /// card's terms, the legacy interactive bubbles — and it is the ONLY thing
+    /// that handles the other direction, since no render-time rule can restore
+    /// text a decoder has already replaced with a placeholder. So an unblock,
+    /// from the profile sheet over this very thread, brings the words back here.
+    ///
+    /// Fired on any change rather than only on additions, for that reason. The
+    /// two mechanisms are deliberately redundant: this one is best-effort (the
+    /// request can fail, and `refreshedHistoryItems(page:preserving:)` keeps
+    /// already-loaded older pages verbatim), the render-time one is not.
+    ///
+    /// Two guards, both narrow:
+    ///
+    ///  • a live session, because `reset()` empties the set on sign-out —
+    ///    without it, signing out fires a pair fetch with no token and paints an
+    ///    error on a thread that is being torn down.
+    ///  • the initial load having finished, because `refreshPairDetailsNow` sets
+    ///    `didCompleteInitialLoad` and `PairDetailViewModel`'s gate
+    ///    (`RealtimeRefreshGate.run`) returns immediately while a fetch is
+    ///    already in flight. The launch-time `GET /me/blocks` landing mid-load
+    ///    would therefore mark the load complete over an empty timeline and flash
+    ///    the "no activity" state. Nothing is lost by skipping: rows still being
+    ///    decoded are decoded against the set that just changed.
+    private func handleModerationChange() {
+        guard appState.currentUser != nil, didCompleteInitialLoad else { return }
+        Task { await refreshPairDetailsNow() }
     }
 
     private func refreshPairDetailsNow() async {

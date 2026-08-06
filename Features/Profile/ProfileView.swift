@@ -15,6 +15,11 @@ struct ProfileView: View {
     @StateObject private var pushNotificationManager = PushNotificationManager.shared
     @State private var currencyOptions = ProfileCurrencySupport.defaultCurrencyCodes
     @State private var showDeleteAccountError = false
+    /// Drives the push to `EditNameView`. It lives here, not in
+    /// `ProfileAccountSection` where the pencil is tapped, because the matching
+    /// `.navigationDestination` has to hang off the `List` rather than off a row
+    /// inside it — see the comment on that modifier below.
+    @State private var isEditingName = false
 
     private var versionString: String {
         ProfileVersionSupport.versionString()
@@ -73,7 +78,8 @@ struct ProfileView: View {
                     presentation: accountPresentation,
                     identityState: appState.identityProfileState,
                     identification: appState.currentUser?.identification,
-                    requestIdentityVerification: appState.requestIdentityVerification
+                    requestIdentityVerification: appState.requestIdentityVerification,
+                    isEditingName: $isEditingName
                 )
                     // `.insetGrouped` already lays its own horizontal margin on
                     // every section, so adding `screenGutter` here inset the hero
@@ -166,6 +172,21 @@ struct ProfileView: View {
         .listRowSeparatorTint(AppColors.border)
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
+        // The account hero's pencil pushes the name editor, but the destination
+        // is registered HERE — on the `List`, one level outside it — and not on
+        // the hero row where the flag is flipped. A `List` is a lazy container:
+        // it builds a row only when that row needs to render, so a destination
+        // declared inside one disappears from the NavigationStack's view the
+        // moment the row scrolls off. iOS already logs it ("There's a misplaced
+        // navigationDestination(isPresented:destination:) modifier presenting
+        // EditNameView. It will be ignored in a future release."). This is the
+        // nearest enclosing view that is always instantiated: `ProfileView` is
+        // the root of the Profile tab's NavigationStack (Features/Main/
+        // MainTabView.swift:75-77), so the stack can always see the destination.
+        // Same placement `ContactsView` uses for its two pushes.
+        .navigationDestination(isPresented: $isEditingName) {
+            EditNameView()
+        }
         .alert(
             "action_failed_title".localized,
             isPresented: $showDeleteAccountError

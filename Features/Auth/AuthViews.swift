@@ -27,12 +27,22 @@ struct RequestOTPView: View {
                     Step2PhoneCodeView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 3 {
+                    // No skip on this step, and `AuthMyIDDetailsView` no longer takes
+                    // one. Step 3 is the screen *before* `POST /auth/myid/session`,
+                    // and that request is the only thing in the product that turns
+                    // the consent tick into a `LegalAcceptance` row
+                    // (`CreateMyIdSessionController.php:28-31`; `POST /legal/acceptances`
+                    // is inside `identity.verified`, `routes/api.php:163-165`).
+                    // Skipping from here lands an authenticated session whose `/me`
+                    // says `acceptance_required: true`, which raises
+                    // `LegalReacceptanceView` over the window — whose Accept posts the
+                    // very route that session cannot call. The exit from step 3 stays
+                    // what it was: start over from the number.
                     AuthMyIDDetailsView(
                         viewModel: viewModel,
                         step: 3,
                         totalSteps: 6,
-                        onRestart: viewModel.restartVerificationFromPhone,
-                        onSkip: { viewModel.skipMyIDForNow(appState: appState) }
+                        onRestart: viewModel.restartVerificationFromPhone
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 4 {
@@ -43,6 +53,14 @@ struct RequestOTPView: View {
                         // Close, on the §2.5 wall that says to use a different
                         // number, is the one control that stays live there.
                         onCancel: viewModel.restartVerificationFromPhone,
+                        // Step 4 is the only place skip belongs, because it is the
+                        // only step reached by a 201 from `myid/session`
+                        // (`AuthViewModel.startMyIDSession`; a resume never lands
+                        // here — `AppState.normalizedOnboardingResumeStep` maps 4
+                        // back to 3 because an SDK session cannot survive process
+                        // death). By this frame the acceptance row exists, so leaving
+                        // identity for later cannot raise a gate the session is
+                        // unable to satisfy. `canSkipMyIDForNow` re-checks it.
                         onSkip: { viewModel.skipMyIDForNow(appState: appState) }
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))

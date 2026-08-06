@@ -655,7 +655,8 @@ class ActivityViewModel: ObservableObject {
                 // The drain above cannot reach past the server's per-direction
                 // ceiling — there is no second page to ask for — so when the ledger
                 // was cut off, the file has to carry that fact itself.
-                truncatedAtRowCap: isTruncated ? Self.serverRowCapPerDirection : nil
+                truncatedAtRowCap: isTruncated ? Self.serverRowCapPerDirection : nil,
+                groupTitlesByScopeId: groupScopeTitlesForExport()
             )
             let destinationURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(ActivityCSVExportSupport.fileName(at: Date()))
@@ -680,6 +681,36 @@ class ActivityViewModel: ObservableObject {
             Analytics.track("activity_export_failed", properties: ["export_format": "csv"])
             return nil
         }
+    }
+
+    /// What the app itself calls each GROUP scope in the ledger, keyed by group id.
+    ///
+    /// A group's title is the one authored string on a balance row that nothing
+    /// masks: wepay app/Domain/Users/Actions/ListCurrentUserBalanceItemsAction.php:219-222
+    /// returns `group_title` verbatim, and the row carries no `owner_id` for the
+    /// client to mask it against, so `MeBalanceItem` can only strip a sentinel.
+    /// `AppGroup` *does* have the owner and already renders a blocked owner's group
+    /// as "Group #12" (`Models/Group.swift:97-104`); `GroupTitleCache` is where
+    /// `GroupsViewModel` and `GroupDetailViewModel` deposit those resolved titles.
+    /// Reading it here means the exported file says what the Groups tab says,
+    /// instead of writing an authored title the app has already redacted on screen
+    /// into a document that leaves the app and never gets corrected.
+    ///
+    /// Resolved on this side rather than inside `makeCSV` because the cache is
+    /// `@MainActor` (`Features/Groups/GroupSnapshotRepository.swift:8-9`) while the
+    /// CSV builder is a pure non-isolated function the tests drive directly. A cold
+    /// cache yields an empty map, which the builder treats as "no better answer
+    /// than the row's own title" — never as "hide it".
+    private func groupScopeTitlesForExport() -> [Int: String] {
+        var titles: [Int: String] = [:]
+        for item in itemByObligationID.values {
+            guard item.scopeType == .group,
+                  let scopeId = item.scopeId,
+                  titles[scopeId] == nil,
+                  let cached = GroupTitleCache.title(for: scopeId) else { continue }
+            titles[scopeId] = cached
+        }
+        return titles
     }
 
     /// Pages until both directions are exhausted, returning the first failure

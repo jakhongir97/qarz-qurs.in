@@ -146,12 +146,10 @@ private struct RootView: View {
     /// can happen at the first moment a token exists, which is where it makes sense
     /// to the person answering it. iOS asks once per install; there is no second try.
     ///
-    /// Onboarding is offered the primer at step 3 — the screen `verify-otp` lands on,
-    /// before MyID rather than after it. Steps 4-6 are left alone: step 4 presents the
-    /// MyID SDK's own full-screen flow, and a sheet raised over it would either lose
-    /// the presentation or block it. A finished session is offered it too, because the
-    /// signup sheet is the only other place that asks and a returning `login()` never
-    /// reaches that step.
+    /// Onboarding is never offered the primer — see the note over the last rule for
+    /// why every one of its six steps is the wrong moment. The moment is the first
+    /// frame after the session is complete, which covers both the account that just
+    /// finished signing up and the returning `login()` that skips signup entirely.
     private var isPushPermissionPrimerWarranted: Bool {
 #if DEBUG
         // The screenshot rig (`Scripts/capture_ui_state_screenshots.py:221`) and the
@@ -185,7 +183,14 @@ private struct RootView: View {
         // half-filled, the rationale in front of the person before iOS asks its
         // once-per-install question. A returning `login()` lands here directly,
         // which is the case that used to get the raw alert with no rationale at all.
-        guard appState.onboardingResumeStep == nil else { return false }
+        //
+        // One expression says all of that: `shouldShowMainTabs` is
+        // `isOnboardingComplete`, true for `.authenticated` and nothing else
+        // (`AppState.swift:46-53,73-75`). A separate `onboardingResumeStep == nil`
+        // check read as a second condition but could never change the answer —
+        // `onboardingResumeStep` is non-nil only for `.onboarding`, which already
+        // fails this — so it was removed rather than left to imply a case that does
+        // not exist.
         return appState.shouldShowMainTabs
     }
 
@@ -611,9 +616,29 @@ private struct AppLockView: View {
     }
 }
 
+/// The re-acceptance gate. It covers the whole window, so it is the entire app
+/// for as long as `/me` reports `legal.acceptance_required`.
+///
+/// That makes its one CTA a single point of failure, and the CTA is not always
+/// satisfiable: Accept posts `POST /legal/acceptances`, which lives inside the
+/// server's `identity.verified` group (`routes/api.php:163-165`), so a session on a
+/// phone-only token gets 403 every time and the install is finished. The signup
+/// flow no longer hands out such a session — "Skip for now" is offered only after
+/// `myid/session` has recorded the acceptance (`AuthViewModel.canSkipMyIDForNow`) —
+/// but "no client build can produce this state" is not a property a full-window
+/// modal should depend on. A server that adds a document while an account is in
+/// any un-verifiable state reaches the same place.
+///
+/// So there is a second way out, and it is the app's own sign-out: it ends the
+/// session, drops the user at the phone step, and leaves the account intact. It
+/// cannot fail the way Accept can — `POST /logout` is phone-authenticated
+/// (`routes/api.php:128`), and `AppState.logout` clears local state whatever the
+/// server answers. Not a dismissal, though: the gate stays unskippable for the
+/// ordinary case, where it is a real agreement a signed-in user has to read.
 private struct LegalReacceptanceView: View {
     @EnvironmentObject private var appState: AppState
     @State private var hasAccepted = false
+    @State private var isLoggingOut = false
 
     var body: some View {
         ZStack {
@@ -662,28 +687,51 @@ private struct LegalReacceptanceView: View {
                     .padding(.bottom, 110)
                 }
 
-                Button {
-                    Task { await appState.acceptRequiredLegalDocuments() }
-                } label: {
-                    ZStack {
-                        if appState.isAcceptingLegalDocuments {
-                            ProgressView()
-                                .tint(AppColors.onPrimary)
-                        } else {
-                            Text("legal_accept_continue".localized)
-                                .font(.headline)
+                VStack(spacing: AppSpacing.small) {
+                    Button {
+                        Task { await appState.acceptRequiredLegalDocuments() }
+                    } label: {
+                        ZStack {
+                            if appState.isAcceptingLegalDocuments {
+                                ProgressView()
+                                    .tint(AppColors.onPrimary)
+                            } else {
+                                Text("legal_accept_continue".localized)
+                                    .font(.headline)
+                            }
                         }
                     }
+                    // The app's one CTA, not the system's: `.borderedProminent` re-tints
+                    // itself per platform and has no disabled treatment of its own, so
+                    // this gate rendered at a different height and shape from every other
+                    // primary button and painted near-white text over whatever the
+                    // framework chose while unticked. `isLoading` keeps the active fill
+                    // during the in-flight moment, when the button is disabled but not dead.
+                    .buttonStyle(.appPrimary(isLoading: appState.isAcceptingLegalDocuments))
+                    .disabled(!hasAccepted || appState.isAcceptingLegalDocuments || isLoggingOut)
+                    .accessibilityLabel("legal_accept_continue".localized)
+
+                    // The escape. Same shape and reasoning as the one under the app
+                    // lock (`AppLockView`): a full-window gate has to offer a way out
+                    // that does not depend on the gate being satisfiable, and full
+                    // width at 44pt because a bare text hit area directly under a
+                    // primary CTA invites a mis-tap into sign-out.
+                    Button(role: .destructive) {
+                        guard !isLoggingOut else { return }
+                        isLoggingOut = true
+                        Task {
+                            await appState.logout()
+                            isLoggingOut = false
+                        }
+                    } label: {
+                        Text("logout".localized)
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(appState.isAcceptingLegalDocuments || isLoggingOut)
+                    .accessibilityIdentifier("legal_reacceptance_logout")
                 }
-                // The app's one CTA, not the system's: `.borderedProminent` re-tints
-                // itself per platform and has no disabled treatment of its own, so
-                // this gate rendered at a different height and shape from every other
-                // primary button and painted near-white text over whatever the
-                // framework chose while unticked. `isLoading` keeps the active fill
-                // during the in-flight moment, when the button is disabled but not dead.
-                .buttonStyle(.appPrimary(isLoading: appState.isAcceptingLegalDocuments))
-                .disabled(!hasAccepted || appState.isAcceptingLegalDocuments)
-                .accessibilityLabel("legal_accept_continue".localized)
                 .padding(AppSpacing.xLarge)
                 .background(.bar)
             }

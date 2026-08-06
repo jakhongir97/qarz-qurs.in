@@ -160,7 +160,141 @@ final class ContractRemainderTests: XCTestCase {
         )
     }
 
+    // MARK: - "Skip for now" must not outrun the legal acceptance
+
+    /// The consent tick — on the welcome gate or on step 3 — is client-side state
+    /// until `POST /auth/myid/session` carries it in `accepted_legal_documents`;
+    /// that controller is the only writer of a `LegalAcceptance` row
+    /// (`CreateMyIdSessionController.php:28-31,52-59,71-79`). `POST /legal/acceptances`
+    /// exists for exactly this job and is inside `identity.verified`
+    /// (`routes/api.php:163-165`), which a phone-only token can never satisfy.
+    ///
+    /// So skipping before that 201 mints an authenticated session whose `/me` answers
+    /// `acceptance_required: true` (`GetUserLegalStatusAction.php:34-41` — no row was
+    /// ever written), which covers the window with `LegalReacceptanceView`; its Accept
+    /// posts the 403 route, forever. A permanently unusable install whose only exit is
+    /// the MyID the person just said they could not do.
+    @MainActor
+    func testSkipIsRefusedWhileTheAcceptanceExistsOnlyOnTheDevice() throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        // Exactly the state step 3 reaches after a successful `/legal/required` and a
+        // ticked toggle: everything `canStartMyIDSession` wants, and no 201 yet.
+        viewModel.requiredLegalDocuments = [try Self.legalDocument()]
+        viewModel.acceptedLegalTerms = true
+        viewModel.myIDBirthDate = "1990-01-01"
+        viewModel.myIDPassData = "AA1234567"
+        viewModel.currentStep = 3
+
+        XCTAssertTrue(viewModel.canStartMyIDSession)
+        XCTAssertFalse(viewModel.canSkipMyIDForNow)
+
+        viewModel.skipMyIDForNow(appState: context.appState)
+
+        XCTAssertFalse(context.appState.isOnboardingComplete)
+        XCTAssertEqual(context.appState.onboardingResumeStep, 3)
+    }
+
+    /// The 201 is the thing that changes, so it is the thing that opens the door.
+    /// Also pins the step this leaves the user on: step 4 is the only step reached
+    /// through here, which is why it is the only step that offers the skip.
+    @MainActor
+    func testTheMyIDSessionResponseIsWhatUnlocksTheSkip() async throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        viewModel.requiredLegalDocuments = [try Self.legalDocument()]
+        viewModel.acceptedLegalTerms = true
+        viewModel.myIDBirthDate = "1990-01-01"
+        viewModel.myIDPassData = "AA1234567"
+        viewModel.currentStep = 3
+
+        await viewModel.startMyIDSession()
+
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertEqual(viewModel.currentStep, 4)
+        XCTAssertTrue(viewModel.hasServerRecordedLegalAcceptance)
+        XCTAssertTrue(viewModel.canSkipMyIDForNow)
+
+        viewModel.skipMyIDForNow(appState: context.appState)
+
+        XCTAssertTrue(context.appState.isOnboardingComplete)
+        XCTAssertNil(context.appState.onboardingResumeStep)
+    }
+
+    /// Restarting is how the user says "different number", so the next OTP may
+    /// authenticate somebody else — for whom no row exists. The claim has to be
+    /// re-earned rather than inherited.
+    @MainActor
+    func testRestartingFromThePhoneStepWithdrawsTheSkip() async throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        viewModel.requiredLegalDocuments = [try Self.legalDocument()]
+        viewModel.acceptedLegalTerms = true
+        viewModel.myIDBirthDate = "1990-01-01"
+        viewModel.myIDPassData = "AA1234567"
+        viewModel.currentStep = 3
+
+        await viewModel.startMyIDSession()
+        XCTAssertTrue(viewModel.canSkipMyIDForNow)
+
+        viewModel.restartVerificationFromPhone()
+
+        XCTAssertFalse(viewModel.hasServerRecordedLegalAcceptance)
+        XCTAssertFalse(viewModel.canSkipMyIDForNow)
+    }
+
+    /// The second arm, and the reason the rule is not simply "after the 201": a
+    /// deployment that publishes no agreement at all. `loadRequiredLegalDocuments`
+    /// only ticks `acceptedLegalTerms` against an empty list when the server answered
+    /// `acceptance_required: false`, and `/me` computes its own answer from the same
+    /// `ListRequiredLegalDocumentsAction` — so there is no row to be missing and no
+    /// gate that can be raised. Refusing here would delete the feature on staging.
+    @MainActor
+    func testSkipSurvivesADeploymentThatPublishesNoAgreement() throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        viewModel.requiredLegalDocuments = []
+        viewModel.acceptedLegalTerms = true
+
+        XCTAssertFalse(viewModel.hasServerRecordedLegalAcceptance)
+        XCTAssertTrue(viewModel.canSkipMyIDForNow)
+
+        viewModel.skipMyIDForNow(appState: context.appState)
+
+        XCTAssertTrue(context.appState.isOnboardingComplete)
+    }
+
+    /// An empty list with the terms NOT accepted is the failed-fetch state, not the
+    /// no-agreement state (`AuthMyIDDetailsView.LegalConsentState.unavailable`), and it
+    /// must not read as "nothing to accept".
+    @MainActor
+    func testAFailedDocumentFetchDoesNotLookLikeNothingToAccept() throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        viewModel.requiredLegalDocuments = []
+        viewModel.acceptedLegalTerms = false
+
+        XCTAssertFalse(viewModel.canSkipMyIDForNow)
+
+        viewModel.skipMyIDForNow(appState: context.appState)
+
+        XCTAssertFalse(context.appState.isOnboardingComplete)
+    }
+
     // MARK: - Helpers
+
+    private static func legalDocument() throws -> LegalDocument {
+        let json = """
+        {"code":"terms_of_service","version":"2026-08-01","title":"Terms",
+         "acceptance_text":"I agree","content_hash":"\(String(repeating: "a", count: 64))"}
+        """
+        return try JSONDecoder().decode(LegalDocument.self, from: Data(json.utf8))
+    }
 
     private static func user(status: Int, requiresIdentification: Bool) throws -> User {
         let json = """
@@ -170,4 +304,122 @@ final class ContractRemainderTests: XCTestCase {
         """
         return try JSONDecoder().decode(User.self, from: Data(json.utf8))
     }
+}
+
+/// A half-built onboarding session for the skip-gate tests: an isolated defaults
+/// suite, an in-memory token store, an `AppState` already inside `.onboarding` on a
+/// phone-only token, and a transport that answers `POST /auth/myid/session` with the
+/// §2.5 201 and refuses everything else.
+///
+/// The refusal is a 500 on purpose. A signed-in `AppState` fires `/me`, `/enums` and
+/// a capabilities refresh in the background, and none of them may decide these
+/// assertions; 401 would be worse than noise, because it tears the session down.
+@MainActor
+private final class SkipGateContext {
+    let defaults: UserDefaults
+    let tokenStore: SkipGateTokenStore
+    let client: APIClient
+    let appState: AppState
+    private let suiteName: String
+
+    init() throws {
+        let suiteName = "SkipLegalGateTests.\(UUID().uuidString)"
+        self.suiteName = suiteName
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+
+        let tokenStore = SkipGateTokenStore(token: nil)
+        self.tokenStore = tokenStore
+        client = APIClient(tokenStore: tokenStore) { request in
+            let path = request.url?.path ?? ""
+            let isMyIDSession = path.hasSuffix("/auth/myid/session")
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: isMyIDSession ? 201 : 500,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data((isMyIDSession ? skipGateMyIDSessionJSON : "{}").utf8), response)
+        }
+
+        appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: SkipGatePushController(),
+            realtimeService: SkipGateRealtimeController(),
+            defaults: defaults
+        )
+        let user = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"{"id":7,"phone":"998941281166","status":1}"#.utf8)
+        )
+        // What `verify-otp` leaves behind: a real bearer, no identity, step 3 next.
+        appState.beginOnboardingSession(token: "phone-session-token", user: user, resumeStep: 3)
+    }
+
+    func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+}
+
+/// `CreateMyIdSessionController::__invoke`'s 201 body, trimmed to the keys the client
+/// decodes. `client_hash`, `client_hash_id` and a resolvable `environment` all have to
+/// be present or `MyIDSDKSessionPolicy.launchFailure` retires the session before the
+/// step advances. File scope rather than a static on the `@MainActor` context, because
+/// the transport closure that reads it is not main-actor isolated.
+private let skipGateMyIDSessionJSON = """
+{"data":{"correlation_id":"corr-1","verification_id":"ver-1","provider":"myid",
+  "status":1,"requested_at":"2026-08-06T10:00:00Z",
+  "legal":{"accepted_documents":[]},
+  "sdk":{"provider":"myid","flow":"mobile_sdk","session_id":"sess-1",
+    "client_hash_id":"hash-id","client_hash":"hash","environment":"debug",
+    "expires_in_seconds":600}}}
+"""
+
+private final class SkipGateTokenStore: SessionTokenStore {
+    private var token: String?
+    private let lock = NSLock()
+
+    var isLoggedIn: Bool { getToken() != nil }
+
+    init(token: String?) {
+        self.token = token
+    }
+
+    func saveToken(_ token: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        self.token = token
+        return true
+    }
+
+    func getToken() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return token
+    }
+
+    func clearToken() {
+        lock.lock()
+        defer { lock.unlock() }
+        token = nil
+    }
+}
+
+private final class SkipGatePushController: PushNotificationControlling {
+    func handleSessionActivated() {}
+    func handleSessionWillEnd(unregisterFromBackend: Bool) async {}
+    func syncCurrentUserId(_ userId: Int?) {}
+
+    @MainActor
+    func setOpenedNotificationHandler(_ handler: @escaping (PushNotificationRoute) -> Void) {}
+}
+
+private final class SkipGateRealtimeController: RealtimeControlling {
+    @MainActor
+    func start(userId: Int, token: String) {}
+
+    @MainActor
+    func stop() {}
 }

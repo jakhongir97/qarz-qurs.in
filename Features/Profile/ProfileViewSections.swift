@@ -29,12 +29,22 @@ struct ProfileAccountSection: View {
     // Inside a List a NavigationLink row paints the system disclosure chevron on
     // top of the inverse hero, beside the pencil that already says "edit". The
     // push is driven by state so the card keeps exactly one edit affordance.
-    @State private var isEditingName = false
+    //
+    // The flag is owned by `ProfileView` and handed down rather than held here.
+    // This hero is a row of that screen's `List`, and a `List` builds its rows
+    // lazily, so a `.navigationDestination` registered from inside one is
+    // invisible to the NavigationStack whenever the row is not on screen — a
+    // device run logged "There's a misplaced navigationDestination(isPresented:
+    // destination:) modifier presenting EditNameView. It will be ignored in a
+    // future release." The destination now sits on the `List` itself in
+    // `ProfileView.body`, which the stack can always see. Only the ownership of
+    // the Bool moved: the button still flips one flag and pushes EditNameView.
+    let isEditingName: Binding<Bool>
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             Button {
-                isEditingName = true
+                isEditingName.wrappedValue = true
             } label: {
                 VStack(alignment: .leading, spacing: AppSpacing.large) {
                     HStack(alignment: .top) {
@@ -191,9 +201,6 @@ struct ProfileAccountSection: View {
             fill: AppColors.primary,
             border: AppColors.primary
         )
-        .navigationDestination(isPresented: $isEditingName) {
-            EditNameView()
-        }
         // Long-press-to-copy on the account hero is a small native courtesy and
         // reuses the phoneText already resolved for the surface. Tapping the
         // account details still pushes the name editor.

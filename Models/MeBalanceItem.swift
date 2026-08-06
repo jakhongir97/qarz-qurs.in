@@ -48,9 +48,17 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
     /// and runs `source_title` through `mask()`, but the item array it builds
     /// (`:224-251`) has no `content_hidden` key at all. So this reads as false on
     /// every live response and the sentinel branch of `BlockedContentMasking` is
-    /// what actually fires. It is decoded anyway because rule 13 says render the
-    /// flag wherever it appears, and because the day the server adds it this row
-    /// must not be the one that ignores it.
+    /// what actually fires.
+    ///
+    /// It is decoded anyway so that the day the server starts sending it is not a
+    /// silent wire change — but it drives NO field on this row, and must not. A
+    /// ROW flag cannot answer a PER-PERSON question ("is this counterparty
+    /// blocked?") or a PER-AUTHOR one ("did a blocked user type this title?"), and
+    /// on this endpoint those are three different people: see the counterparty
+    /// branch in `init(from:)`. Every field here that can be hidden is already
+    /// covered by a per-field signal — the server's own sentinel — so the flag
+    /// buys nothing and costs a wrong redaction. Wiring it back in needs
+    /// per-field attribution on the wire, not a second reading of this one bit.
     ///
     /// The totals are computed BEFORE masking server-side and are untouched here:
     /// a block hides words, never money.
@@ -156,10 +164,34 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         if let counterpartyContainer {
             decodedCounterpartyUserId = Self.decodeIntIfPresent(from: counterpartyContainer, forKey: .userId)
             counterpartyUserId = decodedCounterpartyUserId
+            // `serverFlagged:` is deliberately NOT passed here, and that omission
+            // is the whole point of this branch.
+            //
+            // `content_hidden` is a ROW flag — handoff §13.8 defines it as
+            // "something on this row is a blocked user's words". This field is one
+            // identified person's NAME. The two are the same question only in a
+            // pair; in a group they come apart, and the server says so in its own
+            // comment (wepay app/Domain/Users/Actions/ListCurrentUserBalanceItemsAction.php:201-206):
+            // "the title is suppressed when whoever *authored* it is blocked,
+            // which in a group is not necessarily the counterparty." So it tests
+            // `isHiddenFor($userId, $counterpartyId)` for the name (`:207-210`)
+            // and `mask($userId, $sourceAuthorId, …)` for the title (`:212-217`).
+            //
+            // So the natural server implementation of the flag — OR the two — turns
+            // a group expense titled by blocked member B into a row whose
+            // counterparty A, who is not blocked, renders as "Blocked user". The
+            // viewer can no longer tell whom they owe, on the app's most-read
+            // screen, because of somebody else's words.
+            //
+            // Nothing is lost by dropping it. Whenever the server considers this
+            // person hidden it already substitutes `BlockedContentPresenter::SENTINEL`
+            // into `counterparty.full_name` (`:207-210`), and `maskAuthoredName`
+            // fires on that sentinel exactly as it fires on the local blocked set.
+            // The per-field signal is on the wire; the row bit is not needed to
+            // read it.
             counterpartyFullName = BlockedContentMasking.maskAuthoredName(
                 try counterpartyContainer.decodeIfPresent(String.self, forKey: .fullName),
-                authorId: decodedCounterpartyUserId,
-                serverFlagged: contentHidden
+                authorId: decodedCounterpartyUserId
             )
         } else {
             decodedCounterpartyUserId = nil
@@ -208,7 +240,7 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
                 rawScopeTitle,
                 authorId: decodedCounterpartyUserId
             )
-            : rawScopeTitle
+            : Self.groupScopeTitle(rawScopeTitle, scopeId: scopeId)
 
         let amountsContainer = try? container.nestedContainer(keyedBy: AmountsKeys.self, forKey: .amounts)
         let amountsCurrencyCode: String?
@@ -268,6 +300,36 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         // app/Domain/Obligations/Support/OverdueBucket.php:69), so it is the more
         // reliable of the two when the top-level column is absent.
         dueDate = decodedDueDate ?? decodedOverdue?.dueDate
+    }
+
+    /// A GROUP scope's title, with the one guard this row can honestly apply.
+    ///
+    /// `ListCurrentUserBalanceItemsAction.php:219-222` sets `scope.title` to
+    /// `$row->group_title` verbatim for a group scope — it is the only authored
+    /// string on the row that never passes through `BlockedContentPresenter`. The
+    /// client cannot reproduce `AppGroup`'s check either: that one masks against
+    /// `owner_id`, the group's author (`Models/Group.swift:64-83`), and this
+    /// payload carries no owner. Substituting the counterparty would be actively
+    /// wrong — blocking one member must not blank a group the two of you share
+    /// with eight other people — so no local-set test happens here.
+    ///
+    /// What *was* missing is contract rule 13: this was the one masked field on
+    /// the row with no sentinel guard at all, so the literal
+    /// `[content_hidden_blocked]` would have reached a label the day the server
+    /// starts masking group titles. The placeholder is `blockedGroupTitle(id:)`
+    /// rather than the generic one so that a hidden group is named the same way on
+    /// every surface — the Groups tab already renders it as "Group #12"
+    /// (`Models/Group.swift:104`), and one screen saying that while the balance
+    /// list says "Content from a blocked user" reads as two different things.
+    ///
+    /// `scopeId` is `scope.id`, an identifier, and forming a placeholder out of it
+    /// changes no amount, date, status or id on this row.
+    private static func groupScopeTitle(_ value: String?, scopeId: Int?) -> String? {
+        guard BlockedContentMasking.isSentinel(value) else { return value }
+        // Without an id there is nothing to number, so the generic placeholder is
+        // the only honest answer left — never the raw sentinel.
+        guard let scopeId else { return BlockedContentMasking.placeholder }
+        return BlockedContentMasking.blockedGroupTitle(id: scopeId)
     }
 
     private static func decodeIntIfPresent<K: CodingKey>(

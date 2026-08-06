@@ -575,6 +575,115 @@ enum PairBorrowHandoverClock {
     }
 }
 
+/// The pair thread's authored text, re-decided at RENDER so a block takes effect
+/// on the frame it is tapped.
+///
+/// Masking normally happens exactly once, inside the `Decodable` initialisers —
+/// `Models/Moderation.swift:300-310` argues that case at length, and it is the
+/// right one: roughly a hundred render sites versus one edit per model. But the
+/// design has a hole, and the hole is on the one screen that carries the Block
+/// verb. A row decoded BEFORE the tap keeps the words it was decoded with, so
+/// long-pressing the bubble with the slur and confirming Block left the slur on
+/// screen. Apple's wording for this precaution is that blocking "should remove
+/// it from the user's feed instantly", which decode-time masking cannot do by
+/// construction.
+///
+/// This screen therefore runs BOTH mechanisms, and needs both:
+///
+///  • the sweep — `PairChatView.handleModerationChange` re-fetches the thread on
+///    every change to `ModerationStore.blockedUserIds`. A fresh decode covers
+///    what this enum does not reach: the counterparty's name, the consolidation
+///    card, the legacy interactive bubbles, and the un-block direction (nothing
+///    at render can restore text a decoder already replaced with a placeholder).
+///  • the guarantee — this enum. The sweep alone is not enough twice over.
+///    `PairDetailViewModel.refreshedHistoryItems(page:preserving:)` (:454-469)
+///    deliberately carries over every already-loaded row older than the
+///    refreshed page, and those are the same decoded values — so a reader three
+///    pages up would refetch and still be reading the slur. And the refetch can
+///    simply fail; `ModerationStore.block` unions the id into the set before it
+///    awaits anything, so on a timeout the row must stay hidden rather than come
+///    back.
+///
+/// Every rule below re-runs the SAME author derivation its decoder used, cited
+/// per case, so the two can only drift if someone edits one of them alone.
+/// Nothing here reads or rewrites an amount, a currency, a date, a status, a
+/// balance or an id: a block hides words, never money.
+///
+/// These read `BlockedContentMasking.Registry` — the lock-guarded mirror — while
+/// the cards subscribe to `ModerationStore.blockedUserIds`, the `@Published`
+/// original. That is one set behind two doors, and the order they are written in
+/// is what keeps them from being seen apart: `applyBlockedIds` mirrors into the
+/// registry BEFORE it publishes, so by the time a subscriber's rebuild runs, the
+/// value these rules will read has already moved.
+enum PairTimelineBlockedText {
+    /// The row's title as it must render now.
+    ///
+    /// `Models/Pair.swift:482-494` masked it against `creator_id ?? requester_id`
+    /// with the row's own `content_hidden` as the second signal (handoff §13.8);
+    /// both are asked again here. Idempotent — a title the decoder already
+    /// replaced is a placeholder no rule matches, so it survives unchanged.
+    ///
+    /// An EMPTY title stays empty, for the reason the decoder gives at `:483-485`:
+    /// the card draws a type-based headline for a titleless cash row, and a
+    /// redaction notice in that slot would claim words were hidden that were
+    /// never typed.
+    static func title(of item: PairHistoryItem) -> String {
+        guard !item.title.isEmpty else { return item.title }
+        return BlockedContentMasking.maskAuthored(
+            item.title,
+            authorId: item.authorId,
+            serverFlagged: item.contentHidden
+        ) ?? item.title
+    }
+
+    /// Whether a cash handover's `failure_reason` must be withheld from this
+    /// reader.
+    ///
+    /// `failure_reason` is the app's only free text with neither server-side
+    /// profanity screening nor server-side block masking (handoff §13.8.1, leak
+    /// (b)), so it is the field most likely to be carrying the sentence a
+    /// reviewer blocks over — and it is rendered right here in the thread.
+    ///
+    /// Author, by the rule `Models/PayExecutionModels.swift:465-486` decodes it
+    /// with: a dispute writes the RECEIVER's sentence
+    /// (`DisputeCashPaymentRequestAction.php:48`), a cancel the PAYER's
+    /// (`CancelCashPaymentRequestAction.php:48`). On a confirm the string is not
+    /// a person's text at all but the server's own shortfall statement
+    /// (`ConfirmCashPaymentRequestAction.php:106-109`) — a money fact, so it is
+    /// attributed to nobody and never suppressed. When the status is unreadable
+    /// the two parties cannot be told apart and free text here can only have come
+    /// from one of them, so either one being blocked is enough.
+    static func failureReasonAuthorId(of request: CashPaymentRequest) -> Int? {
+        switch request.status {
+        case .some(.disputed):
+            return request.receiverId
+        case .some(.cancelled):
+            return request.payerId
+        case .some(.confirmed), .some(.expired), .some(.pending):
+            return nil
+        case .none:
+            return BlockedContentMasking.isAuthorBlocked(request.payerId)
+                ? request.payerId
+                : request.receiverId
+        }
+    }
+
+    /// The author of a borrow request's `title` and `note`, by the rule
+    /// `Models/Obligation.swift:1405-1425` decodes them with: `creator_id` when
+    /// the payload states it — the live serializer always does — and otherwise
+    /// the party the kind names, since a `borrow_request` is written by the
+    /// borrower asking for money and a `cash_loan_record` by the lender recording
+    /// cash already handed over (`BorrowRequestInitiationTypeEnum::apiValue`).
+    ///
+    /// This matters on the pinned card as much as on the ledger rows: a live loan
+    /// sits at the newest end of the thread, which is exactly where the reader is
+    /// standing when they block.
+    static func borrowTextAuthorId(of request: BorrowRequest) -> Int? {
+        request.creatorId
+            ?? (request.loanKind == .cashLoanRecord ? request.lenderId : request.borrowerId)
+    }
+}
+
 /// Who a timeline row came from, relative to the reader.
 ///
 /// Every ledger row the pair history builds does name its author — expense
@@ -626,6 +735,15 @@ private struct PairHistoryItemCard: View {
     /// (`Pair.swift:339-343`) — so the link below is never nested inside the
     /// card's own tap target.
     var agreementEvidenceRequestId: Int? = nil
+    /// The viewer's blocked set, OBSERVED rather than read once.
+    ///
+    /// `blockableAuthorId` used to call `ModerationStore.shared.isBlocked` from a
+    /// plain computed property, which reads the right value but declares no
+    /// dependency — so SwiftUI had no reason to rebuild this row when the set
+    /// changed, and the card that had just offered Block went on offering it for
+    /// the same person, above the same text. The property wrapper is the whole
+    /// of the subscription; `PairUserInfoView:24` takes it for the same reason.
+    @ObservedObject private var moderation = ModerationStore.shared
     @Environment(\.moneyChatInlinePay) private var inlinePay
     @Environment(\.colorScheme) private var colorScheme
     @State private var isShowingAgreementEvidence = false
@@ -652,16 +770,40 @@ private struct PairHistoryItemCard: View {
             reportableType: reportableType,
             reportableId: item.id,
             context: .pair,
-            subject: item.title.isEmpty ? nil : item.title
+            // The masked headline, not the raw one. Report survives a block —
+            // the two verbs are independent, and reporting somebody you have
+            // just blocked is ordinary — so the sheet would otherwise reprint
+            // the hidden sentence back at the reader. The report itself is
+            // addressed by `reportable_id`, so nothing the moderator needs is
+            // lost.
+            subject: maskedTitle.isEmpty ? nil : maskedTitle
         )
     }
 
     /// The author of this row, when that is somebody other than the reader and
     /// they are not blocked already.
+    ///
+    /// Read through the observed store, not through `ModerationStore.shared`, so
+    /// the verb disappears on the frame the block lands instead of surviving
+    /// until the next fetch.
     private var blockableAuthorId: Int? {
         guard let authorId = item.authorId, authorId != currentUserId else { return nil }
-        guard !ModerationStore.shared.isBlocked(authorId) else { return nil }
+        guard !moderation.isBlocked(authorId) else { return nil }
         return authorId
+    }
+
+    /// This row's `title`, re-masked on every render — see `PairTimelineBlockedText`.
+    /// Empty stays empty; `headlineTitle` supplies the type-based fallback.
+    private var maskedTitle: String {
+        PairTimelineBlockedText.title(of: item)
+    }
+
+    /// What the card actually prints as its headline. The single place the
+    /// empty-title fallback is resolved, so the visible text, the shared
+    /// receipt, the report subject and the VoiceOver sentence cannot disagree
+    /// about what this row is called.
+    private var headlineTitle: String {
+        maskedTitle.isEmpty ? fallbackTitle : maskedTitle
     }
 
     var body: some View {
@@ -847,7 +989,7 @@ private struct PairHistoryItemCard: View {
                     // place, and so the cash capsules stay outside it as their own
                     // focusable controls.
                     VStack(alignment: .leading, spacing: AppSpacing.small) {
-                        Text(item.title.isEmpty ? fallbackTitle : item.title)
+                        Text(headlineTitle)
                             .font(.system(.subheadline, design: .rounded, weight: .bold))
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1262,7 +1404,10 @@ private struct PairHistoryItemCard: View {
         return MoneyChatItemPresentation(
             id: item.logicalId,
             type: typeTitle,
-            title: item.title.isEmpty ? fallbackTitle : item.title,
+            // The masked headline: Share writes this string into a message the
+            // reader sends to somebody else, and a receipt is the last place a
+            // blocked person's words should escape to.
+            title: headlineTitle,
             amount: MoneyCodec.currencyString(
                 fromMinorUnits: amount,
                 code: item.displayCurrencyCode ?? "UZS"
@@ -1460,7 +1605,7 @@ private struct PairHistoryItemCard: View {
     private var rowAccessibilityLabel: String {
         var parts: [String] = [
             typeTitle,
-            item.title.isEmpty ? fallbackTitle : item.title
+            headlineTitle
         ]
 
         // Who recorded the row. Sighted readers get this from the card's edge
@@ -1492,9 +1637,28 @@ private struct PairHistoryItemCard: View {
 
     /// The disputing receiver's own sentence, when this row is a cash handover
     /// that carries one.
+    ///
+    /// Re-masked at render like the title, and for a sharper reason: this is the
+    /// app's only free-text field the server neither screens for profanity nor
+    /// masks for blocks (handoff §13.8.1, leak (b) — `GetPairHistoryAction`'s
+    /// `AUTHORED_TEXT` map at `:44-58` has no `cash_payment_request` entry at
+    /// all), so the local set is its entire defence and a stale decode is a
+    /// blocked person's sentence still on screen.
+    ///
+    /// The placeholder is substituted INTO `pay_cash_failure_reason` rather than
+    /// replacing the whole line, so the row still says a reason was given and
+    /// only the words are gone.
     private var cashFailureReasonText: String? {
-        guard let request = item.cashPaymentRequest else { return nil }
-        return PayFlowComponentSupport.cashRequestFailureReasonText(request)
+        guard let request = item.cashPaymentRequest,
+              let text = PayFlowComponentSupport.cashRequestFailureReasonText(request) else {
+            return nil
+        }
+        guard BlockedContentMasking.isAuthorBlocked(
+            PairTimelineBlockedText.failureReasonAuthorId(of: request)
+        ) else {
+            return text
+        }
+        return String(format: "pay_cash_failure_reason".localized, BlockedContentMasking.placeholder)
     }
 
     /// `item.statusLabel` is deliberately unused: it is English server prose
@@ -1595,6 +1759,11 @@ private struct PairBorrowRequestCard: View {
     let request: BorrowRequest
     let currentUserId: Int?
     let performAction: (CashLoanAvailableAction, BorrowRequest) -> Void
+    /// Observed for the same reason `PairHistoryItemCard` observes it: this card
+    /// is pinned to the newest end of the thread, right where the reader stands
+    /// when they block, and its `title`/`note` were masked at decode. See
+    /// `PairTimelineBlockedText`.
+    @ObservedObject private var moderation = ModerationStore.shared
     @Environment(\.colorScheme) private var colorScheme
     /// Same scaling rule as the timeline card's tile: a frozen box under a
     /// symbol that scales with Dynamic Type crops the glyph at the first
@@ -1640,7 +1809,7 @@ private struct PairBorrowRequestCard: View {
                         // amount the width priority side by side without capping them
                         // would char-stack a long title. Capped, they truncate legibly
                         // and the figure stays whole.
-                        Text(request.title.isEmpty ? ObligationSourceType.borrowRequest.title : request.title)
+                        Text(headlineTitle)
                             .font(.system(.subheadline, design: .rounded, weight: .bold))
                             .foregroundStyle(.primary)
                             .lineLimit(2)
@@ -1650,7 +1819,7 @@ private struct PairBorrowRequestCard: View {
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(2)
 
-                        if let note = request.note?.trimmingCharacters(in: .whitespacesAndNewlines),
+                        if let note = maskedNote?.trimmingCharacters(in: .whitespacesAndNewlines),
                            !note.isEmpty {
                             Text(note)
                                 .font(.caption.weight(.medium))
@@ -1767,6 +1936,40 @@ private struct PairBorrowRequestCard: View {
         }
     }
 
+    /// Whether the person who typed this loan's `title` and `note` is blocked,
+    /// asked of the OBSERVED store rather than of the registry mirror — same set,
+    /// but read through the subscription that will rebuild this card when it
+    /// changes.
+    private var isTextAuthorBlocked: Bool {
+        moderation.isBlocked(PairTimelineBlockedText.borrowTextAuthorId(of: request))
+    }
+
+    /// The loan's headline, re-masked at render. Empty falls through to the
+    /// source-type word exactly as before — `Models/Obligation.swift:1414-1421`
+    /// leaves an empty title empty for that reason.
+    private var headlineTitle: String {
+        let masked = request.title.isEmpty
+            ? request.title
+            : (BlockedContentMasking.mask(
+                request.title,
+                isAuthorBlocked: isTextAuthorBlocked
+            ) ?? request.title)
+        return masked.isEmpty ? ObligationSourceType.borrowRequest.title : masked
+    }
+
+    /// The loan's note, re-masked against the same author. `title` and `note`
+    /// are written by one person in one form, so they mask together — which is
+    /// exactly what the decoder does at `Models/Obligation.swift:1422-1425`.
+    private var maskedNote: String? {
+        BlockedContentMasking.mask(request.note, isAuthorBlocked: isTextAuthorBlocked)
+    }
+
+    /// Deliberately NOT masked. The two names on a loan are the identities of
+    /// the parties to it, and the reader is being asked to accept, hand over
+    /// cash, confirm receipt or dispute against them — blanking a party out of a
+    /// contract the reader is signing is the failure `Models/CashLoan.swift:164-174`
+    /// spells out. `PairUser.init(from:)` already decides per person what a name
+    /// renders as; this line prints whatever that decision produced.
     private var participantLine: String {
         let borrower = request.borrower?.fullName ?? "label_borrower".localized
         let lender = request.lender?.fullName ?? "label_lender".localized

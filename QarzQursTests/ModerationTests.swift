@@ -469,3 +469,300 @@ final class ObjectionableContentErrorTests: XCTestCase {
         XCTAssertEqual(AuthRetryAdvice.seconds(from: error), 900)
     }
 }
+
+// MARK: - The acceptance document is an instrument, not a feed
+
+/// `ObligationAcceptanceDocument.summary` is the body of the sheet on which a
+/// user accepts a debt or a consolidation. It used to be masked by ONE flag —
+/// "any party this document names is blocked" — applied to every key, and that
+/// broke the instrument in two ways that these tests pin down: it blanked BOTH
+/// parties' legal names at once, and it blanked text the reader had typed
+/// themselves.
+///
+/// Every payload below is the real wire shape of
+/// `BuildObligationAcceptanceDocumentAction::basePayload` (wepay dev@892c3bc,
+/// `:151-181`) or `BuildPairObligationConsolidationPreviewAction::execute`
+/// (`:158-181`), trimmed to the keys under test.
+final class ObligationAcceptanceDocumentMaskingTests: XCTestCase {
+
+    override func tearDown() {
+        BlockedContentMasking.Registry.replace(with: [])
+        super.tearDown()
+    }
+
+    private func decodeDocument(_ json: String) throws -> ObligationAcceptanceDocument {
+        try JSONDecoder().decode(ObligationAcceptanceDocument.self, from: Data(json.utf8))
+    }
+
+    /// Viewer 45 is the debtor; the debt was created by creditor 44, whom 45 has
+    /// blocked. Party ids and names are sent together (`:161-162` beside
+    /// `:174-175`), so the counterparty's words go and the two names stay.
+    private let debtDocumentAuthoredByCreditor44 = #"""
+    {
+      "document_type":"obligation_acceptance",
+      "version":"2026-05-02",
+      "title":"Debt obligation acceptance",
+      "source_type":1,
+      "source_id":18,
+      "scope_type":2,
+      "scope_id":9,
+      "participant_user_id":45,
+      "creditor_id":44,
+      "debtor_id":45,
+      "amount":"50000.00",
+      "amount_minor":5000000,
+      "currency_code":"UZS",
+      "due_date":"2026-09-01",
+      "summary":{
+        "title":"Ramazon uchun qarz",
+        "note":"naqd berildi",
+        "period":"August 2026",
+        "creditor_name":"Aziza Karimova",
+        "debtor_name":"Bek Toshmatov"
+      },
+      "debt":{"creator_id":44,"recipient_id":44,"mode":1,"split_type":2},
+      "content_hash":"hash-obligation"
+    }
+    """#
+
+    /// **The headline defect.** Blocking the counterparty replaced BOTH
+    /// `creditor_name` and `debtor_name` with a placeholder, so the reader could
+    /// not tell which side of the debt they were on — on the document they were
+    /// being asked to accept.
+    ///
+    /// `userName()` (`BuildObligationAcceptanceDocumentAction.php:199-204`)
+    /// returns `User::$full_name`: the MyID legal name. That is issued identity,
+    /// not authored content, which is the position `Models/CashLoan.swift:164-174`
+    /// already takes for the cash-loan agreement's `verified_name`. Both parties
+    /// to an instrument stay legible on it.
+    func testNeitherPartysLegalNameIsBlankedOutOfTheDocument() throws {
+        BlockedContentMasking.Registry.replace(with: [44])
+
+        let summary = try XCTUnwrap(decodeDocument(debtDocumentAuthoredByCreditor44).summary)
+
+        XCTAssertTrue(
+            summary.contains { $0.contains("Aziza Karimova") },
+            "the creditor's legal name must survive a block: \(summary)"
+        )
+        XCTAssertTrue(
+            summary.contains { $0.contains("Bek Toshmatov") },
+            "the reader's own name must survive a block: \(summary)"
+        )
+    }
+
+    /// The other half of the same payload still masks. Guideline 1.2 is about
+    /// text a user typed, and `summary.title/note/period` is exactly that —
+    /// copied off the debt row (`:171-173` ← `:106-108`) whose author the
+    /// payload names as `debt.creator_id` (`:113`).
+    func testTheBlockedCounterpartysAuthoredTextIsStillWithheld() throws {
+        BlockedContentMasking.Registry.replace(with: [44])
+
+        let summary = try XCTUnwrap(decodeDocument(debtDocumentAuthoredByCreditor44).summary)
+
+        XCTAssertFalse(summary.contains { $0.contains("Ramazon uchun qarz") })
+        XCTAssertFalse(summary.contains { $0.contains("naqd berildi") })
+        XCTAssertFalse(summary.contains { $0.contains("August 2026") })
+        XCTAssertEqual(
+            summary.filter { $0.contains(BlockedContentMasking.placeholder) }.count,
+            3,
+            "title, note and period — and nothing else: \(summary)"
+        )
+    }
+
+    /// With nothing blocked the document is untouched, so the masking cannot be
+    /// mistaken for the decoder dropping fields.
+    func testAnUnblockedDocumentIsRenderedInFull() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+
+        let summary = try XCTUnwrap(decodeDocument(debtDocumentAuthoredByCreditor44).summary)
+
+        XCTAssertFalse(summary.contains { $0.contains(BlockedContentMasking.placeholder) })
+        XCTAssertTrue(summary.contains { $0.contains("Ramazon uchun qarz") })
+    }
+
+    /// Viewer 45 created the expense and is a participant in it; 44 paid, so 44 is
+    /// the creditor (`:36`). 45 blocks 44. Under the old whole-document flag the
+    /// reader's OWN title, note and period were blanked off the sheet they were
+    /// signing, because 44 appeared in the party list. `expense.creator_id`
+    /// (`:60`) is the attribution that fixes it.
+    func testTheReadersOwnWordsSurviveBlockingTheCounterparty() throws {
+        BlockedContentMasking.Registry.replace(with: [44])
+
+        let summary = try XCTUnwrap(decodeDocument(#"""
+        {
+          "document_type":"obligation_acceptance",
+          "version":"2026-05-02",
+          "source_type":2,
+          "participant_user_id":45,
+          "creditor_id":44,
+          "debtor_id":45,
+          "amount":"50000.00",
+          "amount_minor":5000000,
+          "currency_code":"UZS",
+          "summary":{
+            "title":"Ofis suvi",
+            "note":"men to'ladim",
+            "creditor_name":"Aziza Karimova",
+            "debtor_name":"Bek Toshmatov"
+          },
+          "expense":{"creator_id":45,"paid_by_user_id":44,"planned_amount":"50000.00","split_type":2},
+          "content_hash":"hash-expense"
+        }
+        """#).summary)
+
+        XCTAssertFalse(
+            summary.contains { $0.contains(BlockedContentMasking.placeholder) },
+            "nothing on this document was written by the blocked party: \(summary)"
+        )
+        XCTAssertTrue(summary.contains { $0.contains("Ofis suvi") })
+        XCTAssertTrue(summary.contains { $0.contains("men to'ladim") })
+    }
+
+    /// A consolidation proposal's `summary.title` is the requester's own input
+    /// (`PreviewPairObligationConsolidationController.php:37` →
+    /// `BuildPairObligationConsolidationPreviewAction.php:155, :168`) and the
+    /// document names them at `:163`. The requester blocking the reviewer must
+    /// not blank the proposal they themselves composed.
+    func testAConsolidationProposalKeepsTheRequestersOwnTitle() throws {
+        BlockedContentMasking.Registry.replace(with: [44])
+
+        let summary = try XCTUnwrap(decodeDocument(consolidationProposalRequestedBy45).summary)
+
+        XCTAssertTrue(
+            summary.contains { $0.contains("Hammasini birlashtiramiz") },
+            "the requester wrote this title: \(summary)"
+        )
+    }
+
+    /// The mirror image: the reviewer reads the same proposal, and the requester
+    /// who typed the title is the person they blocked.
+    func testAConsolidationProposalWithholdsABlockedRequestersTitle() throws {
+        BlockedContentMasking.Registry.replace(with: [45])
+
+        let summary = try XCTUnwrap(decodeDocument(consolidationProposalRequestedBy45).summary)
+
+        XCTAssertFalse(summary.contains { $0.contains("Hammasini birlashtiramiz") })
+        XCTAssertTrue(summary.contains { $0.contains(BlockedContentMasking.placeholder) })
+    }
+
+    private let consolidationProposalRequestedBy45 = #"""
+    {
+      "document_type":"obligation_consolidation_proposal",
+      "version":"2026-05-03",
+      "title":"Pair obligation consolidation proposal",
+      "pair_id":9,
+      "requester_id":45,
+      "reviewer_id":44,
+      "debtor_id":45,
+      "creditor_id":44,
+      "summary":{
+        "title":"Hammasini birlashtiramiz",
+        "period":"August 2026",
+        "due_date":"2026-09-01",
+        "source_items_count":3
+      },
+      "target_currency_code":"UZS",
+      "target_amount":"50000.00",
+      "target_amount_minor":5000000,
+      "content_hash":"hash-consolidation"
+    }
+    """#
+
+    /// Contract rule 14, on the object branch: `due_date` and
+    /// `source_items_count` are facts about the obligation, not anybody's words,
+    /// and they survive a block the same way every amount and currency does.
+    func testDatesAndCountsAreNeverRedacted() throws {
+        BlockedContentMasking.Registry.replace(with: [45, 44])
+
+        let summary = try XCTUnwrap(decodeDocument(consolidationProposalRequestedBy45).summary)
+
+        XCTAssertTrue(
+            summary.contains { $0.contains("2026-09-01") },
+            "the due date is a fact, not a sentence: \(summary)"
+        )
+        XCTAssertEqual(
+            summary.filter { $0.contains(BlockedContentMasking.placeholder) }.count,
+            2,
+            "only title and period — the count line must stay: \(summary)"
+        )
+    }
+
+    /// The flat `[String]` branch used to replace EVERY line with the
+    /// placeholder, which redacts money off a document being signed the moment a
+    /// server pre-composes its summary. No producer sends this shape today —
+    /// both send an object (`:170` / `:167`) — but the branch is the client's
+    /// forward compatibility, and as written it broke the invariant it exists to
+    /// protect.
+    func testAPreComposedSummaryNeverRedactsAnAmount() throws {
+        BlockedContentMasking.Registry.replace(with: [44, 45])
+
+        let summary = try XCTUnwrap(decodeDocument(#"""
+        {
+          "document_type":"obligation_acceptance",
+          "participant_user_id":45,
+          "creditor_id":44,
+          "debtor_id":45,
+          "summary":["Amount: 5 000 000 UZS","Due: 2026-09-01","Creditor: Aziza Karimova"],
+          "debt":{"creator_id":44,"recipient_id":44,"mode":1,"split_type":2},
+          "content_hash":"hash-flat"
+        }
+        """#).summary)
+
+        XCTAssertEqual(
+            summary,
+            ["Amount: 5 000 000 UZS", "Due: 2026-09-01", "Creditor: Aziza Karimova"]
+        )
+    }
+
+    /// Rule 13 survives every exemption above: a name is no longer masked on a
+    /// block, but if the server ever substitutes the wire sentinel into one, the
+    /// literal must still never reach a label. It resolves to the PERSON
+    /// placeholder, so the line still reads as a party rather than as a redacted
+    /// note.
+    func testTheWireSentinelNeverReachesTheDocumentEvenInANameField() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+
+        let summary = try XCTUnwrap(decodeDocument(#"""
+        {
+          "document_type":"obligation_acceptance",
+          "participant_user_id":45,
+          "creditor_id":44,
+          "debtor_id":45,
+          "summary":{
+            "creditor_name":"[content_hidden_blocked]",
+            "debtor_name":"Bek Toshmatov"
+          },
+          "debt":{"creator_id":44,"recipient_id":44,"mode":1,"split_type":2},
+          "content_hash":"hash-sentinel"
+        }
+        """#).summary)
+
+        XCTAssertFalse(summary.contains { $0.contains(BlockedContentMasking.sentinel) })
+        XCTAssertTrue(summary.contains { $0.contains(BlockedContentMasking.blockedPersonPlaceholder) })
+        XCTAssertTrue(summary.contains { $0.contains("Bek Toshmatov") })
+    }
+
+    /// A payload that attributes nothing — no `debt`, no `expense`, no
+    /// `requester_id` — falls back to the pre-attribution rule rather than
+    /// rendering a blocked party's words in full. Attribution is an improvement
+    /// on the old behaviour, never a hole in it.
+    func testAnUnattributablePayloadStillFailsClosed() throws {
+        BlockedContentMasking.Registry.replace(with: [44])
+
+        let summary = try XCTUnwrap(decodeDocument(#"""
+        {
+          "participant_user_id":45,
+          "creditor_id":44,
+          "debtor_id":45,
+          "summary":{"title":"Ramazon uchun qarz","creditor_name":"Aziza Karimova"},
+          "content_hash":"hash-legacy"
+        }
+        """#).summary)
+
+        XCTAssertFalse(summary.contains { $0.contains("Ramazon uchun qarz") })
+        XCTAssertTrue(
+            summary.contains { $0.contains("Aziza Karimova") },
+            "failing closed applies to words, never to a party's identity: \(summary)"
+        )
+    }
+}

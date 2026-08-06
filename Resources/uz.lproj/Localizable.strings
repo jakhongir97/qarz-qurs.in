@@ -1519,6 +1519,7 @@
 "content_hidden_blocked" = "Kontent yashirilgan";
 "blocked_user_name_placeholder" = "Bloklangan foydalanuvchi";
 "user_number_fallback" = "Foydalanuvchi #%d";
+"group_number_fallback" = "Guruh #%d";
 
 /* Report reasons — the seven ReportReason cases GET /reports/reasons ships today
    (Models/Moderation.swift:16-44). Rendered from here rather than from the

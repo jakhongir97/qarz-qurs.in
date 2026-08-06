@@ -712,6 +712,164 @@ final class AuditFixesTests: XCTestCase {
         XCTAssertTrue(dataRow.contains("UZS"), dataRow)
     }
 
+    // MARK: - UGC 1.2: a block hides words, never money — on /me/balances and in the file
+
+    /// One group-scoped row: expense titled by a blocked member, counterparty NOT
+    /// blocked. `content_hidden` is a ROW flag (handoff §13.8) and the server's own
+    /// comment says the author "in a group is not necessarily the counterparty"
+    /// (`ListCurrentUserBalanceItemsAction.php:201-206`), so feeding it into the
+    /// name would tell the viewer they owe "Blocked user" for somebody else's
+    /// words, on the app's most-read screen.
+    private static func groupBalanceRow(
+        contentHidden: Bool = false,
+        counterpartyName: String = "Aziza Karimova",
+        scopeTitle: String = "Studio Board",
+        sourceTitle: String = "Dinner"
+    ) throws -> MeBalanceItem {
+        let json = """
+        {"type":"pay","obligation_id":91,"content_hidden":\(contentHidden),
+         "source":{"type":2,"id":41,"title":"\(sourceTitle)","currency_code":"UZS"},
+         "scope":{"type":"group","id":12,"title":"\(scopeTitle)"},
+         "counterparty":{"user_id":44,"full_name":"\(counterpartyName)"},
+         "amounts":{"total":"50000.00","paid":"10000.00","remaining":"40000.00","currency_code":"UZS"}}
+        """
+        return try JSONDecoder().decode(MeBalanceItem.self, from: Data(json.utf8))
+    }
+
+    func testRowLevelContentHiddenDoesNotBlankTheCounterpartyName() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+        defer { BlockedContentMasking.Registry.replace(with: []) }
+
+        let item = try Self.groupBalanceRow(contentHidden: true)
+
+        XCTAssertTrue(item.contentHidden)
+        // The person on this row is not blocked. The flag is about somebody else's
+        // text, and it must not cost the viewer the answer to "whom do I owe?".
+        XCTAssertEqual(item.counterpartyFullName, "Aziza Karimova")
+        XCTAssertNotEqual(item.counterpartyFullName, BlockedContentMasking.blockedPersonPlaceholder)
+        // And it must not blank the group either, or the title.
+        XCTAssertEqual(item.scopeTitle, "Studio Board")
+        XCTAssertEqual(item.sourceTitle, "Dinner")
+        // A block hides words, never money.
+        XCTAssertEqual(item.totalAmount.map(MoneyCodec.decimalString(fromMinorUnits:)), "50000.00")
+        XCTAssertEqual(item.remainingAmount.map(MoneyCodec.decimalString(fromMinorUnits:)), "40000.00")
+    }
+
+    /// Dropping the row flag costs nothing, because the per-field signal is already
+    /// on the wire: the server substitutes the sentinel into `counterparty.full_name`
+    /// whenever it considers that person hidden (`:207-209`).
+    func testTheSentinelStillMasksTheCounterpartyNameWithoutTheRowFlag() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+        defer { BlockedContentMasking.Registry.replace(with: []) }
+
+        let item = try Self.groupBalanceRow(counterpartyName: BlockedContentMasking.sentinel)
+
+        XCTAssertEqual(item.counterpartyFullName, BlockedContentMasking.blockedPersonPlaceholder)
+    }
+
+    /// Contract rule 13 on the one field of this row that had no guard at all.
+    /// `scope.title` is `group_title` verbatim server-side (`:219-222`), so if the
+    /// server ever starts masking it the literal must not reach a label — and the
+    /// replacement is the numbered form the Groups tab already uses
+    /// (`Models/Group.swift:104`), not the generic one, so both screens name the
+    /// same hidden group the same way.
+    func testASentineledGroupScopeTitleBecomesTheNumberedGroupPlaceholder() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+        defer { BlockedContentMasking.Registry.replace(with: []) }
+
+        let item = try Self.groupBalanceRow(scopeTitle: BlockedContentMasking.sentinel)
+
+        XCTAssertNotEqual(item.scopeTitle, BlockedContentMasking.sentinel)
+        XCTAssertEqual(item.scopeTitle, BlockedContentMasking.blockedGroupTitle(id: 12))
+    }
+
+    /// Blocking one member must not blank a group the two of you share with eight
+    /// other people, and must not blank a title the VIEWER may have typed: the row
+    /// carries no author id, so the counterparty's is the wrong one to mask against.
+    func testBlockingTheCounterpartyLeavesTheGroupAndTheTitleAlone() throws {
+        BlockedContentMasking.Registry.replace(with: [44])
+        defer { BlockedContentMasking.Registry.replace(with: []) }
+
+        let item = try Self.groupBalanceRow()
+
+        XCTAssertEqual(item.counterpartyFullName, BlockedContentMasking.blockedPersonPlaceholder)
+        XCTAssertEqual(item.scopeTitle, "Studio Board")
+        XCTAssertEqual(item.sourceTitle, "Dinner")
+    }
+
+    /// The export is the serious half: the ledger in memory was decoded when its
+    /// page was fetched, nothing refetches `/me/balances` on a block, and a CSV
+    /// leaves the app for a share sheet and a spreadsheet months later. So the file
+    /// re-asks the live blocked set, and takes the group's redacted title from the
+    /// app's own group cache.
+    func testExportCSVReMasksAfterABlockTakenSinceTheLedgerWasFetched() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+        defer { BlockedContentMasking.Registry.replace(with: []) }
+
+        // Decoded BEFORE the block, exactly like a page already on screen.
+        let item = try Self.groupBalanceRow()
+        XCTAssertEqual(item.counterpartyFullName, "Aziza Karimova")
+
+        let obligation = try JSONDecoder().decode(
+            Obligation.self,
+            from: Data(
+                #"{"id":91,"source_type":2,"source_id":41,"scope_id":12,"amount":"50000.00","currency_code":"UZS","status":1,"created_at":"2026-07-26T10:00:00Z"}"#.utf8
+            )
+        )
+
+        BlockedContentMasking.Registry.replace(with: [44])
+
+        let csv = ActivityCSVExportSupport.makeCSV(
+            obligations: [obligation],
+            itemByObligationID: [91: item],
+            // What `AppGroup` resolved this group to once its owner was blocked
+            // (`Models/Group.swift:97-104`), carried in from `GroupTitleCache`.
+            groupTitlesByScopeId: [12: BlockedContentMasking.blockedGroupTitle(id: 12)]
+        )
+
+        XCTAssertFalse(csv.contains("Aziza Karimova"), csv)
+        XCTAssertFalse(csv.contains("Studio Board"), csv)
+        XCTAssertTrue(
+            csv.contains(ActivityCSVExportSupport.escaped(BlockedContentMasking.blockedPersonPlaceholder)),
+            csv
+        )
+        XCTAssertTrue(
+            csv.contains(ActivityCSVExportSupport.escaped(BlockedContentMasking.blockedGroupTitle(id: 12))),
+            csv
+        )
+        // The title column is deliberately NOT re-checked against the counterparty:
+        // the row has no author id, and the viewer's own words are not a block's to
+        // take. And no amount moved.
+        XCTAssertTrue(csv.contains("Dinner"), csv)
+        XCTAssertTrue(csv.contains("50000.00"), csv)
+        XCTAssertTrue(csv.contains("10000.00"), csv)
+        XCTAssertTrue(csv.contains("40000.00"), csv)
+    }
+
+    /// A cold group cache must fall back to the row's own title, never to a blank
+    /// or to a placeholder: an unblocked group that exports as "" tells the reader
+    /// less than one that names itself.
+    func testExportCSVKeepsTheGroupTitleWhenNothingHasRedactedIt() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+        defer { BlockedContentMasking.Registry.replace(with: []) }
+
+        let item = try Self.groupBalanceRow()
+        let obligation = try JSONDecoder().decode(
+            Obligation.self,
+            from: Data(
+                #"{"id":91,"source_type":2,"source_id":41,"scope_id":12,"amount":"50000.00","currency_code":"UZS","status":1,"created_at":"2026-07-26T10:00:00Z"}"#.utf8
+            )
+        )
+
+        let csv = ActivityCSVExportSupport.makeCSV(
+            obligations: [obligation],
+            itemByObligationID: [91: item]
+        )
+
+        XCTAssertTrue(csv.contains("Studio Board"), csv)
+        XCTAssertTrue(csv.contains("Aziza Karimova"), csv)
+    }
+
     // MARK: - Every mapped code must have real copy in all three languages
 
     func testEveryMappedLocalizationKeyExistsInAllThreeLanguages() throws {

@@ -63,19 +63,48 @@ struct AppGroup: Codable, Identifiable, Hashable {
         contentHidden = (try? container.decode(Bool.self, forKey: .contentHidden)) ?? false
         // A group's name and blurb are typed by whoever created it, so `owner_id`
         // is the author id both are masked against. Membership is deliberately
-        // not consulted: blocking one member must not blank a group the two of
-        // you share with eight other people.
+        // not consulted: blocking one MEMBER must not blank a group the two of
+        // you share with eight other people — only blocking the owner reaches
+        // either field. The owner is unambiguously the author: `routes/api.php`
+        // (origin/dev) exposes create, archive, leave and members and NO group
+        // update route at all, so the title one person typed at creation is the
+        // title everybody reads forever.
         let author = decodedOwnerId > 0 ? decodedOwnerId : nil
         let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
-        title = rawTitle.isEmpty
-            ? rawTitle
-            : (
-                BlockedContentMasking.maskAuthored(
-                    rawTitle,
-                    authorId: author,
-                    serverFlagged: contentHidden
-                ) ?? rawTitle
+        // The TITLE is masked to a numbered placeholder, not to the generic
+        // "content hidden" one. Three reasons, in order of weight:
+        //
+        // 1. It is the handle the viewer navigates by, and a block does not
+        //    touch the money behind it (`effects.changes_balances: false`,
+        //    handoff §13.8). Blanking it leaves the Groups tab, the pay-all
+        //    scope dialog and the Activity rows naming N different groups with
+        //    one identical string, on the screens the viewer uses to settle.
+        // 2. Blanking it here does not even hide the string. `/me/balances`
+        //    carries no `group.owner_id`, so `MeBalanceItem.scopeTitle` masks a
+        //    GROUP scope with `authorId: nil` — the pay-all confirmation, the
+        //    Activity detail line and the CSV export print the real title
+        //    whatever this initialiser decides. A redaction with three holes in
+        //    it that also breaks navigation is the worst of both.
+        // 3. The server does not consider this masked. §13.8's table enumerates
+        //    every surface it masks and no group endpoint is on it; §13.8.1's
+        //    leak list does not name the group title either. `ShowGroupAction`
+        //    and `ListUserGroupsAction` (origin/dev) never touch
+        //    `BlockedContentPresenter`.
+        //
+        // The mask itself stays, because the owner CAN put a slur in front of
+        // you unilaterally: `AddGroupMemberAction` creates memberships ACTIVE
+        // with no invite and no consent ("MVP: no invites"). The remedy for the
+        // title beyond hiding it is Report (`ReportableType.group`) and Leave.
+        let titleHidden = !rawTitle.isEmpty
+            && (
+                BlockedContentMasking.isAuthorBlocked(author)
+                    || contentHidden
+                    || BlockedContentMasking.isSentinel(rawTitle)
             )
+        title = titleHidden ? BlockedContentMasking.blockedGroupTitle(id: id) : rawTitle
+        // The DESCRIPTION keeps the generic placeholder: it is prose with no
+        // navigational job, it renders only on the group detail screen, and
+        // hiding it costs the viewer nothing they need in order to pay.
         description = BlockedContentMasking.maskAuthored(
             try container.decodeIfPresent(String.self, forKey: .description),
             authorId: author,

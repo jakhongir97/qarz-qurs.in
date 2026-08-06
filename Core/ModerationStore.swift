@@ -23,10 +23,20 @@ import Combine
 final class ModerationStore: ObservableObject {
     static let shared = ModerationStore()
 
-    /// The masking source of truth. Written optimistically on block so
-    /// suppression is instant — Apple's wording for this precaution is that a
-    /// block "should remove it from the user's feed **instantly**", not after a
-    /// refetch.
+    /// The masking source of truth. Written optimistically on block, before the
+    /// request leaves, so the decision is in place on the frame of the tap
+    /// rather than one round trip later.
+    ///
+    /// "In place" is not the same as "on screen", and the difference is worth
+    /// stating because Apple's wording for this precaution is that a block
+    /// "should remove it from the user's feed **instantly**". Masking runs at
+    /// DECODE (`Models/Moderation.swift:300-310`), so this write only governs
+    /// rows decoded after it; a row already on screen keeps the text it was
+    /// decoded with. A screen is instant only if it also **observes** this
+    /// property and re-decides at render. Two do: the pair thread
+    /// (`PairChatSections.PairTimelineBlockedText`, plus a refetch) and
+    /// `PairUserInfoView`. Everywhere else a visible row updates at that
+    /// screen's next fetch.
     @Published private(set) var blockedUserIds: Set<Int> = []
     /// The rows behind the Profile → Blocked users screen. Only populated by a
     /// real fetch; `blockedUserIds` can be non-empty while this is empty (a
@@ -47,6 +57,47 @@ final class ModerationStore: ObservableObject {
     private static let blockedIdsKeyPrefix = "moderation_blocked_user_ids_v1_"
     private var currentUserId: Int?
 
+    /// Every outstanding `POST /me/blocks` for one user, collapsed into one record.
+    ///
+    /// `block` used to decide its rollback from a `wasBlocked` flag read before the
+    /// optimistic union and consumed two awaits later. Being `@MainActor` makes the
+    /// read and the union atomic with respect to each other, which is what made the
+    /// original claim look wrong — but it says nothing about the gap that matters,
+    /// the one spanning the request. Two taps on the same person: tap 2 reads
+    /// `wasBlocked == true` and is harmless, while tap 1 is holding `false` from
+    /// before tap 2 existed. If tap 1's request stalls and fails (no custom timeout
+    /// — `APIClient.swift:43` — so up to 60s) after tap 2 has returned 201, tap 1
+    /// rolls the id back out of the set, the registry and UserDefaults while the
+    /// server holds the block. Nothing heals it: the POST that succeeded reports
+    /// success, and `AppState.refreshModerationBlocksIfVerified` is once per session.
+    /// The retry that creates the overlap is ordinary, not exotic — the bubble's
+    /// Block shows no spinner, so a first tap looks like nothing happened.
+    private struct BlockAttempt {
+        /// The session the attempt was issued in. Compared on completion for the
+        /// same reason `refreshBlocks` compares it: an answer that arrives after a
+        /// sign-out belongs to somebody else.
+        let session: Int?
+        /// Taps still waiting on the server. Only the last one may roll back.
+        var outstanding: Int
+        /// Whether the id was already blocked before the FIRST of them — the
+        /// question `wasBlocked` was trying to answer.
+        let wasBlockedBefore: Bool
+        /// Set by any attempt the server accepted. One 201 among several failures
+        /// still means the block exists, so nobody may undo it.
+        var didSucceed: Bool
+    }
+
+    private var blockAttempts: [Int: BlockAttempt] = [:]
+
+    /// Ids blocked optimistically while a `GET /me/blocks` was already in flight.
+    ///
+    /// That GET answers with a body that predates the block, and `refreshBlocks`
+    /// applies the body wholesale — so without this the launch-time refresh erases
+    /// a block the server has just accepted, silently and permanently (it survives
+    /// relaunch, because the erase is persisted). Recorded here so the apply can
+    /// union instead of replace.
+    private var idsBlockedDuringRefresh: Set<Int> = []
+
     init(apiClient: APIClient = .shared, defaults: UserDefaults = .standard) {
         self.apiClient = apiClient
         self.defaults = defaults
@@ -66,6 +117,11 @@ final class ModerationStore: ObservableObject {
         blocksErrorMessage = nil
         hasLoadedReportReasons = false
         reportReasons = .offlineFallback
+        // Bookkeeping from the departing session, dropped rather than carried: a
+        // request still in flight for the previous account must not be able to
+        // reach into this one's set when it finally answers.
+        blockAttempts.removeAll()
+        idsBlockedDuringRefresh.removeAll()
         // Through `applyBlockedIds`, NOT by assigning `blockedUserIds`. Every
         // mask reads `BlockedContentMasking.Registry`, and only this method
         // mirrors into it — a direct write here left the registry empty for the
@@ -92,6 +148,8 @@ final class ModerationStore: ObservableObject {
         isLoadingBlocks = false
         hasLoadedReportReasons = false
         reportReasons = .offlineFallback
+        blockAttempts.removeAll()
+        idsBlockedDuringRefresh.removeAll()
     }
 
     // MARK: - Reads
@@ -108,7 +166,13 @@ final class ModerationStore: ObservableObject {
         guard let requestUserId = currentUserId, !isLoadingBlocks else { return }
         isLoadingBlocks = true
         blocksErrorMessage = nil
-        defer { isLoadingBlocks = false }
+        // The window opens here and closes when this call leaves, so anything
+        // recorded in it belongs to THIS request and to no other.
+        idsBlockedDuringRefresh.removeAll()
+        defer {
+            isLoadingBlocks = false
+            idsBlockedDuringRefresh.removeAll()
+        }
 
         do {
             let response: BlockListResponse = try await apiClient.request(.blocks)
@@ -117,8 +181,22 @@ final class ModerationStore: ObservableObject {
             // blocked ids into another's registry AND persist them under the new
             // id — the exact cross-account bleed `activate` guards against.
             guard currentUserId == requestUserId else { return }
-            blocks = response.data
-            applyBlockedIds(Set(response.data.map(\.userId)))
+
+            let serverIds = Set(response.data.map(\.userId))
+            // Unioned, not replaced. This body was built before any block taken
+            // while it was in flight, so replacing with it un-hides a person the
+            // server has just agreed to hide — and persists that, so it survives
+            // relaunch. `APIClient.joinInFlightGET` coalesces identical GETs, so
+            // re-asking would only be handed the same stale body; the repair has
+            // to happen at the write.
+            applyBlockedIds(serverIds.union(idsBlockedDuringRefresh))
+            // The rows behind Profile → Blocked users get the same treatment, for
+            // the same reason: a row this response predates is a person the list
+            // would otherwise not offer Unblock for.
+            let pendingRows = blocks.filter {
+                idsBlockedDuringRefresh.contains($0.userId) && !serverIds.contains($0.userId)
+            }
+            blocks = response.data + pendingRows
         } catch {
             // The persisted set stays exactly as it was. A failed refresh must
             // never un-hide anything.
@@ -140,16 +218,30 @@ final class ModerationStore: ObservableObject {
 
     // MARK: - Commands
 
-    /// Blocks a user, hiding their words immediately and telling the server after.
+    /// Blocks a user, suppressing their words and telling the server after.
     ///
     /// The optimistic order is deliberate and is the whole point of the local
-    /// set: the tap that hides a slur must hide it on this frame. A refusal
-    /// rolls the id back out, so the two can never disagree for longer than the
-    /// round trip.
+    /// set: the tap that hides a slur must hide it on this frame, not one round
+    /// trip later. A refusal rolls the id back out, so the two can never
+    /// disagree for longer than that trip.
+    ///
+    /// What this method cannot do on its own is repaint a row that was decoded
+    /// **before** the tap: decode-time masking does not reach backwards, and no
+    /// write here can make it. The screens that offer Block owe that half themselves,
+    /// by observing `blockedUserIds`: the pair thread re-masks its rows at
+    /// render and re-fetches the thread
+    /// (`PairChatView.handleModerationChange`), and `PairUserInfoView` flips its
+    /// verb. Any new surface that grows a Block button owes the same wiring —
+    /// publishing here is necessary and is not sufficient.
     @discardableResult
     func block(userId: Int, reason: String? = nil) async -> ModerationOutcome {
-        let wasBlocked = blockedUserIds.contains(userId)
+        let session = currentUserId
+        beginBlockAttempt(userId: userId, session: session)
         applyBlockedIds(blockedUserIds.union([userId]))
+        if isLoadingBlocks {
+            // A `GET /me/blocks` is already out, and its body predates this tap.
+            idsBlockedDuringRefresh.insert(userId)
+        }
 
         var body: [String: Any] = ["user_id": userId]
         if let reason, !reason.isEmpty { body["reason"] = reason }
@@ -160,16 +252,66 @@ final class ModerationStore: ObservableObject {
                 method: "POST",
                 body: body
             )
+            // Recorded BEFORE the refresh is awaited, so a sibling attempt that
+            // fails while that refresh runs can still see that one of them won.
+            finishBlockAttempt(userId: userId, session: session, succeeded: true)
             // Refreshed rather than appended: `POST` is idempotent server-side,
             // so a second block must not produce a second row in the list.
             await refreshBlocks()
+            // …except when the refresh never ran. It self-guards on
+            // `isLoadingBlocks`, so a launch-time GET still in flight swallows
+            // this one whole, and Profile → Blocked users would then offer no
+            // Unblock for somebody the server just blocked — a control the user
+            // cannot reach is the finding this screen exists to avoid. Appended
+            // only when absent, which keeps the idempotence promise above.
+            if currentUserId == session, !blocks.contains(where: { $0.userId == userId }) {
+                blocks.append(response.data)
+            }
             return .blocked(response.data)
         } catch {
-            if !wasBlocked {
-                applyBlockedIds(blockedUserIds.subtracting([userId]))
-            }
+            finishBlockAttempt(userId: userId, session: session, succeeded: false)
             return .failed(ErrorMessageResolver.readableMessage(for: error))
         }
+    }
+
+    private func beginBlockAttempt(userId: Int, session: Int?) {
+        if var attempt = blockAttempts[userId], attempt.session == session {
+            attempt.outstanding += 1
+            blockAttempts[userId] = attempt
+        } else {
+            blockAttempts[userId] = BlockAttempt(
+                session: session,
+                outstanding: 1,
+                wasBlockedBefore: blockedUserIds.contains(userId),
+                didSucceed: false
+            )
+        }
+    }
+
+    /// Rolls the optimistic id back out — but only when every question the
+    /// pre-await flag could not answer says it is safe to.
+    private func finishBlockAttempt(userId: Int, session: Int?, succeeded: Bool) {
+        guard var attempt = blockAttempts[userId], attempt.session == session else {
+            // `activate`/`reset` cleared the record, i.e. the session ended under
+            // this request. Whatever set is live now belongs to someone else.
+            return
+        }
+        if succeeded { attempt.didSucceed = true }
+        attempt.outstanding -= 1
+        guard attempt.outstanding <= 0 else {
+            // Somebody else is still waiting on this user. They decide, not us —
+            // undoing the id now would un-hide it under a request still running.
+            blockAttempts[userId] = attempt
+            return
+        }
+        blockAttempts.removeValue(forKey: userId)
+
+        guard !attempt.didSucceed,       // one of us succeeded; the block is real
+              !attempt.wasBlockedBefore, // it was already hidden before any of us
+              currentUserId == session   // the session moved; not our set to edit
+        else { return }
+        applyBlockedIds(blockedUserIds.subtracting([userId]))
+        idsBlockedDuringRefresh.remove(userId)
     }
 
     /// Unblocks a user.
@@ -184,6 +326,10 @@ final class ModerationStore: ObservableObject {
             try await apiClient.requestVoid(.deleteBlock(userId: userId), method: "DELETE")
             applyBlockedIds(blockedUserIds.subtracting([userId]))
             blocks.removeAll { $0.userId == userId }
+            // Forget the pending record too, or the in-flight `GET /me/blocks`
+            // would union this id straight back in when it lands and re-hide
+            // somebody the user has just restored.
+            idsBlockedDuringRefresh.remove(userId)
             return .unblocked
         } catch {
             // `404 moderation.block_not_found` means the row is already gone;
@@ -192,6 +338,7 @@ final class ModerationStore: ObservableObject {
             if ErrorMessageResolver.serverCode(for: error) == "moderation.block_not_found" {
                 applyBlockedIds(blockedUserIds.subtracting([userId]))
                 blocks.removeAll { $0.userId == userId }
+                idsBlockedDuringRefresh.remove(userId)
                 return .unblocked
             }
             return .failed(ErrorMessageResolver.readableMessage(for: error))
@@ -215,7 +362,18 @@ final class ModerationStore: ObservableObject {
         ]
         let trimmedDetails = details?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let trimmedDetails, !trimmedDetails.isEmpty {
-            body["details"] = String(trimmedDetails.prefix(ModerationFieldLimits.reportDetails))
+            // `ComposerTextClamp`, not `prefix`. Laravel's `max:2000` is
+            // `mb_strlen`, i.e. code points; `String.prefix` counts grapheme
+            // clusters. 401 family emoji are 401 Characters and 2005 scalars, so
+            // `prefix(2000)` was a no-op on the one input that needs the cut and
+            // the report came back 422 — under a footer promising 2000
+            // characters, and with `details` absent from
+            // `APIErrorPayload.fieldNameLocalizationKey`, so the message named no
+            // field at all.
+            body["details"] = ComposerTextClamp.clamped(
+                trimmedDetails,
+                to: ModerationFieldLimits.reportDetails
+            )
         }
 
         do {
@@ -232,11 +390,28 @@ final class ModerationStore: ObservableObject {
             if ErrorMessageResolver.serverCode(for: error) == "moderation.report_already_submitted" {
                 return .alreadyReported
             }
-            // `throttle:moderation-reports` is 10/hour per user. That limiter
-            // used to drop `Retry-After`, which is why clients assumed 60
-            // seconds; it now sends both the header and `retry_after`, so the
-            // countdown is read rather than guessed (handoff §0.0 ask 3).
-            // Only a 429 gets a countdown. `retry_after` is meaningless on a 422
+            // `moderation.report_rate_limited` comes from TWO refusals, and only
+            // one of them measures a wait (verified on origin/dev @ 892c3bc):
+            //
+            //  • the route limiter, `throttle:moderation-reports` — which is
+            //    `Limit::perMinute(10)` keyed by user id
+            //    (`AppServiceProvider::boot`), NOT the "10/hour" this comment
+            //    used to claim. Its `throttled()` closure sends the `Retry-After`
+            //    header AND `retry_after` in the body.
+            //  • the per-user hourly cap, `CreateContentReportAction::
+            //    assertNotFlooding` (`moderation.reports.max_per_hour`, 10). It
+            //    is a plain `DomainException`, and `bootstrap/app.php:138-147`
+            //    renders those as `{message, code}` — no header, no `retry_after`.
+            //
+            // So `seconds(from:)` is nil on the hourly one, and that is the right
+            // answer rather than a gap to paper over: the hourly cap is a rolling
+            // window whose true wait depends on when the oldest of ten reports
+            // was filed, and no number the client could invent would be it. A
+            // guessed minute would only re-earn the identical refusal. `nil` here
+            // means the sheet shows the message with no countdown and leaves
+            // Submit live — see `ReportContentSheet.submit`.
+            //
+            // Only a 429 is asked at all. `retry_after` is meaningless on a 422
             // or a 403, and attaching it there would put "try again in 0:00" on a
             // refusal that retrying can never clear.
             let isThrottled = ErrorMessageResolver.serverCode(for: error) == "moderation.report_rate_limited"
@@ -250,11 +425,17 @@ final class ModerationStore: ObservableObject {
     // MARK: - Persistence
 
     private func applyBlockedIds(_ ids: Set<Int>) {
-        blockedUserIds = ids
-        // Mirrored into the thread-safe registry FIRST: model decoders read it
-        // off the main actor, and a response already in flight must not decode
-        // against the previous set.
+        // Mirrored into the thread-safe registry FIRST — which is what this
+        // comment always claimed and what the assignment order used to
+        // contradict. Two readers depend on it: model decoders, which read it
+        // off the main actor and must not decode a response already in flight
+        // against the previous set; and the pair thread, whose cards subscribe
+        // to `blockedUserIds` and then re-run the mask against the registry
+        // (`PairTimelineBlockedText`). Publishing before mirroring means the
+        // rebuild those subscribers are about to be scheduled for is aimed at a
+        // registry that has not moved yet.
         BlockedContentMasking.Registry.replace(with: ids)
+        blockedUserIds = ids
         guard let currentUserId else { return }
         defaults.set(Array(ids).sorted(), forKey: Self.blockedIdsKey(for: currentUserId))
     }
