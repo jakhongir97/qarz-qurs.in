@@ -302,7 +302,7 @@
 
 // MARK: - Payment UX
 "pay_channel_cash_offline" = "Cash";
-"pay_action_record_cash_payment" = "Record cash payment";
+"pay_action_record_cash_payment" = "Request confirmation";
 "option_auto" = "Same as the debt";
 "button_export_csv" = "Export CSV";
 "button_review_payment" = "Review Payment";
@@ -1187,6 +1187,7 @@
 "error_code_consolidation_pending_cash" = "One of these debts has a cash payment waiting for confirmation.";
 "error_code_consolidation_no_obligations" = "Select at least one open debt to combine.";
 "error_code_consolidation_repay_exact" = "Debts that must be repaid exactly can’t be combined — the reverse claim would be lost.";
+"error_code_consolidation_cash_loan" = "Cash loans can’t be combined — each one is repaid on its own terms.";
 
 /* MyID terminal failures — retrying cannot clear these, so the copy sends the user elsewhere */
 "auth_myid_pinfl_conflict" = "This phone number already belongs to a different verified person. Use another number or contact support.";
@@ -1469,7 +1470,6 @@
 
 /* MARK: - Contract remainder (2026-08-05) */
 "auth_myid_start_over" = "This verification can no longer be completed. Start MyID again from your details.";
-"auth_myid_session_not_closed" = "Your MyID check has not finished yet. Wait a moment and try again.";
 "error_code_identity_pinfl_missing" = "This account is missing the identity record we need. Contact support to restore access.";
 "account_suspended_title" = "Account suspended";
 "account_suspended_body" = "Your account is suspended, so this is not available. Verifying with MyID again will not change it.";

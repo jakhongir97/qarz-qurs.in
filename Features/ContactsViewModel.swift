@@ -14,15 +14,18 @@ struct Contact: Codable, Identifiable {
     let phone: String?
     /// Absent means verified; only an explicit `false` gates the row.
     ///
-    /// `GET /contacts` does not emit this key at all — `ListContactsController`
-    /// (wepay dev 7d7e9f7, :19-24) maps exactly `id`, `first_name`, `last_name`,
-    /// `phone`, and `is_verified` appears nowhere in `app/`, `routes/` or
-    /// `database/`. Defaulting the absent key to `false` therefore marked every
-    /// contact unverified, which disabled every Friends row and made starting a
-    /// 1:1 money chat impossible app-wide — while telling the reader their
-    /// friend had not verified. Everyone in this list is already a registered
-    /// user (the list is built from server-side contact links), so absence is
-    /// treated as eligible and the server remains free to refuse the create.
+    /// `GET /contacts` does emit this key — handoff §13.1 lists it among the row
+    /// fields, and §3 is why it matters: "The counterparty must be verified too…
+    /// `GET /contacts` returns `is_verified` per row; badge the unverified ones so
+    /// the user does not tap into a dead end." An earlier backend did not send it,
+    /// and defaulting the absent key to `false` back then marked every contact
+    /// unverified — disabling every Friends row and making a 1:1 money chat
+    /// impossible app-wide, while telling the reader their friend had not verified.
+    ///
+    /// So the default stays `true` rather than becoming `false` now that the key is
+    /// real: everyone in this list is already a registered user, the server is free
+    /// to refuse the create, and failing open costs one refused tap where failing
+    /// closed costs the whole list.
     let isVerified: Bool
     
     enum CodingKeys: String, CodingKey {

@@ -37,6 +37,12 @@ enum CreateDebtFieldLimits {
     /// `DeclineBorrowRequestController.php:26`,
     /// `CancelBorrowRequestController.php:26`).
     static let reason = 1000
+    /// The cash-PAYMENT-request free-text `reason` on dispute and cancel:
+    /// `max:255`. A different endpoint family from `reason` above and a different
+    /// ceiling, so it gets its own constant rather than sharing one — handoff
+    /// §13.8.1 row 2 is also the only free-text field in the app the server does
+    /// not screen, which makes silently over-running its cap the worse failure.
+    static let cashPaymentRequestReason = 255
     /// A group name is `max:120`, not 255
     /// (`app/Http/Requests/Api/Groups/CreateGroupRequest.php:20`).
     static let groupTitle = 120

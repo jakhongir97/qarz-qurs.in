@@ -38,11 +38,41 @@ struct AcceptedLegalDocumentRequest: Codable, Hashable {
     }
 }
 
+/// `POST /legal/acceptances` (handoff §13.5).
+///
+/// Carries `device_id` / `app_version` / `locale` in the BODY, and has to: §1.1 is
+/// explicit that this route — like the four debt/expense participant decisions —
+/// ignores the `X-Device-ID` and `X-App-Version` headers the transport puts on
+/// every request, and reads only the body fields. Only the three cash-loan
+/// commands read them as headers. Without these three keys the acceptance row is
+/// written with null evidence, on the one record whose entire purpose is evidence
+/// — and §0.3 makes that the common path rather than a rare one, because the terms
+/// version bumped to `2026-08-05` and every existing user re-accepts.
 struct LegalAcceptanceRequest: Codable, Hashable {
     let acceptedLegalDocuments: [AcceptedLegalDocumentRequest]
+    let deviceId: String?
+    let appVersion: String?
+    let locale: String?
+
+    init(
+        acceptedLegalDocuments: [AcceptedLegalDocumentRequest],
+        deviceId: String? = APIClientHeaders.deviceIDValue,
+        appVersion: String? = APIClientHeaders.appVersionValue,
+        // The same value `X-Locale` carries, so the acceptance row and the request
+        // log agree on which language the signer was actually reading.
+        locale: String? = APIClientHeaders.localeValue()
+    ) {
+        self.acceptedLegalDocuments = acceptedLegalDocuments
+        self.deviceId = deviceId
+        self.appVersion = appVersion
+        self.locale = locale
+    }
 
     enum CodingKeys: String, CodingKey {
+        case locale
         case acceptedLegalDocuments = "accepted_legal_documents"
+        case deviceId = "device_id"
+        case appVersion = "app_version"
     }
 }
 
@@ -308,17 +338,23 @@ enum AuthServerErrorCode: String, CaseIterable {
     }
 }
 
-/// A failure that carries the server's own `retry_after` (seconds). Throttled auth
-/// answers are the only place the client is told how long the wait actually is: the
-/// local 60s cooldown is a guess, and it only exists when a send *succeeded*.
+/// A failure that carries the server's own `retry_after` (seconds).
+///
+/// **Every** 429 in the API carries one now, in a `Retry-After` header and a
+/// `retry_after` body field alike — including `auth.rate_limited` and
+/// `moderation.report_rate_limited`, the two limiters that used to drop it
+/// (handoff §0.0 ask 3, §1.4, §2.1). The local 60s cooldown is no longer the
+/// normal path for any refusal; it is a floor for an answer that reached the app
+/// with both stripped.
 protocol ServerRetryAdvising {
     var retryAfterSeconds: Int? { get }
 }
 
 enum AuthRetryAdvice {
-    /// The server's wait, when the transport preserved it. `APIError.serverError` does
-    /// not carry `retry_after` yet — conforming it to `ServerRetryAdvising` is the only
-    /// change needed for every countdown below to start using the real number.
+    /// The server's wait, when the transport preserved it. `APIError.serverError`
+    /// conforms to `ServerRetryAdvising` (`APIClient.swift`), and the transport
+    /// fills it from the `Retry-After` header or the `retry_after` body field,
+    /// whichever arrived — so every countdown below reads the real number.
     static func seconds(from error: Error) -> TimeInterval? {
         guard let advised = (error as? ServerRetryAdvising)?.retryAfterSeconds else { return nil }
         // A `retry_after` of 0 is an answer too — the cooldown has already elapsed and

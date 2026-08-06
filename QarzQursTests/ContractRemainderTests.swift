@@ -106,7 +106,6 @@ final class ContractRemainderTests: XCTestCase {
             // malformed upstream response (handoff §0.0 ask 8) — so the session
             // is not spent and "start over" cost a MyID attempt for nothing.
             ("identity.verification.session_binding_missing", "auth_myid_upstream_retry"),
-            ("identity.verification.session_not_closed", "auth_myid_session_not_closed"),
             ("identity.verification.subject_mismatch", "auth_myid_details_mismatch"),
             ("identity.profile.existing_pinfl_missing", "error_code_identity_pinfl_missing")
         ]
@@ -137,9 +136,9 @@ final class ContractRemainderTests: XCTestCase {
 
     /// An upstream MyID failure arrives after the SDK has already completed a scan
     /// and spent its one-time code, so the session cannot be relaunched — the
-    /// vendor refuses it immediately with error 103. Only `session_not_closed`
-    /// keeps its session, because there the instruction is to wait rather than to
-    /// start over.
+    /// vendor refuses it immediately with error 103. Only `session_binding_missing`
+    /// keeps its session: it describes a malformed answer from MyID rather than
+    /// anything spent on this device (handoff §0.0 ask 8).
     func testUpstreamMyIDFailuresRetireTheSDKSession() {
         for code in [
             "identity.myid.request_failed",
@@ -155,9 +154,46 @@ final class ContractRemainderTests: XCTestCase {
 
         XCTAssertFalse(
             AuthViewModel.completionFailureRetiresSession(
-                rawCode: "identity.verification.session_not_closed"
+                rawCode: "identity.verification.session_binding_missing"
             )
         )
+    }
+
+    /// The two codes the 2026-08-06 handoff retired (§0.0, §2.5).
+    ///
+    /// Completion used to call MyID's `GET /api/v1/sdk/sessions/{id}` — documented
+    /// as session *recovery*, not as a step in the flow — before exchanging the
+    /// code, and that call was the sole producer of both strings. It also made every
+    /// dev completion fail with `identity.myid.request_failed`. Completion now goes
+    /// straight to `GET /api/v1/sdk/data?code=`, so neither string can arrive.
+    ///
+    /// Pinned as a NEGATIVE test rather than deleted outright: the failure this
+    /// guards against is somebody re-adding a bespoke branch for a code the backend
+    /// cannot send, and thereby holding a spent session open forever.
+    func testRetiredMyIDCodesNoLongerCarryBespokeHandling() {
+        for code in [
+            "identity.verification.session_not_closed",
+            "identity.myid.session_job_missing"
+        ] {
+            XCTAssertTrue(
+                AuthViewModel.completionFailureRetiresSession(rawCode: code),
+                "\(code) must not be retained — it can no longer arrive"
+            )
+        }
+
+        // And neither keeps bespoke copy: with the resolver cases gone, both fall to
+        // the generic sentence, which is what every code this build has no copy for
+        // already does.
+        for code in [
+            "identity.verification.session_not_closed",
+            "identity.myid.session_job_missing"
+        ] {
+            XCTAssertEqual(
+                ErrorMessageResolver.readableMessage(forServerCode: code),
+                "unknown_error_message".localized,
+                code
+            )
+        }
     }
 
     // MARK: - "Skip for now" must not outrun the legal acceptance

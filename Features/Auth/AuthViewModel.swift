@@ -85,8 +85,12 @@ class AuthViewModel: ObservableObject {
     private static let pendingChallengeExpiresAtKey = "auth.pendingChallenge.expiresAt"
     private static let pendingChallengeResendAtKey = "auth.pendingChallenge.resendAvailableAt"
 
-    /// Local stand-in for the resend cooldown the backend enforces. Used only when the
-    /// answer carried no `retry_after` of its own.
+    /// Last-resort floor for the resend cooldown, used only when a 429 arrives
+    /// with neither a `Retry-After` header nor a `retry_after` body field.
+    ///
+    /// Since the 2026-08-06 contract every 429 carries both (§2.1), so this is no
+    /// longer the normal path for any throttle — reaching it means something
+    /// between the API and the app stripped them.
     private static let assumedResendCooldownSeconds: TimeInterval = 60
 
     /// When the current SMS code stops being accepted, if the API said so.
@@ -646,22 +650,25 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            // A refused send is the one answer that can state the real wait — the
-            // domain throttles (`auth.otp_resend_cooldown`, `auth.otp_resend_limit`)
-            // send `retry_after` through `bootstrap/app.php:130-134`. Honour it, so
-            // the resend button is locked for as long as the server actually says and
-            // not for a local minute it invented.
+            // Every 429 states its own wait now. Handoff §2.1: "Every 429 in the
+            // API now carries `Retry-After` and a `retry_after` body field,
+            // including `auth.rate_limited` and `moderation.report_rate_limited`.
+            // Both of those limiters previously dropped the header, which is why
+            // the client had to assume a 60-second cooldown. Stop guessing — read
+            // the value." So all four OTP throttles — the two domain ones
+            // (`auth.otp_resend_cooldown`, `auth.otp_resend_limit`) and the per-IP
+            // `auth.rate_limited` — come through here.
             if let advisedWait = AuthRetryAdvice.seconds(from: error) {
                 resendAvailableAt = Date().addingTimeInterval(advisedWait)
             } else if Self.serverStatus(from: error) == 429 {
-                // One 429 does not: the `auth-otp` per-IP limiter builds its own
-                // response through a closure that takes no parameters
-                // (`AppServiceProvider.php:66-71`), so Laravel's `$headers` — the only
-                // source of `Retry-After` — are dropped and the body has no
-                // `retry_after` either. With no advice, nothing wound the clock, and
-                // the CTA sat enabled through a refusal that lasts up to a minute,
-                // inviting the identical 429 on every tap. Assume the local cooldown
-                // rather than show a live button that cannot work.
+                // A 429 carrying neither the header nor the body field means both
+                // were lost in transit — a proxy or CDN, not the API. Kept as a
+                // floor rather than deleted: with no advice at all, nothing winds
+                // the clock, and the CTA sits enabled through a refusal that lasts
+                // up to a minute, inviting the identical 429 on every tap. §2.1 is
+                // also explicit that a 429 must never be auto-retried and must
+                // always render a countdown, so guessing beats showing a live
+                // button that cannot work.
                 resendAvailableAt = Date().addingTimeInterval(Self.assumedResendCooldownSeconds)
             }
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
@@ -813,7 +820,8 @@ class AuthViewModel: ObservableObject {
                    !isPhoneCodeExpired {
                     refusedOTPAttempts += 1
                 }
-                // The per-IP limiter sends no `retry_after` at all — see `requestOTP`.
+                // The per-IP limiter states its wait like every other 429 (§2.1);
+                // the `??` is the same lost-in-transit floor `requestOTP` keeps.
                 if Self.serverStatus(from: error) == 429 {
                     resendAvailableAt = Date().addingTimeInterval(
                         AuthRetryAdvice.seconds(from: error) ?? Self.assumedResendCooldownSeconds
@@ -1323,15 +1331,6 @@ class AuthViewModel: ObservableObject {
             clearCurrentMyIDSession()
             myIDTerminalFailure = terminalFailure
             errorMessage = terminalFailure.messageKey.localized
-        } else if rawFailureCode == Self.sessionNotClosedCode {
-            // The one 409 in this family that is about timing rather than about a dead
-            // verification: MyID had not finished closing the session when the code was
-            // presented (`CompleteMyIdVerificationAction.php:336-341`). The handoff's
-            // answer is to wait and re-run the SDK, so the session is deliberately kept
-            // — clearing it here would force a needless new face scan. Step 4's own
-            // "not ready yet, try again" line is exactly that instruction, so it is
-            // reused rather than duplicated.
-            errorMessage = "auth_verification_not_ready".localized
         } else if rawFailureCode == Self.sessionBindingMissingCode {
             // The other member of this family that is not about a dead verification,
             // and the one that used to cost the most. Its three server throw sites are
@@ -1384,8 +1383,8 @@ class AuthViewModel: ObservableObject {
             // vendor error 103 in under a tenth of a second, so the user taps
             // "try again" and watches it fail instantly, forever, with no camera.
             //
-            // `session_not_closed` is handled above and deliberately keeps its
-            // session: there the answer is to wait, not to start over.
+            // `session_binding_missing` is handled above and deliberately keeps its
+            // session: there the fault is MyID's answer, not anything spent here.
             //
             // Deliberately does NOT navigate. Step 3's `.task` clears
             // `errorMessage` on arrival (`loadRequiredLegalDocuments`, and rightly
@@ -1421,15 +1420,17 @@ class AuthViewModel: ObservableObject {
         return !retainedFailureCodes.contains(rawCode)
     }
 
-    /// The two refusals that leave the MyID session usable, so neither the retry
-    /// path nor the copy may treat them as spent.
+    /// The one refusal that leaves the MyID session usable, so neither the retry
+    /// path nor the copy may treat it as spent.
     ///
-    /// `session_not_closed` is a timing answer — wait and re-run the SDK.
     /// `session_binding_missing` is an upstream fault: the only reachable throw
-    /// site is `MyIdGateway.php:110-116`, where MyID answered without a session
-    /// identifier. Neither consumed anything on this device.
+    /// site is in the MyID gateway, where MyID answered without a session
+    /// identifier (handoff §0.0 ask 8). It consumed nothing on this device.
+    ///
+    /// This was a pair until the 2026-08-06 handoff. `session_not_closed` was the
+    /// other member, and it is gone because the backend stopped producing it — the
+    /// removal note sits above `sessionBindingMissingCode` below.
     private static let retainedFailureCodes: Set<String> = [
-        sessionNotClosedCode,
         sessionBindingMissingCode
     ]
 
@@ -1448,11 +1449,21 @@ class AuthViewModel: ObservableObject {
     /// family prefix above.
     private static let verificationAlreadyCompletedCode = "identity.verification.already_completed"
 
-    /// `CompleteMyIdVerificationAction.php:336-341` — MyID's session had not reached
-    /// `closed` yet. The handoff's answer is to wait and re-run the SDK against the
-    /// session already in hand, which is why this one code is excluded from the
-    /// clear-and-restart branch.
-    private static let sessionNotClosedCode = "identity.verification.session_not_closed"
+    /// `identity.verification.session_not_closed` used to live here, with a branch of
+    /// its own that kept the session and asked the user to wait.
+    ///
+    /// It is gone because the backend can no longer produce it. Completion used to
+    /// call MyID's `GET /api/v1/sdk/sessions/{id}` before exchanging the code, and
+    /// that endpoint is documented as session *recovery* — for when the code is lost
+    /// in transit — not as a step in the flow. Calling it was also why every dev
+    /// completion failed with `identity.myid.request_failed`. Completion now goes
+    /// straight from the SDK code to `GET /api/v1/sdk/data?code=`, and the handoff is
+    /// explicit that this code and `identity.myid.session_job_missing` are "no longer
+    /// emitted. Drop any handling." (2026-08-06 handoff §0.0, §2.5.)
+    ///
+    /// The binding that call provided is not lost: `subject_mismatch` still rejects a
+    /// code minted by another user's session by comparing the passport MyID returns
+    /// against the one the session was opened for.
 
     /// `MyIdGateway.php:110-116` — MyID's answer carried no session identifier, so
     /// the backend refused to go on. Two sibling throw sites exist
@@ -1477,10 +1488,10 @@ class AuthViewModel: ObservableObject {
     /// matched on status, and only on this call, so `resource_not_found` keeps its
     /// global meaning.
     ///
-    /// `retainedFailureCodes` is subtracted first. Both members are 409s inside the
-    /// family prefix, so a bare prefix match swept them in and answered a timing
-    /// hiccup and an upstream fault with "start MyID again" — a new face scan for a
-    /// session that was never spent.
+    /// `retainedFailureCodes` is subtracted first. Its member is a 409 inside the
+    /// family prefix, so a bare prefix match swept it in and answered an upstream
+    /// fault with "start MyID again" — a new face scan for a session that was never
+    /// spent.
     private static func isSpentVerification(rawCode: String?, status: Int?) -> Bool {
         if status == 404 { return true }
         guard let rawCode, !retainedFailureCodes.contains(rawCode) else { return false }

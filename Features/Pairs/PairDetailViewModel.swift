@@ -11,22 +11,26 @@ class PairDetailViewModel: ObservableObject {
     @Published var dueSummary: PairDueSummary?
     @Published var latestConsolidationProposal: ConsolidationProposal?
     @Published private(set) var consolidationProposals: [ConsolidationProposal] = []
-    /// Whether this server will accept a consolidation proposal at all, or `nil`
-    /// before the first answer.
+    /// What the consolidation LIST endpoint last answered — `true` after a 200,
+    /// `false` after a `404 obligation_consolidation.disabled`, `nil` before the
+    /// first answer.
     ///
-    /// `/enums` publishes no top-level `features` node (`GetEnumsAction.php:37-93`
-    /// emits only `payments.features.direct_enabled`), so nothing on the wire
-    /// states this — while the flag itself is admin-togglable at runtime
-    /// (`config/admin.php:81-84`). Hard-coding it false client-side left the
-    /// propose half dark until a new App Store build even after an operator turned
-    /// the feature on, next to an accept/reject card that is purely data-gated and
-    /// self-enables the moment a proposal arrives.
+    /// This is a **veto, not the capability**. `/enums` now publishes a top-level
+    /// `features` node carrying `features.obligation_consolidation.enabled`
+    /// (handoff §15.1), and `AppCapabilities` resolves the capability from it —
+    /// which is what the entry points gate on. The handoff is explicit: "Stop
+    /// inferring it from the 404."
     ///
-    /// The list call below is the answer: it is already fired on every refresh,
-    /// and `ListPairObligationConsolidationProposalsAction.php:23` runs the
-    /// feature gate before anything else, so its 200 and its 404 are exactly this
-    /// fact. `nil` keeps the entry point hidden until then rather than letting it
-    /// flash in and out around the first refresh.
+    /// The 404 handling survives that migration for one reason: `capabilities` is
+    /// only re-read at login and on `/me`, while the server's flag is
+    /// admin-flippable and can go off inside a session. A live refusal is newer
+    /// than the cached flag, so it still wins — but only downwards. It may never
+    /// be the thing that turns the feature ON, because reading a capability out of
+    /// an error code is what hid the entry point until the first refresh landed.
+    ///
+    /// `applyConsolidationCapability(_:)` clears a latched `false` when `/enums`
+    /// later reports the feature back on, so an operator toggle can be picked up
+    /// without relaunching.
     @Published private(set) var isConsolidationAvailable: Bool?
     @Published var isLoading: Bool = false
     @Published private(set) var isLoadingMoreHistory: Bool = false
@@ -1132,18 +1136,22 @@ class PairDetailViewModel: ObservableObject {
         }
     }
 
-    /// Whether the propose/preview half of consolidation may be offered.
+    /// Clear a latched 404 veto once `/enums` reports the feature back on.
     ///
-    /// Read this rather than `AppCapabilities.obligationConsolidationEnabled`,
-    /// which no live `/enums` response can ever set.
-    var canProposeConsolidation: Bool {
-        isConsolidationAvailable == true
+    /// Without this the guard in `refreshConsolidationProposalsSnapshot()` is a
+    /// one-way door: one `404 obligation_consolidation.disabled` stops the route
+    /// from ever being probed again, so an operator turning the feature on
+    /// mid-session — which `/enums` reflects within its cache window — could never
+    /// bring the entry point back for this screen. The capability flag is the
+    /// thing allowed to re-open it; the veto only ever closes.
+    func applyConsolidationCapability(_ enabled: Bool) {
+        guard enabled, isConsolidationAvailable == false else { return }
+        isConsolidationAvailable = nil
     }
 
     private func refreshConsolidationProposalsSnapshot() async {
-        // A feature the operator has switched off does not come back inside one
-        // launch, and the gate runs first, so one 404 is all this route ever has
-        // to cost.
+        // A live refusal outranks the cached capability until `/enums` says
+        // otherwise — `applyConsolidationCapability(_:)` is what lifts this.
         guard isConsolidationAvailable != false else { return }
 
         do {

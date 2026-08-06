@@ -550,6 +550,67 @@ final class ObligationAcceptanceDocumentMaskingTests: XCTestCase {
         )
     }
 
+    /// A block the COUNTERPARTY made still reaches the document.
+    ///
+    /// Blocking is symmetric (handoff §13.8) but `GET /me/blocks` returns only the
+    /// ids the viewer blocked, so when 44 is the one who blocked 45 the local
+    /// registry is EMPTY and every client-side decision in the document answers
+    /// "not blocked". The server's half of the symmetry is `content_hidden` on the
+    /// enclosing debt — and it deliberately does not reach inside
+    /// `acceptance_document`, because `content_hash` covers that exact text
+    /// (§13.8.1, last paragraph). So the parent flag has to be carried in, or the
+    /// row masks and the sheet beneath it prints the same words.
+    func testACounterpartysBlockMasksTheDocumentEvenWithAnEmptyLocalSet() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+
+        let debt = #"""
+        {
+          "id":18,"scope_type":2,"scope_id":9,"creator_id":44,
+          "creditor_id":44,"debtor_id":45,"direction":"i_owe_them",
+          "title":"[content_hidden_blocked]","content_hidden":true,
+          "mode":1,"currency_code":"UZS","status":6,
+          "acceptance_document":\#(debtDocumentAuthoredByCreditor44)
+        }
+        """#
+
+        let decoded = try JSONDecoder().decode(Debt.self, from: Data(debt.utf8))
+        let summary = try XCTUnwrap(decoded.acceptanceDocument?.summary)
+
+        XCTAssertFalse(
+            summary.contains { $0.contains("Ramazon uchun qarz") },
+            "the row masked this title; the document must not reprint it: \(summary)"
+        )
+        XCTAssertFalse(summary.contains { $0.contains("naqd berildi") }, "\(summary)")
+
+        // Rule 14 still holds: a block hides words, never money — and both parties
+        // stay legible on the instrument.
+        XCTAssertTrue(summary.contains { $0.contains("Aziza Karimova") }, "\(summary)")
+        XCTAssertTrue(summary.contains { $0.contains("Bek Toshmatov") }, "\(summary)")
+    }
+
+    /// The flag must not leak across sibling decodes on the same thread.
+    func testTheEnclosingFlagDoesNotOutliveTheDocumentItWrapped() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+
+        let hiddenDebt = #"""
+        {
+          "id":18,"scope_type":2,"scope_id":9,"creator_id":44,
+          "title":"[content_hidden_blocked]","content_hidden":true,
+          "mode":1,"currency_code":"UZS","status":6,
+          "acceptance_document":\#(debtDocumentAuthoredByCreditor44)
+        }
+        """#
+        _ = try JSONDecoder().decode(Debt.self, from: Data(hiddenDebt.utf8))
+
+        // A plain document decoded straight afterwards, with nothing blocked and no
+        // enclosing row, must come back untouched.
+        let summary = try XCTUnwrap(decodeDocument(debtDocumentAuthoredByCreditor44).summary)
+        XCTAssertTrue(
+            summary.contains { $0.contains("Ramazon uchun qarz") },
+            "the previous decode's flag leaked: \(summary)"
+        )
+    }
+
     /// The other half of the same payload still masks. Guideline 1.2 is about
     /// text a user typed, and `summary.title/note/period` is exactly that —
     /// copied off the debt row (`:171-173` ← `:106-108`) whose author the

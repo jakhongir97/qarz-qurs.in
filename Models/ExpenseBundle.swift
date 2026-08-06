@@ -119,7 +119,14 @@ struct Expense: Codable, Identifiable, Hashable {
         )
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
-        acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
+        // The expense's own `content_hidden` reaches the nested document, which the
+        // server leaves unmasked because its `content_hash` covers that exact text
+        // (handoff §13.8.1). Without this a block made by the OTHER party — which
+        // the viewer's blocked-id set cannot see — would mask the row and still
+        // print the same words on the acceptance sheet.
+        acceptanceDocument = try ObligationAcceptanceDocument.EnclosingMask.withContentHidden(contentHidden) {
+            try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
+        }
         legalizationRequested = Self.decodeFlag(from: container, forKey: .legalizationRequested)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         status = try container.decodeIfPresent(ExpenseStatus.self, forKey: .status) ?? .draft

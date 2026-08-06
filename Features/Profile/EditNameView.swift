@@ -110,17 +110,16 @@ struct EditNameView: View {
                 Section {
                     Button(role: .destructive) {
                         guard !isLoading else { return }
-                        // Send the legal name rather than an empty string. The
-                        // controller does map "" to NULL, but Laravel's
-                        // ConvertEmptyStringsToNull turns "" into null BEFORE
-                        // validation runs, and `first_name` is
-                        // `required_without:display_name` — a null display_name reads
-                        // as absent there, so the clear would come back 422 asking
-                        // for a legal name the client must never send (409
-                        // identity.name_locked). Writing the passport name is what
-                        // this button promises anyway, and it always validates.
-                        displayName = legalName
-                        submit(legalName)
+                        // CLEARS `display_name` rather than writing the legal name
+                        // into it. Handoff §5.5: "Sending `display_name: null` or
+                        // `\"\"` clears it." That is what this button promises —
+                        // "use my legal name" is §4's fallback, which only applies
+                        // while `display_name` is unset. Writing the passport name
+                        // in as a display name looked identical on this screen and
+                        // then froze it: the account stopped following its own legal
+                        // name for good.
+                        displayName = ""
+                        submit("")
                     } label: {
                         Text("action_use_legal_name".localized)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -190,14 +189,19 @@ struct EditNameView: View {
     /// and adding the legal first/last fields is answered with 409
     /// `identity.name_locked` for a MyID-verified user.
     private func submit(_ value: String) {
-        // An emptied field means "show my passport name again". It is sent as the
-        // legal name rather than as "": ConvertEmptyStringsToNull rewrites "" to
-        // null before validation, where `first_name`'s `required_without:display_name`
-        // then treats the field as absent and answers 422 — and the legal fields the
-        // error asks for are exactly the ones this screen must never send.
-        let outgoing = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? legalName
-            : value
+        // An emptied field means "show my passport name again", and it is sent as
+        // the empty string, which is what actually clears the column. Handoff §5.5:
+        // "Sending `display_name: null` or `\"\"` clears it."
+        //
+        // It used to be sent as the legal name instead, on the belief that
+        // `ConvertEmptyStringsToNull` plus `first_name`'s `required_without` would
+        // answer 422. The new contract says otherwise, and the substitution had a
+        // real cost: it left `display_name` permanently non-null holding a frozen
+        // copy of the MyID name, so §4's fallback ("render `display_name` when set,
+        // otherwise the legal name") became unreachable for that account and a
+        // later legal-name change never propagated to what contacts see.
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let outgoing = trimmed.isEmpty ? "" : value
 
         Task {
             isLoading = true

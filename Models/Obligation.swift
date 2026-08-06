@@ -220,7 +220,12 @@ struct Debt: Codable, Identifiable, Hashable {
         period = BlockedContentMasking.maskAuthored(rawPeriod, authorId: creatorId, serverFlagged: hidden)
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
-        acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
+        // `hidden` travels into the nested document: the server withholds this
+        // row's authored text but leaves the same words inside `acceptance_document`
+        // untouched, because its `content_hash` covers them (handoff §13.8.1).
+        acceptanceDocument = try ObligationAcceptanceDocument.EnclosingMask.withContentHidden(hidden) {
+            try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
+        }
         legalizationRequested = Self.decodeFlag(from: container, forKey: .legalizationRequested)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         mode = try container.decodeIfPresent(DebtMode.self, forKey: .mode) ?? .collectOnly
@@ -938,6 +943,10 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         // anywhere in the target. Nothing recomputes a hash over `summary`, so
         // redacting it for display cannot break an acceptance. `contentHash`
         // itself is never touched.
+        // The parent's `content_hidden` is OR-ed in, not consulted as an
+        // alternative: it is the only signal that survives a block made by the
+        // OTHER party (see `EnclosingMask`), and the local set is the only one that
+        // catches the four surfaces the server does not mask at all (§13.8.1).
         let hidden = Self.anyNamedPartyBlocked(
             partyIds: [
                 creditorId,
@@ -950,7 +959,7 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
                 expense?.creatorId,
                 expense?.paidByUserId,
             ]
-        )
+        ) || Self.EnclosingMask.isContentHidden
         contentHidden = hidden
         summary = Self.decodeSummary(
             from: container,
@@ -1003,6 +1012,52 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         }
     }
 
+    /// The enclosing payload's `content_hidden`, carried across the nested decode.
+    ///
+    /// Blocking is **symmetric** (handoff §13.8): either side's block suppresses
+    /// both directions. But `GET /me/blocks` returns only the ids the VIEWER
+    /// blocked, so when the counterparty is the one who blocked, the local set is
+    /// empty and every client-side masking decision in this type answers "not
+    /// blocked". The server covers that case by stamping `content_hidden` on the
+    /// enclosing debt / expense / proposal — and then deliberately does NOT reach
+    /// inside `acceptance_document`, because `content_hash` is a SHA-256 over that
+    /// exact text and masking it would invalidate the signature the client echoes
+    /// back (§13.8.1, last paragraph).
+    ///
+    /// So the one signal that catches a symmetric block sits on the parent and the
+    /// text that leaks sits on the child. This carries the former to the latter.
+    ///
+    /// A thread dictionary rather than a lock-guarded static like
+    /// `BlockedContentMasking.Registry`: that one is a snapshot every decode reads,
+    /// whereas this is scoped to one nested decode, and two payloads decoding
+    /// concurrently on different threads must not see each other's flag. Decoding
+    /// is synchronous, so the value set before `decodeIfPresent` is still the right
+    /// one when the nested initialiser reads it.
+    enum EnclosingMask {
+        private static let key = "QarzQurs.ObligationAcceptanceDocument.enclosingContentHidden"
+
+        static var isContentHidden: Bool {
+            Thread.current.threadDictionary[key] as? Bool ?? false
+        }
+
+        /// Runs `body` with the enclosing flag visible to any acceptance document
+        /// decoded inside it. Restores the previous value rather than clearing, so
+        /// a nested payload cannot un-hide the one that contains it.
+        static func withContentHidden<T>(_ hidden: Bool, _ body: () throws -> T) rethrows -> T {
+            let dictionary = Thread.current.threadDictionary
+            let previous = dictionary[key] as? Bool
+            dictionary[key] = hidden || (previous ?? false)
+            defer {
+                if let previous {
+                    dictionary[key] = previous
+                } else {
+                    dictionary.removeObject(forKey: key)
+                }
+            }
+            return try body()
+        }
+    }
+
     private static func summaryMasking(
         documentType: String?,
         requesterId: Int?,
@@ -1023,7 +1078,18 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         // `debt`/`expense`.
         if documentType != "obligation_consolidation_proposal",
            let rowCreatorId = debt?.creatorId ?? expense?.creatorId {
+            // `EnclosingMask` — NOT `anyPartyBlocked`. The parent raises its flag
+            // only when it withheld the row's own authored text, and on a debt or
+            // an expense every authored field has one author: this creator. So it
+            // is exactly this author's signal, and it is the only one that survives
+            // a block made by the counterparty.
+            //
+            // `anyPartyBlocked` would be wrong here and was the defect this file
+            // already fixed once: it is true whenever ANY named party is blocked,
+            // including when the reader blocked the counterparty and the words on
+            // the document are the reader's own.
             let hidden = BlockedContentMasking.isAuthorBlocked(rowCreatorId)
+                || EnclosingMask.isContentHidden
             return SummaryMasking(
                 authoredHidden: hidden,
                 periodHidden: hidden,
@@ -1045,8 +1111,14 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         // aggregate is the safe side; a `period` is `nullable|string|max:255`
         // free text (`CreatePairDebtController.php:52`), not a computed date.
         if let requesterId {
+            // `EnclosingMask` carries the REQUESTER's signal here, not the row
+            // flag: a proposal's `content_hidden` can be raised by the reviewer's
+            // `rejection_reason` alone, and blanking the requester's title on that
+            // basis is the same over-mask the debt branch above avoids. See what
+            // `ConsolidationProposal.init` passes in.
             return SummaryMasking(
-                authoredHidden: BlockedContentMasking.isAuthorBlocked(requesterId),
+                authoredHidden: BlockedContentMasking.isAuthorBlocked(requesterId)
+                    || EnclosingMask.isContentHidden,
                 periodHidden: anyPartyBlocked,
                 unattributedHidden: anyPartyBlocked
             )
@@ -1793,14 +1865,18 @@ struct ConsolidationProposal: Decodable, Identifiable, Hashable {
         // it masked with the sentinel, and `maskAuthored` recognises that on its
         // own. Each field is therefore decided by its own author plus that
         // sentinel; the row flag only feeds `contentHidden` below.
-        title = BlockedContentMasking.maskAuthored(
-            try container.decodeIfPresent(String.self, forKey: .title),
-            authorId: requesterId
-        )
-        period = BlockedContentMasking.maskAuthored(
-            try container.decodeIfPresent(String.self, forKey: .period),
-            authorId: requesterId
-        )
+        let rawTitle = try container.decodeIfPresent(String.self, forKey: .title)
+        let rawPeriod = try container.decodeIfPresent(String.self, forKey: .period)
+        // The server's own per-field evidence that it withheld the REQUESTER's
+        // words — the sentinel it substituted — plus the viewer's own block. This,
+        // not `content_hidden`, is what the nested acceptance document needs: the
+        // row flag can be raised by the reviewer's `rejection_reason` alone, and
+        // the document's `summary.title` is the requester's.
+        let requesterTextWithheld = BlockedContentMasking.isAuthorBlocked(requesterId)
+            || BlockedContentMasking.isSentinel(rawTitle)
+            || BlockedContentMasking.isSentinel(rawPeriod)
+        title = BlockedContentMasking.maskAuthored(rawTitle, authorId: requesterId)
+        period = BlockedContentMasking.maskAuthored(rawPeriod, authorId: requesterId)
         rejectionReason = BlockedContentMasking.maskAuthored(
             try container.decodeIfPresent(String.self, forKey: .rejectionReason),
             authorId: reviewerId
@@ -1816,7 +1892,17 @@ struct ConsolidationProposal: Decodable, Identifiable, Hashable {
             ?? container.decodeMinorUnitsIfPresent(forKey: .targetAmount)
             ?? container.decodeMinorUnitsIfPresent(forKey: .targetTotal)
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
-        acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
+        // Same reason as `Debt`: the document repeats this proposal's authored
+        // text, and the server cannot mask inside it without breaking the hash.
+        // `requesterTextWithheld` rather than `hidden`, for the same reason the
+        // per-field masking above refuses the row flag.
+        acceptanceDocument = try ObligationAcceptanceDocument.EnclosingMask
+            .withContentHidden(requesterTextWithheld) {
+                try container.decodeIfPresent(
+                    ObligationAcceptanceDocument.self,
+                    forKey: .acceptanceDocument
+                )
+            }
         // handoff §13.8.1 row 4: `items[].title` is one of the four surfaces the
         // server still returns verbatim — the `items` list at
         // `FormatObligationConsolidationProposalAction.php:60-81` is built inside

@@ -390,26 +390,17 @@ final class ModerationStore: ObservableObject {
             if ErrorMessageResolver.serverCode(for: error) == "moderation.report_already_submitted" {
                 return .alreadyReported
             }
-            // `moderation.report_rate_limited` comes from TWO refusals, and only
-            // one of them measures a wait (verified on origin/dev @ 892c3bc):
+            // `moderation.report_rate_limited` covers two caps — handoff §13.7
+            // states them as "10/hour per user, 10/min per IP" — and BOTH now
+            // measure the wait. §0.0 ask 3 records the `moderation-reports`
+            // limiter as fixed alongside `auth-otp`, and §2.1 puts it plainly:
+            // "Every 429 in the API now carries `Retry-After` and a `retry_after`
+            // body field, including … `moderation.report_rate_limited`."
             //
-            //  • the route limiter, `throttle:moderation-reports` — which is
-            //    `Limit::perMinute(10)` keyed by user id
-            //    (`AppServiceProvider::boot`), NOT the "10/hour" this comment
-            //    used to claim. Its `throttled()` closure sends the `Retry-After`
-            //    header AND `retry_after` in the body.
-            //  • the per-user hourly cap, `CreateContentReportAction::
-            //    assertNotFlooding` (`moderation.reports.max_per_hour`, 10). It
-            //    is a plain `DomainException`, and `bootstrap/app.php:138-147`
-            //    renders those as `{message, code}` — no header, no `retry_after`.
-            //
-            // So `seconds(from:)` is nil on the hourly one, and that is the right
-            // answer rather than a gap to paper over: the hourly cap is a rolling
-            // window whose true wait depends on when the oldest of ten reports
-            // was filed, and no number the client could invent would be it. A
-            // guessed minute would only re-earn the identical refusal. `nil` here
-            // means the sheet shows the message with no countdown and leaves
-            // Submit live — see `ReportContentSheet.submit`.
+            // So `seconds(from:)` is expected to answer here rather than to be nil.
+            // `nil` is still handled — the sheet then shows the message with no
+            // countdown and leaves Submit live (`ReportContentSheet.submit`) — but
+            // it is now the degraded path, not the ordinary one for the hourly cap.
             //
             // Only a 429 is asked at all. `retry_after` is meaningless on a 422
             // or a 403, and attaching it there would put "try again in 0:00" on a

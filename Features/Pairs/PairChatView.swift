@@ -348,6 +348,13 @@ struct PairChatView: View {
         .onChange(of: moderation.blockedUserIds) { _ in
             handleModerationChange()
         }
+        // An operator flipping consolidation back on reaches the client through
+        // `/enums`, never through the list endpoint — that route stays 404 until
+        // it is probed again, and the veto is what stops it being probed. So the
+        // flag turning true is the one thing allowed to lift a latched refusal.
+        .onChange(of: appState.capabilities.obligationConsolidationEnabled) { enabled in
+            viewModel.applyConsolidationCapability(enabled)
+        }
         // In-chat action failures (borrow decisions, cash confirm/dispute,
         // consolidation decisions) must never fail silently.
         .alert(
@@ -938,20 +945,31 @@ struct PairChatView: View {
     }
 
     private var canCurrentUserConsolidate: Bool {
-        // The server's own answer, not `/enums`. `GetEnumsAction.php:37-93`
-        // publishes no top-level `features` node, so
-        // `capabilities.obligationConsolidationEnabled` is hard-coded false and
-        // cannot ever become true — while the backend flag is admin-togglable at
-        // runtime (`config/admin.php:81-84`). That left the propose half dark
-        // until a new App Store build even after an operator enabled it, beside
-        // an accept/reject card that is purely data-gated and self-enables the
-        // moment a proposal arrives. `PairDetailViewModel` records this from the
-        // list call it already makes every refresh: 200 means available, 404
-        // `obligation_consolidation.disabled` means not. Nil until the first
-        // answer, so the entry point stays hidden rather than flashing in and out.
-        (viewModel.isConsolidationAvailable ?? appState.capabilities.obligationConsolidationEnabled)
+        isConsolidationOffered
             && pairNetAmount < 0
             && (openItemCount > 0 || !viewModel.historyItems.isEmpty)
+    }
+
+    /// `/enums` states the capability; the list endpoint's 404 only vetoes it.
+    ///
+    /// That order is the handoff's ("Stop inferring it from the 404", §15.1) and
+    /// it is the inverse of what shipped before: the 404 probe used to be read
+    /// first and the flag consulted only when the probe had not answered yet,
+    /// which meant a 200 kept the entry point lit after an admin turned the
+    /// feature off, and a 404 latched it dark for the rest of the session.
+    ///
+    /// The probe is still read, for the one thing it is better at: it is live,
+    /// whereas `capabilities` is re-read only at login and on `/me`.
+    private var isConsolidationOffered: Bool {
+        guard appState.capabilities != .unavailable else {
+            // No usable `/enums` answer this launch — every flag on `.unavailable`
+            // is a floor rather than a fact, and consolidation's floor is off. A
+            // screen that has already seen a 200 must not be re-hidden by one
+            // transient `/enums` failure, so the probe answers instead.
+            return viewModel.isConsolidationAvailable == true
+        }
+        return appState.capabilities.obligationConsolidationEnabled
+            && viewModel.isConsolidationAvailable != false
     }
 
     private var openItemCount: Int {

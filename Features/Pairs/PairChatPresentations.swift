@@ -575,9 +575,26 @@ private struct PairBorrowRequestSheet: View {
         // ...and a stale validation error must stop accusing a field the user
         // has already corrected, or the sheet just trades an on-open banner for
         // a post-submit one.
-        .onChange(of: title) { _ in clearStaleError() }
+        // Clamped here rather than in `PairLoanDraftField`: that component is
+        // shared with `CashLoanRecordSheet`, which already clamps the same text
+        // itself, and adding a limit to the component would cut it twice.
+        //
+        // `title` is `max:255` and `note` is `max:2000` on every create endpoint —
+        // handoff §0.3: "`note` is now capped at 2000 characters on every create
+        // endpoint. It was previously unbounded." This was the last create form
+        // without either, so an over-long note was silently truncated at submit by
+        // the view model's backstop and the writer was never told.
+        .onChange(of: title) { newValue in
+            let clamped = ComposerTextClamp.clamped(newValue, to: CreateDebtFieldLimits.title)
+            if clamped != newValue { title = clamped }
+            clearStaleError()
+        }
         .onChange(of: amount) { _ in clearStaleError() }
-        .onChange(of: note) { _ in clearStaleError() }
+        .onChange(of: note) { newValue in
+            let clamped = ComposerTextClamp.clamped(newValue, to: CreateDebtFieldLimits.note)
+            if clamped != newValue { note = clamped }
+            clearStaleError()
+        }
         // The quick-ask case opens at medium and expands when the note field
         // needs the room; the grabber comes with the shared sheet chrome.
         .appSheetChrome(detents: [.medium, .large])

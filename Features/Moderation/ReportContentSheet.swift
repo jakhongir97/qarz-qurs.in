@@ -479,17 +479,19 @@ struct ReportContentSheet: View {
                 AppHaptics.error()
                 phase = .composing
                 errorMessage = message
-                // A countdown ONLY when the server measured one. Two different
-                // refusals share the code `moderation.report_rate_limited` and
-                // only the per-minute route limiter sends a number; the per-user
-                // hourly cap sends none (see `ModerationStore.submitReport`). On
-                // that one `retryAfter` is nil and this deliberately does
-                // nothing: the banner carries the server's sentence, Submit stays
-                // live, and no "try again in 0:00" appears under a wait nobody
-                // measured. Do not add a guessed fallback here — the auth flow's
-                // `assumedResendCooldownSeconds` works because that cooldown is a
-                // fixed 60s; this one is a rolling hour with no client-knowable
-                // expiry, so any guess is either a lie or a second refusal.
+                // A countdown ONLY when the server measured one — which, since the
+                // 2026-08-06 contract, is every 429 on this code: both the 10/min
+                // per-IP limiter and the 10/hour per-user cap now send
+                // `Retry-After` and `retry_after` (§0.0 ask 3, §2.1, §13.7).
+                //
+                // The nil arm stays as the degraded path, not as the expected one
+                // for the hourly cap: the banner carries the server's sentence,
+                // Submit stays live, and no "try again in 0:00" appears under a
+                // wait nobody measured. Do not add a guessed fallback here — the
+                // auth flow's `assumedResendCooldownSeconds` works because that
+                // cooldown is a fixed 60s; the hourly cap is a rolling window with
+                // no client-knowable expiry, so any guess is a lie or a second
+                // refusal. Read the value or show nothing.
                 if let retryAfter, retryAfter > 0 {
                     retryDeadline = Date().addingTimeInterval(retryAfter)
                 }
@@ -500,13 +502,11 @@ struct ReportContentSheet: View {
 
 /// The wait the SERVER measured, counted down in place.
 ///
-/// `POST /reports` runs under `throttle:moderation-reports` (`routes/api.php:180`)
-/// — `Limit::perMinute(10)` keyed by user id (`AppServiceProvider::boot`), ten a
-/// MINUTE and not the "ten an hour" this comment used to say — and that limiter
-/// sends both the `Retry-After` header and `retry_after`, so the number below is
-/// read rather than the sixty seconds clients used to assume. The other 429 on
-/// the same code, the per-user hourly cap, sends no number and never presents
-/// this view at all. Clearing the parent's deadline at zero is the point of the
+/// `POST /reports` is capped twice — handoff §13.7: "10/hour per user, 10/min per
+/// IP" — and BOTH caps now send the `Retry-After` header and the `retry_after`
+/// body field (§0.0 ask 3, §2.1), so the number below is read rather than the
+/// sixty seconds clients used to assume. Either refusal can present this view.
+/// Clearing the parent's deadline at zero is the point of the
 /// callback: a Submit button disabled with no visible reason is
 /// indistinguishable from a broken one, and one that never comes back is worse.
 private struct ReportRetryCountdown: View {

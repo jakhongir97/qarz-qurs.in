@@ -493,8 +493,8 @@ enum PairTimelineStatusCopy {
 
     /// Each history row type numbers its statuses in its own enum, so the type
     /// has to pick the mapping — a shared "status 4" means CLOSED on an
-    /// expense, DISPUTED on a cash request and DISBURSEMENT_IN_PROGRESS on a
-    /// borrow request.
+    /// expense, DISPUTED on a cash request and AWAITING_BORROWER_RECEIPT on a
+    /// borrow request (handoff §15.2; note that list skips 3 and 5).
     static func historyItem(_ item: PairHistoryItem) -> String? {
         switch item.normalizedType {
         case "expense":
@@ -518,19 +518,16 @@ enum PairTimelineStatusCopy {
     }
 }
 
-/// The lender's cash-handover clock.
+/// The lender's cash-handover clock — what the receipt window has to say.
 ///
-/// Verified in the backend, not in the handoff doc: once the lender posts
-/// `.../cash/handover`, `ExpireStaleCashHandoversAction` sweeps any handover
-/// the borrower has not confirmed within
-/// `BORROW_REQUEST_CASH_HANDOVER_TIMEOUT_HOURS` of `handed_over_at` into
-/// DISPUTED — both the disbursement and the borrow request. Only
-/// `ConfirmBorrowRequestCashReceiptAction` ever creates the obligation, so a
-/// timed-out handover records NOTHING, and DISPUTED is terminal (a new
-/// disbursement may only start from APPROVED_AWAITING_DISBURSEMENT or
-/// FAILED_RETRYABLE). Real cash leaves the lender's hands with no in-app
-/// recovery for either side, which is exactly why the timeline has to say so.
-/// What the receipt window has to say about a handover.
+/// A previous version of this block described the disbursement flow
+/// (`APPROVED_AWAITING_DISBURSEMENT`, `FAILED_RETRYABLE`, a sweep into DISPUTED,
+/// DISPUTED as terminal). None of it survives: §0.1 C1 deleted every disbursement
+/// endpoint, and §11.7 says the opposite about the end states — "**A dispute is
+/// not the end.** `DISPUTED` and `EXPIRED_UNCONFIRMED` are both still
+/// 'unresolved': the borrower can *still* confirm receipt, and the lender can
+/// *still* withdraw. Keep both buttons live in those states — and the server tells
+/// you so via `available_actions`."
 ///
 /// The deadline is no longer guessed. `cash_handover.receipt_confirmation_expires_at`
 /// is on the wire and non-null (`BuildBorrowRequestDataAction.php:103`), computed

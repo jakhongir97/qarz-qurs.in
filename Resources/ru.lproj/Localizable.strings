@@ -297,7 +297,7 @@
 
 // MARK: - Payment UX
 "pay_channel_cash_offline" = "Наличные";
-"pay_action_record_cash_payment" = "Записать оплату наличными";
+"pay_action_record_cash_payment" = "Запросить подтверждение";
 "option_auto" = "Как у долга";
 "button_export_csv" = "Экспорт CSV";
 "button_review_payment" = "Проверить платёж";
@@ -971,6 +971,7 @@
 "error_code_consolidation_pending_cash" = "По одному из этих долгов есть наличный платёж, ожидающий подтверждения.";
 "error_code_consolidation_no_obligations" = "Выберите хотя бы один открытый долг для объединения.";
 "error_code_consolidation_repay_exact" = "Долги с точным возвратом нельзя объединять — встречное требование будет утрачено.";
+"error_code_consolidation_cash_loan" = "Наличные займы нельзя объединять — каждый погашается на своих условиях.";
 
 /* MyID terminal failures — retrying cannot clear these, so the copy sends the user elsewhere */
 "auth_myid_pinfl_conflict" = "Этот номер телефона уже принадлежит другому подтверждённому человеку. Используйте другой номер или обратитесь в поддержку.";
@@ -1255,7 +1256,6 @@
 
 /* MARK: - Contract remainder (2026-08-05) */
 "auth_myid_start_over" = "Эту проверку уже нельзя завершить. Начните MyID заново с ваших данных.";
-"auth_myid_session_not_closed" = "Проверка MyID ещё не завершена. Подождите немного и попробуйте снова.";
 "error_code_identity_pinfl_missing" = "У этого аккаунта нет нужной записи о личности. Обратитесь в поддержку, чтобы восстановить доступ.";
 "account_suspended_title" = "Аккаунт приостановлен";
 "account_suspended_body" = "Ваш аккаунт приостановлен, поэтому это недоступно. Повторная проверка MyID это не изменит.";

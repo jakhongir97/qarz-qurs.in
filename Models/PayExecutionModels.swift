@@ -543,11 +543,17 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
 struct CashPaymentRequestDisputeBody: Encodable {
     let reason: String?
 
-    static let reasonMaxLength = 255
+    static var reasonMaxLength: Int { CreateDebtFieldLimits.cashPaymentRequestReason }
 
     init(reason: String?) {
         let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        self.reason = trimmed.isEmpty ? nil : String(trimmed.prefix(Self.reasonMaxLength))
+        // `ComposerTextClamp` rather than `prefix`: Laravel's `max:` counts code
+        // points and `String.prefix` counts grapheme clusters, so a reason built
+        // from emoji passed this clamp and still came back 422 — the exact bug
+        // every other composer in the app already cites.
+        self.reason = trimmed.isEmpty
+            ? nil
+            : ComposerTextClamp.clamped(trimmed, to: Self.reasonMaxLength)
     }
 
     enum CodingKeys: String, CodingKey {

@@ -302,7 +302,7 @@
 
 // MARK: - Payment UX
 "pay_channel_cash_offline" = "Naqd pul";
-"pay_action_record_cash_payment" = "Naqd toʻlovni qayd etish";
+"pay_action_record_cash_payment" = "Tasdiqlashni soʻrash";
 "option_auto" = "Qarzdagidek";
 "button_export_csv" = "CSV eksport";
 "button_review_payment" = "Toʻlovni koʻrib chiqish";
@@ -1187,6 +1187,7 @@
 "error_code_consolidation_pending_cash" = "Bu qarzlardan biri boʻyicha tasdiq kutayotgan naqd toʻlov bor.";
 "error_code_consolidation_no_obligations" = "Birlashtirish uchun kamida bitta ochiq qarzni tanlang.";
 "error_code_consolidation_repay_exact" = "Aniq qaytariladigan qarzlarni birlashtirib boʻlmaydi — qarama-qarshi talab yoʻqoladi.";
+"error_code_consolidation_cash_loan" = "Naqd qarzlarni birlashtirib bo‘lmaydi — har biri o‘z shartlari bo‘yicha qaytariladi.";
 
 /* MyID terminal failures — retrying cannot clear these, so the copy sends the user elsewhere */
 "auth_myid_pinfl_conflict" = "Bu telefon raqami boshqa tasdiqlangan shaxsga tegishli. Boshqa raqamdan foydalaning yoki qoʻllab-quvvatlash xizmatiga murojaat qiling.";
@@ -1471,7 +1472,6 @@
 
 /* MARK: - Contract remainder (2026-08-05) */
 "auth_myid_start_over" = "Bu tekshiruvni endi yakunlab bo‘lmaydi. MyID’ni ma’lumotlaringizdan qaytadan boshlang.";
-"auth_myid_session_not_closed" = "MyID tekshiruvi hali tugamadi. Biroz kuting va qayta urinib ko‘ring.";
 "error_code_identity_pinfl_missing" = "Bu hisobda kerakli shaxsiy ma’lumot yozuvi yo‘q. Kirishni tiklash uchun qo‘llab-quvvatlash xizmatiga murojaat qiling.";
 "account_suspended_title" = "Hisob to‘xtatilgan";
 "account_suspended_body" = "Hisobingiz to‘xtatilgan, shuning uchun bu mavjud emas. MyID orqali qayta tasdiqlash buni o‘zgartirmaydi.";

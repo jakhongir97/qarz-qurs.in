@@ -320,10 +320,14 @@ enum ErrorMessageResolver {
         // spent a MyID attempt to fix a fault that was never local.
         case "identity.verification.session_binding_missing":
             return "auth_myid_upstream_retry"
-        // Not spent — the provider simply has not finished. The handoff's advice
-        // here is wait and re-run the SDK, so this one keeps the same session.
-        case "identity.verification.session_not_closed":
-            return "auth_myid_session_not_closed"
+        // `identity.verification.session_not_closed` and
+        // `identity.myid.session_job_missing` were mapped here. Both are gone:
+        // completion no longer calls MyID's session-recovery endpoint, which was the
+        // only thing that produced them, and the 2026-08-06 handoff (§0.0, §2.5)
+        // says in so many words to drop any handling. Nothing on the wire reaches
+        // this switch with either string, and a case that can never match is a
+        // standing invitation to re-derive behaviour the backend no longer has.
+        //
         // The scanned document is not the passport the user typed. An ordinary
         // mistake with an ordinary fix, and it already has copy.
         case "identity.verification.subject_mismatch":
@@ -669,6 +673,12 @@ enum ErrorMessageResolver {
             return "error_code_consolidation_no_obligations"
         case "obligation_consolidation.repay_exact_not_supported":
             return "error_code_consolidation_repay_exact"
+        // Handoff §12 lists this beside `repay_exact_not_supported` as a notable
+        // refusal, and it fires on exactly the debts a pair is most likely to try
+        // to combine. Unmapped it fell to the generic sentence, which names nothing
+        // the reader can act on — the fix is to deselect the cash loan.
+        case "obligation_consolidation.principal_only_cash_loan_not_supported":
+            return "error_code_consolidation_cash_loan"
 
         // The only two 403s group-debt creation can raise, and the ones that fire
         // when a member leaves mid-flow. Thrown by CreateDebtAction.php:40 (the

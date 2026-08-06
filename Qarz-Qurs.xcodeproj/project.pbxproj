@@ -207,6 +207,7 @@
 		F58AD66170384EE9AF3C088E /* CashLoanEvidenceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CF5CC96E8014EE19A8590E4 /* CashLoanEvidenceView.swift */; };
 		7BB0159E51BC422CB22E617E /* CashLoanRecordSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43DCB5E5D63A4D6EBDCEC1F9 /* CashLoanRecordSheet.swift */; };
 		9AEB8640F72B423B9C7C5DB3 /* CashCancelReasonAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C86F27E2A8498F87C2BCD5 /* CashCancelReasonAlert.swift */; };
+		7B1C4A9E0F3D4E12A8B60C72 /* CashRequestReasonSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1C4A9E0F3D4E12A8B60C71 /* CashRequestReasonSheet.swift */; };
 		F7D477BFA9574BA33237612F /* PairChatSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E8501673D23AB77A68E5DE5 /* PairChatSections.swift */; };
 		FA023DBD96465FF3C5E0CC8A /* GroupDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB9E2F18AB0D6B6EF1CB1D71 /* GroupDetailViewModel.swift */; };
 		FBAB37F4BB9387A2E1FA8FDD /* MoneyChatPresentationSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5104E04B31E1670CE96E8CFE /* MoneyChatPresentationSupport.swift */; };
@@ -252,6 +253,7 @@
 		5CF5CC96E8014EE19A8590E4 /* CashLoanEvidenceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashLoanEvidenceView.swift; sourceTree = "<group>"; };
 		43DCB5E5D63A4D6EBDCEC1F9 /* CashLoanRecordSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashLoanRecordSheet.swift; sourceTree = "<group>"; };
 		02C86F27E2A8498F87C2BCD5 /* CashCancelReasonAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashCancelReasonAlert.swift; sourceTree = "<group>"; };
+		7B1C4A9E0F3D4E12A8B60C71 /* CashRequestReasonSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashRequestReasonSheet.swift; sourceTree = "<group>"; };
 		0E8501673D23AB77A68E5DE5 /* PairChatSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairChatSections.swift; sourceTree = "<group>"; };
 		0F6B30474B615DB4F64DFA8F /* PayFlowComponentSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayFlowComponentSupport.swift; sourceTree = "<group>"; };
 		105D572EE0529C06B4FCFE33 /* PairDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairDetailViewModel.swift; sourceTree = "<group>"; };
@@ -643,6 +645,7 @@
 				6BCE71BBE4F61C1298F9F007 /* PayFlowLifecycle.swift */,
 				623DDA06A9A9C715F13E1DE4 /* PayFlowReviewCards.swift */,
 				02C86F27E2A8498F87C2BCD5 /* CashCancelReasonAlert.swift */,
+				7B1C4A9E0F3D4E12A8B60C71 /* CashRequestReasonSheet.swift */,
 				84F2776E1BC53A245E57112A /* PayFlowSections.swift */,
 				A422970D4D336BF701077D88 /* PayFlowSupport.swift */,
 				8044926CC5B101C41B220CEC /* PayFlowTypes.swift */,
@@ -1138,6 +1141,7 @@
 				F58AD66170384EE9AF3C088E /* CashLoanEvidenceView.swift in Sources */,
 				7BB0159E51BC422CB22E617E /* CashLoanRecordSheet.swift in Sources */,
 				9AEB8640F72B423B9C7C5DB3 /* CashCancelReasonAlert.swift in Sources */,
+				7B1C4A9E0F3D4E12A8B60C72 /* CashRequestReasonSheet.swift in Sources */,
 				F7D477BFA9574BA33237612F /* PairChatSections.swift in Sources */,
 				ED2B25E9BCD9F320B91AA273 /* PairChatView.swift in Sources */,
 				FE3119AF89B8DA0B45FC9902 /* PairDetailViewModel.swift in Sources */,
