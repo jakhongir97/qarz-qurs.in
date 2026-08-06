@@ -1756,7 +1756,10 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertFalse(redactedURL.contains("998900000000"))
     }
 
-    func testNetworkBodyLogsExposeOnlyShapeMetadata() throws {
+    /// DEBUG logs now print the body rather than a field count, because a count
+    /// cannot tell you which field a server objected to. What must not change is
+    /// the guarantee underneath: a one-time capability never reaches the log.
+    func testNetworkBodyLogsRedactSensitiveValuesButKeepTheShape() throws {
         let capability = "one-time-invite-capability"
         let data = Data(
             #"{"invite_link":"https://example.test/invite/one-time-invite-capability","title":"Private dinner","amount":"125000.00"}"#.utf8
@@ -1764,9 +1767,44 @@ final class AppCapabilitiesTests: XCTestCase {
 
         let description = try XCTUnwrap(NetworkLogRedaction.sanitizedBodyDescription(data))
 
-        XCTAssertEqual(description, "<JSON object 3 fields omitted>")
-        XCTAssertFalse(description.contains(capability))
+        XCTAssertFalse(description.contains(capability), "a one-time capability must never be logged")
+        XCTAssertTrue(description.contains("<redacted>"))
         XCTAssertTrue(NetworkLogRedaction.isSensitiveKey("invite_link"))
+        // The non-sensitive fields are the reason the log exists.
+        XCTAssertTrue(description.contains("Private dinner"))
+        XCTAssertTrue(description.contains("125000.00"))
+    }
+
+    /// Nested and repeated structures are redacted too — a sensitive key inside
+    /// an array of objects is exactly where a recursive walk gets forgotten.
+    func testNetworkBodyRedactionReachesNestedValues() throws {
+        let data = Data(
+            #"{"sdk":{"client_hash":"secret-hash","environment":"debug"},"documents":[{"code":"qarz_qurs_terms","version":"2026-08-05"}]}"#.utf8
+        )
+
+        let description = try XCTUnwrap(NetworkLogRedaction.sanitizedBodyDescription(data))
+
+        XCTAssertFalse(description.contains("secret-hash"))
+        XCTAssertTrue(description.contains("debug"), "a non-sensitive sibling must survive")
+        XCTAssertTrue(description.contains("2026-08-05"))
+    }
+
+    /// `code` is a credential in a REQUEST — the OTP, and the MyID one-time code —
+    /// and the machine error code in a RESPONSE. Redacting both meant a 400
+    /// printed as `{"code": "<redacted>"}`, hiding the one value the reader
+    /// opened the log to find.
+    func testErrorCodeSurvivesInResponsesButNotInRequests() throws {
+        let request = Data(#"{"code":"111111"}"#.utf8)
+        let requestDescription = try XCTUnwrap(NetworkLogRedaction.sanitizedBodyDescription(request))
+        XCTAssertFalse(requestDescription.contains("111111"), "an OTP must never be logged")
+
+        let response = Data(
+            #"{"message":"Unable to confirm the MyID session.","code":"identity.myid.request_failed"}"#.utf8
+        )
+        let responseDescription = try XCTUnwrap(
+            NetworkLogRedaction.sanitizedBodyDescription(response, isResponse: true)
+        )
+        XCTAssertTrue(responseDescription.contains("identity.myid.request_failed"))
     }
 // The fence ends here. Only the two tests above need it — `NetworkLogRedaction`
 // itself lives inside `#if DEBUG` (APIClient.swift:344). `ProfileLegalSupport`

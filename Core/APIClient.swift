@@ -562,10 +562,31 @@ enum NetworkLogRedaction {
             .replacingOccurrences(of: "%3credacted%3e", with: "<redacted>")
     }
 
-    static func sanitizedBodyDescription(_ data: Data?) -> String? {
+    /// `isResponse` spares the error envelope's machine `code`.
+    ///
+    /// `isSensitiveKey` treats "code" as a credential, which is right for a
+    /// REQUEST — that is the OTP and the MyID one-time code. Applied to a
+    /// response it redacted the one field the log exists to show: a 400 printed
+    /// as `{"code": "<redacted>", "message": "Unable to confirm the MyID session."}`,
+    /// hiding `identity.myid.request_failed` from the person reading the log to
+    /// find exactly that. Responses do not carry one-time codes; requests do.
+    static func sanitizedBodyDescription(_ data: Data?, isResponse: Bool = false) -> String? {
         guard let data, !data.isEmpty else { return nil }
 
         if let object = try? JSONSerialization.jsonObject(with: data) {
+#if DEBUG
+            // A field COUNT is useless when the thing you are debugging is which
+            // field the server objected to. The shape is printed in full and
+            // only sensitive VALUES are replaced — same `isSensitiveKey` list the
+            // URL and header sanitisers use, applied recursively — so a passport
+            // number, a bearer token or a MyID one-time code still never reaches
+            // the console, while `{"message": …, "code": "identity.myid.request_failed"}`
+            // does.
+            //
+            // DEBUG only. A Release build must not put request or response
+            // bodies in the device log at all, whatever their keys.
+            return prettyPrinted(redacting: object, isResponse: isResponse)
+#else
             if let dictionary = object as? [String: Any] {
                 return "<JSON object \(dictionary.count) fields omitted>"
             }
@@ -573,13 +594,52 @@ enum NetworkLogRedaction {
                 return "<JSON array \(array.count) items omitted>"
             }
             return "<JSON scalar omitted>"
+#endif
         }
 
-        if String(data: data, encoding: .utf8) != nil {
+        if let text = String(data: data, encoding: .utf8) {
+#if DEBUG
+            // A non-JSON body is usually an HTML error page or a proxy's plain
+            // text, and its first line is the whole diagnosis.
+            return text.count > 2000 ? String(text.prefix(2000)) + "…" : text
+#else
+            _ = text
             return "<non-JSON text \(data.count)B omitted>"
+#endif
         }
         return "<binary \(data.count)B omitted>"
     }
+
+#if DEBUG
+    /// The JSON with every sensitive value replaced, printed over several lines.
+    private static func prettyPrinted(redacting object: Any, isResponse: Bool) -> String {
+        let redacted = redactedValue(object, isResponse: isResponse)
+        guard JSONSerialization.isValidJSONObject(redacted),
+              let data = try? JSONSerialization.data(
+                withJSONObject: redacted,
+                options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+              ),
+              let text = String(data: data, encoding: .utf8) else {
+            return "\(redacted)"
+        }
+        return text
+    }
+
+    private static func redactedValue(_ value: Any, isResponse: Bool) -> Any {
+        if let dictionary = value as? [String: Any] {
+            return dictionary.reduce(into: [String: Any]()) { result, entry in
+                let isErrorCode = isResponse && normalizeKey(entry.key) == "code"
+                result[entry.key] = (!isErrorCode && isSensitiveKey(entry.key))
+                    ? "<redacted>"
+                    : redactedValue(entry.value, isResponse: isResponse)
+            }
+        }
+        if let array = value as? [Any] {
+            return array.map { redactedValue($0, isResponse: isResponse) }
+        }
+        return value
+    }
+#endif
 }
 
 private final class NetworkDebugLogger {
@@ -624,7 +684,7 @@ private final class NetworkDebugLogger {
 
         if trace.isVoid {
             lines.append("Result: -")
-        } else if let responseBodyPreview = NetworkLogRedaction.sanitizedBodyDescription(data) {
+        } else if let responseBodyPreview = NetworkLogRedaction.sanitizedBodyDescription(data, isResponse: true) {
             appendMultilineValue(label: "Result:", value: responseBodyPreview, to: &lines)
         } else {
             lines.append("Result: -")
