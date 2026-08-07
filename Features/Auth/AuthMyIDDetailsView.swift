@@ -15,6 +15,7 @@ struct AuthMyIDDetailsView: View {
     /// Send Code there spent another SMS from the hourly allowance. When this is
     /// wired the chevron asks first and then really does start over.
     var onRestart: (() -> Void)? = nil
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focusedField: MyIDDetailsField?
     @State private var birthDateText = ""
     @State private var birthDateDigits = ""
@@ -41,9 +42,16 @@ struct AuthMyIDDetailsView: View {
         case unavailable
     }
 
+    /// `isLoadingLegalDocuments`, not `isLoading`: the shared flag is raised by
+    /// Continue and by the OTP step too, so the card claimed to be loading terms
+    /// during requests that fetch none — and, worse, showed `.unavailable` during
+    /// the one request that does, on any path where the shared flag had swallowed
+    /// it. This flag is raised by exactly one request, including its retries, so
+    /// "Loading terms…" is on screen for the whole time the terms are being
+    /// fetched and `.unavailable` only once every attempt has been spent.
     private var legalConsentState: LegalConsentState {
         if !viewModel.requiredLegalDocuments.isEmpty { return .documents }
-        if viewModel.isLoading { return .loading }
+        if viewModel.isLoadingLegalDocuments { return .loading }
         return viewModel.acceptedLegalTerms ? .nothingToAccept : .unavailable
     }
 
@@ -264,6 +272,15 @@ struct AuthMyIDDetailsView: View {
         }
         .onChange(of: passDataText) { newValue in
             updatePassData(newValue)
+        }
+        // `.task` fires once per appearance, so a load that failed while the app
+        // was in the background — or that ran out of attempts on a connection the
+        // user then went off to fix — left the step waiting for a tap it should
+        // never have needed. Coming back is the one moment worth re-asking on, and
+        // the call no-ops unless the documents are still missing.
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            reloadLegalDocuments()
         }
         .onChange(of: viewModel.myIDBirthDate) { newValue in
             guard focusedField != .birthDate else { return }

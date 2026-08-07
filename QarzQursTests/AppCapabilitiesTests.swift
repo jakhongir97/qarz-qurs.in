@@ -934,6 +934,103 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertEqual(onboardingViewModel.errorMessage, "auth_accept_required_terms".localized)
     }
 
+    /// Step 3 used to make exactly one attempt at the agreement, so a single
+    /// transient failure on the way into the step left "No required legal
+    /// documents are available" standing until the user found the Try Again link —
+    /// with the consent toggle and Continue both inert behind it.
+    @MainActor
+    func testStepThreeAgreementRecoversFromATransientFailureWithoutAManualRetry() async throws {
+        let tokenStore = TestSessionTokenStore(token: "onboarding-bearer")
+        let responseData = Data(
+            #"""
+            {
+              "data": {
+                "context": "auth",
+                "acceptance_required": true,
+                "required_documents": [{
+                  "code": "qarz_qurs_terms",
+                  "type": "public_offer",
+                  "version": "2026-07-22",
+                  "title": "Qarz-Qurs Terms",
+                  "acceptance_text": "I agree to the terms.",
+                  "summary": ["Identity verification consent."],
+                  "body_format": "markdown",
+                  "body": "The complete agreement.",
+                  "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }]
+              }
+            }
+            """#.utf8
+        )
+        let attempts = TestCounter()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let url = try XCTUnwrap(request.url)
+            // First attempt dies the way a step transition or a dropped packet
+            // kills it; everything after answers normally.
+            guard attempts.increment() > 1 else {
+                throw URLError(.networkConnectionLost)
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+            )
+            return (responseData, response)
+        }
+        let viewModel = AuthViewModel(apiClient: client, tokenStore: tokenStore)
+
+        await viewModel.loadRequiredLegalDocuments()
+
+        XCTAssertEqual(attempts.value, 2, "The failed attempt must be retried without the user asking.")
+        XCTAssertEqual(viewModel.requiredLegalDocuments.first?.body, "The complete agreement.")
+        XCTAssertNil(viewModel.errorMessage, "A failure the retry recovered from is not the user's problem.")
+        XCTAssertFalse(viewModel.isLoadingLegalDocuments)
+    }
+
+    /// The fetch used to run on the shared `isLoading`, so anything else in the
+    /// auth flow being in flight turned it into a silent no-op — including the
+    /// Try Again tap, the one control that could rescue the step.
+    @MainActor
+    func testStepThreeAgreementLoadsWhileAnotherAuthRequestIsInFlight() async throws {
+        let tokenStore = TestSessionTokenStore(token: "onboarding-bearer")
+        let responseData = Data(
+            #"""
+            {
+              "data": {
+                "context": "auth",
+                "acceptance_required": true,
+                "required_documents": [{
+                  "code": "qarz_qurs_terms",
+                  "type": "public_offer",
+                  "version": "2026-07-22",
+                  "title": "Qarz-Qurs Terms",
+                  "acceptance_text": "I agree to the terms.",
+                  "summary": ["Identity verification consent."],
+                  "body_format": "markdown",
+                  "body": "The complete agreement.",
+                  "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }]
+              }
+            }
+            """#.utf8
+        )
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (responseData, response)
+        }
+        let viewModel = AuthViewModel(apiClient: client, tokenStore: tokenStore)
+        viewModel.isLoading = true
+
+        await viewModel.loadRequiredLegalDocuments()
+
+        XCTAssertEqual(viewModel.requiredLegalDocuments.first?.body, "The complete agreement.")
+    }
+
     func testUnauthorizedResponseClearsTokenAndPublishesSessionExpiry() async throws {
         let tokenStore = TestSessionTokenStore(token: "secret")
         let client = APIClient(tokenStore: tokenStore) { request in
@@ -3815,6 +3912,26 @@ final class AuthOnboardingResumeTests: XCTestCase {
         XCTAssertEqual(AppState.normalizedOnboardingResumeStep(5), 5)
         XCTAssertEqual(AppState.normalizedOnboardingResumeStep(6), 6)
         XCTAssertEqual(AppState.normalizedOnboardingResumeStep(0), 3)
+    }
+}
+
+/// Attempt counter for the injected loader, which is called off the main actor.
+private final class TestCounter: @unchecked Sendable {
+    private var count = 0
+    private let lock = NSLock()
+
+    @discardableResult
+    func increment() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        count += 1
+        return count
+    }
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
     }
 }
 

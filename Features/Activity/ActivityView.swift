@@ -12,7 +12,6 @@ struct ActivityView: View {
     @State private var settledCashConfirmation: ActivitySettledCashConfirmation?
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     /// The deployment target is iOS 16, whose `onChange(of:perform:)` hands over
     /// only the new value, so the previous phase is tracked here to keep the
@@ -173,26 +172,21 @@ struct ActivityView: View {
         // accessibility size the large title is several times its normal height,
         // and it grows *into* the content instead of pushing it down — the title
         // landed on the filter segments and the Export item overlapped them from
-        // the trailing edge. Inline is also what every other scrolling screen in
-        // the app uses, and it is the only display mode that can carry the opaque
-        // background below: a colour pinned behind a large title paints over the
-        // title itself and the screen loses its name entirely.
+        // the trailing edge. Inline is what Home uses for the same reason, and it
+        // keeps the title and Export on one row at every text size.
         .navigationBarTitleDisplayMode(.inline)
-        // The screen paints its own background, so the bar was left on the
-        // system's transparent scroll-edge appearance and never acquired one of
-        // its own — not at the edge, and not once scrolled either. The ledger ran
-        // straight under the chrome: rows showed through the status-bar area and
-        // through the title. Pin the very background the screen itself draws, in
-        // both states, so the header keeps a floor at every text size instead of
-        // borrowing whatever happens to be scrolling past.
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarBackground(AppColors.background, for: .navigationBar)
-        // An opaque bar left on `.automatic` re-reads its own light/dark from the
-        // content passing beneath it, so scrolling the inverse cash card under the
-        // header flipped the whole bar — and the dynamic colour above with it — to
-        // the dark palette on a light-mode screen. Pin it to the scheme the screen
-        // is actually drawn in.
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
+        // No `toolbarBackground` pin here, and none anywhere else in the tab bar:
+        // Home, Chats and Profile all leave the bar on the system appearance, so
+        // it is transparent at the scroll edge and picks up the standard blurred
+        // material the moment content passes under it. Pinning `AppColors.background`
+        // opted this one tab out of that transition — the bar was a flat slab of
+        // colour at every offset, visibly unlike the other three. The floor the pin
+        // was there to provide is what the scrolled material already is, and it
+        // arrives only when something is actually underneath.
+        //
+        // Without an opaque colour of our own to keep in step, the `toolbarColorScheme`
+        // pin goes with it: the system material derives its own light/dark, so the
+        // bar no longer flips palette when the inverse cash card scrolls beneath it.
         .toolbar {
             // No longer gated on `capabilities.activityCSVExportEnabled`: the
             // file is written from the pages already on screen, so it works

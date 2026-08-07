@@ -46,6 +46,19 @@ class AuthViewModel: ObservableObject {
     @Published private(set) var preAuthLegalDocuments: [LegalDocument] = []
     @Published private(set) var preAuthLegalSource: PreAuthLegalSource = .pending
     @Published private(set) var isLoadingPreAuthLegalDocuments: Bool = false
+    /// In flight for step 3's own agreement fetch, on its own flag for the same
+    /// reason the welcome gate's is: `isLoading` belongs to the auth *actions*
+    /// (send code, verify, start MyID, complete MyID), and sharing it let an
+    /// unrelated request in flight swallow this one — see
+    /// `loadRequiredLegalDocuments`. Also what the step renders its "Loading
+    /// terms…" row from, so that row now means this request and only this one.
+    @Published private(set) var isLoadingLegalDocuments: Bool = false
+    /// Bumped by every reset that empties `requiredLegalDocuments`, so a fetch
+    /// still in flight across a sign-out or a start-over cannot land its documents
+    /// — possibly another user's — into the state that reset just cleared. The
+    /// automatic retries below make that window seconds long rather than one
+    /// request long, which is what makes the guard worth having.
+    private var legalDocumentsLoadGeneration = 0
     /// The welcome gate's tick. Bound by `AuthWelcomeView`, which is why it is a
     /// plain `var` while everything server-derived beside it is `private(set)`.
     @Published var hasAcceptedPreAuthLegalTerms: Bool = false
@@ -98,6 +111,18 @@ class AuthViewModel: ObservableObject {
     /// longer the normal path for any throttle — reaching it means something
     /// between the API and the app stripped them.
     private static let assumedResendCooldownSeconds: TimeInterval = 60
+
+    /// Waits between the automatic attempts `loadRequiredLegalDocuments` makes
+    /// before it gives up and shows the manual retry. Short enough that the first
+    /// two land while the user is still typing a birth date, and four attempts in
+    /// total cover the transient cases — a request cut off by the step transition,
+    /// a network that comes back a second later, a server that 500s once — without
+    /// hammering an endpoint that is genuinely down.
+    private static let legalDocumentRetryDelays: [UInt64] = [
+        400_000_000,
+        1_500_000_000,
+        4_000_000_000,
+    ]
 
     /// When the current SMS code stops being accepted, if the API said so.
     var phoneConfirmationExpiresDate: Date? {
@@ -183,6 +208,7 @@ class AuthViewModel: ObservableObject {
             myIDBirthDate = ""
             myIDPassData = ""
             requiredLegalDocuments = []
+            legalDocumentsLoadGeneration += 1
             acceptedLegalTerms = false
             // The rows are written against a user id, but the number about to be
             // typed may be a different person's, and this flag is the client's only
@@ -871,10 +897,29 @@ class AuthViewModel: ObservableObject {
         }
     }
 
+    /// Step 3's agreement fetch, with its own recovery.
+    ///
+    /// Every route into this used to end in the same dead screen: one attempt, and
+    /// on anything other than a 200 the step sat on "No required legal documents
+    /// are available" until the user found the Try Again link — which is the only
+    /// control that could revive it, because the consent toggle is inert without a
+    /// document set and Continue is inert without the tick. A dropped packet on the
+    /// way into the step, a server hiccup, or the request being cancelled as the
+    /// view was replaced all produced a screen that looked like a permanent policy
+    /// answer ("there is nothing to accept, come back later") rather than the
+    /// transient failure it was. So the retry the user was performing by hand is
+    /// done here instead, and the manual link stays as the last resort.
     func loadRequiredLegalDocuments() async {
-        guard !isLoading, requiredLegalDocuments.isEmpty else { return }
+        // Deliberately NOT `isLoading`. That flag is shared with `verifyOTP`,
+        // `startMyIDSession` and `completeMyID`, so any of them in flight silently
+        // turned this into a no-op — including a Try Again tap, which is how the
+        // one escape hatch could itself do nothing. An in-flight guard should
+        // guard this request, and nothing else.
+        guard !isLoadingLegalDocuments, requiredLegalDocuments.isEmpty else { return }
 
-        isLoading = true
+        let generation = legalDocumentsLoadGeneration
+        isLoadingLegalDocuments = true
+        defer { isLoadingLegalDocuments = false }
         // Step 3 runs this from `.task`, so it is the first thing that touches
         // `errorMessage` after any navigation onto the step. A terminal §2.5 answer
         // is not a stale line a background load may clear: nothing on this step can
@@ -884,22 +929,40 @@ class AuthViewModel: ObservableObject {
             errorMessage = nil
         }
 
-        do {
-            let response: APIResponse<LegalRequiredPayload> = try await apiClient.request(.legalRequired(context: "auth"))
-            // An authenticated Profile or resumed-onboarding user may already have
-            // accepted the active app terms, so `required_documents` is empty. MyID
-            // still records fresh consent against this verification; the backend
-            // supplies the complete agreement in `current_required_documents`.
-            // That preference is one rule with three call sites, so it is read off
-            // `ProfileLegalSupport` rather than re-spelled here.
-            let documents = ProfileLegalSupport.documents(from: response.data)
-            requiredLegalDocuments = documents
-            acceptedLegalTerms = response.data.acceptanceRequired == false && documents.isEmpty
-            redeemPreAuthLegalAcceptance(against: documents)
-            isLoading = false
-        } catch {
-            isLoading = false
-            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+        for attempt in 0...Self.legalDocumentRetryDelays.count {
+            do {
+                let response: APIResponse<LegalRequiredPayload> = try await apiClient.request(.legalRequired(context: "auth"))
+                guard generation == legalDocumentsLoadGeneration else { return }
+                // An authenticated Profile or resumed-onboarding user may already have
+                // accepted the active app terms, so `required_documents` is empty. MyID
+                // still records fresh consent against this verification; the backend
+                // supplies the complete agreement in `current_required_documents`.
+                // That preference is one rule with three call sites, so it is read off
+                // `ProfileLegalSupport` rather than re-spelled here.
+                let documents = ProfileLegalSupport.documents(from: response.data)
+                requiredLegalDocuments = documents
+                acceptedLegalTerms = response.data.acceptanceRequired == false && documents.isEmpty
+                redeemPreAuthLegalAcceptance(against: documents)
+                return
+            } catch {
+                // A cancelled load is not a failed one. `.task` is cancelled every
+                // time the step is replaced — by the slide to step 4, by the flow
+                // being torn down — and painting that as "the terms could not be
+                // loaded" is both untrue and unfixable from where the user is
+                // standing. The next appearance runs this again from scratch.
+                if Task.isCancelled { return }
+                guard generation == legalDocumentsLoadGeneration else { return }
+
+                guard attempt < Self.legalDocumentRetryDelays.count else {
+                    errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+                    Analytics.track("auth_legal_documents_load_failed")
+                    return
+                }
+
+                try? await Task.sleep(nanoseconds: Self.legalDocumentRetryDelays[attempt])
+                if Task.isCancelled { return }
+                guard generation == legalDocumentsLoadGeneration else { return }
+            }
         }
     }
 
@@ -1117,7 +1180,14 @@ class AuthViewModel: ObservableObject {
         let originatingStep = currentStep
 
         if requiredLegalDocuments.isEmpty {
+            // Held across the pre-flight fetch so Continue keeps showing its
+            // spinner through it. The fetch used to raise `isLoading` itself; now
+            // that it runs on its own flag, a tap that lands on an empty document
+            // set would otherwise sit there looking ignored — and it can now wait
+            // through several retries rather than one request.
+            isLoading = true
             await loadRequiredLegalDocuments()
+            isLoading = false
         }
 
         guard acceptedLegalTerms else {
@@ -1343,6 +1413,7 @@ class AuthViewModel: ObservableObject {
         myIDTerminalFailure = nil
         clearSensitiveMyIDState()
         requiredLegalDocuments = []
+        legalDocumentsLoadGeneration += 1
         acceptedLegalTerms = false
         // This path exists to change the number, so the next OTP may authenticate a
         // different user — for whom no acceptance row exists. Same reasoning as the
