@@ -110,7 +110,11 @@ struct Debt: Codable, Identifiable, Hashable {
     /// the round trip here too, not only on `Expense`.
     let legalizationRequested: Bool?
     let currencyCode: String?
-    let mode: DebtMode
+    /// Optional because the wire value set is the backend's to grow (handoff
+    /// §19.1): a mode this build does not know must cost the reader one
+    /// direction line, not the whole row — and must never render as a mode the
+    /// server never claimed. Absent still defaults to `.collectOnly`.
+    let mode: DebtMode?
     let splitType: SplitType?
     // `per_member_amount` and `target_amount` are deliberately absent.
     //
@@ -128,7 +132,11 @@ struct Debt: Codable, Identifiable, Hashable {
     // null until `CreateDebtCoreAction.php:66` finalizes it) decoded nil, fell
     // through both, and rendered as "0 so'm". The planned total is now summed
     // from the participants instead — see `DebtDetailSnapshot.plannedTotalMinor`.
-    let status: DebtStatus
+    /// Optional for the same §19.1 reason as `mode`: an unknown status (the
+    /// planned DISPUTED, say) must cost the status pill, not the row or the
+    /// detail screen — and must never masquerade as "draft" or "active",
+    /// because the user acts on this state. Absent still defaults to `.draft`.
+    let status: DebtStatus?
     let finalizedAmount: String?
     let finalizedAt: String?
     let settledAt: String?
@@ -165,7 +173,9 @@ struct Debt: Codable, Identifiable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
-        scopeType = try container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
+        // Lenient: a scope type this build does not know must cost the field,
+        // not the whole row (handoff §19.1).
+        scopeType = try? container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
         scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
             ?? container.decodeIfPresent(Int.self, forKey: .groupId)
             ?? 0
@@ -228,9 +238,13 @@ struct Debt: Codable, Identifiable, Hashable {
         }
         legalizationRequested = Self.decodeFlag(from: container, forKey: .legalizationRequested)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
-        mode = try container.decodeIfPresent(DebtMode.self, forKey: .mode) ?? .collectOnly
-        splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType)
-        status = try container.decodeIfPresent(DebtStatus.self, forKey: .status) ?? .draft
+        // Lenient enum reads (handoff §19.1): an unknown wire value costs the
+        // field, never the row — and the `absentDefault` covers only a MISSING
+        // key, so an unknown mode/status stays nil instead of masquerading as
+        // the default state.
+        mode = container.decodeLenientEnum(DebtMode.self, forKey: .mode, absentDefault: .collectOnly)
+        splitType = try? container.decodeIfPresent(SplitType.self, forKey: .splitType)
+        status = container.decodeLenientEnum(DebtStatus.self, forKey: .status, absentDefault: .draft)
         finalizedAmount = try container.decodeIfPresent(String.self, forKey: .finalizedAmount)
         finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
         settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
@@ -275,9 +289,11 @@ struct Debt: Codable, Identifiable, Hashable {
         // `CreateDebtRequest.php:49` (`['sometimes','accepted']`) rejects with 422.
         try container.encodeIfPresent(legalizationRequested, forKey: .legalizationRequested)
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
-        try container.encode(mode, forKey: .mode)
+        // `encodeIfPresent`: a nil here means the wire value was one this build
+        // does not know, and inventing a value for it would forge a state.
+        try container.encodeIfPresent(mode, forKey: .mode)
         try container.encodeIfPresent(splitType, forKey: .splitType)
-        try container.encode(status, forKey: .status)
+        try container.encodeIfPresent(status, forKey: .status)
         try container.encodeIfPresent(finalizedAmount, forKey: .finalizedAmount)
         try container.encodeIfPresent(finalizedAt, forKey: .finalizedAt)
         try container.encodeIfPresent(settledAt, forKey: .settledAt)
@@ -337,7 +353,11 @@ struct DebtParticipant: Codable, Identifiable, Hashable {
     let userId: Int
     let fullName: String?
     let plannedAmount: String?
-    let status: ParticipantStatus
+    /// Optional because handoff §18 already announces a DISPUTED participant
+    /// state this build does not know (§19.1 forbids hardcoding the set). An
+    /// unknown status costs this participant their status pill — it must never
+    /// read as "accepted" or "pending", states the user acts on.
+    let status: ParticipantStatus?
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
@@ -366,7 +386,9 @@ struct DebtParticipant: Codable, Identifiable, Hashable {
             authorId: decodedUserId
         )
         plannedAmount = try container.decodeIfPresent(String.self, forKey: .plannedAmount)
-        status = try container.decode(ParticipantStatus.self, forKey: .status)
+        // Lenient: an unknown participant status (handoff §18's planned
+        // DISPUTED) costs this row its pill, never the whole debt screen.
+        status = try? container.decodeIfPresent(ParticipantStatus.self, forKey: .status)
     }
 }
 
@@ -380,7 +402,10 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
     let amount: Int
     let amountPaid: Int?
     let remainingAmount: Int?
-    let status: ObligationStatus
+    /// Optional (handoff §19.1): an unknown obligation status must cost the
+    /// status line, not the leg — and never render as "open" or "settled",
+    /// which decide whether a pay button appears. Absent still reads `.open`.
+    let status: ObligationStatus?
     let settledAt: String?
     let createdAt: String?
 
@@ -426,7 +451,9 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
         amount = try container.decodeMinorUnits(forKey: .amount)
         amountPaid = try container.decodeMinorUnitsIfPresent(forKey: .amountPaid)
         remainingAmount = try container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)
-        status = try container.decodeIfPresent(ObligationStatus.self, forKey: .status) ?? .open
+        // Lenient (handoff §19.1): unknown costs the field, absent keeps the
+        // historical `.open` default, and neither kills the row.
+        status = container.decodeLenientEnum(ObligationStatus.self, forKey: .status, absentDefault: .open)
         settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
     }
@@ -499,16 +526,21 @@ struct DebtResponse: Codable {
 
 struct Obligation: Codable, Identifiable, Hashable {
     let id: Int
-    let sourceType: ObligationSourceType
+    /// Optional (handoff §19.1): a source type this build does not know must
+    /// cost the type glyph and label, not the row — one unknown row must never
+    /// take the whole activity list down, and it must not claim to be a debt.
+    let sourceType: ObligationSourceType?
     let sourceId: Int
     let scopeId: Int?
     let payerId: Int?
     let recipientId: Int?
     let amount: String
     let currencyCode: String?
-    let status: ObligationStatus
+    /// Optional for the same reason: unknown must not read as "open", which is
+    /// what decides whether the row offers a pay action.
+    let status: ObligationStatus?
     let createdAt: String
-    
+
     enum CodingKeys: String, CodingKey {
         case id, amount, status
         case sourceType = "source_type"
@@ -518,6 +550,48 @@ struct Obligation: Codable, Identifiable, Hashable {
         case recipientId = "recipient_id"
         case currencyCode = "currency_code"
         case createdAt = "created_at"
+    }
+
+    /// Declared explicitly because the custom `init(from:)` below suppresses
+    /// the synthesized memberwise initializer `asObligation` builds with.
+    init(
+        id: Int,
+        sourceType: ObligationSourceType?,
+        sourceId: Int,
+        scopeId: Int?,
+        payerId: Int?,
+        recipientId: Int?,
+        amount: String,
+        currencyCode: String?,
+        status: ObligationStatus?,
+        createdAt: String
+    ) {
+        self.id = id
+        self.sourceType = sourceType
+        self.sourceId = sourceId
+        self.scopeId = scopeId
+        self.payerId = payerId
+        self.recipientId = recipientId
+        self.amount = amount
+        self.currencyCode = currencyCode
+        self.status = status
+        self.createdAt = createdAt
+    }
+
+    /// Synthesized-equivalent except for the two enums, which decode leniently:
+    /// an unknown wire value costs the field, never the row (handoff §19.1).
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        sourceType = try? container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
+        sourceId = try container.decode(Int.self, forKey: .sourceId)
+        scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
+        payerId = try container.decodeIfPresent(Int.self, forKey: .payerId)
+        recipientId = try container.decodeIfPresent(Int.self, forKey: .recipientId)
+        amount = try container.decode(String.self, forKey: .amount)
+        currencyCode = try container.decodeIfPresent(String.self, forKey: .currencyCode)
+        status = try? container.decodeIfPresent(ObligationStatus.self, forKey: .status)
+        createdAt = try container.decode(String.self, forKey: .createdAt)
     }
 }
 
@@ -1992,7 +2066,9 @@ struct ConsolidationProposalItem: Decodable, Identifiable, Hashable {
             ?? container.decodeIfPresent(Int.self, forKey: .obligationId)
             ?? 0
         obligationId = try container.decodeIfPresent(Int.self, forKey: .obligationId)
-        sourceType = try container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
+        // Lenient: an unknown source type costs this item its type label, not
+        // the consolidation proposal (handoff §19.1).
+        sourceType = try? container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
         sourceId = try container.decodeIfPresent(Int.self, forKey: .sourceId)
         // Sentinel defence only at this level — there is no author id on an item
         // to check the blocked set against. The per-party pass runs in
@@ -2096,15 +2172,25 @@ struct ConsolidationDecisionRequest: Encodable, Hashable {
 // loosely-typed integers (`status`, `initiation_type`) and must tolerate the
 // same string/double variants.
 extension KeyedDecodingContainer {
+    /// Each shape is attempted non-fatally — a plain `try` on the Int branch
+    /// would throw the very typeMismatch this exists to tolerate, making the
+    /// `"42"` and `42.0` branches unreachable. Same idiom as
+    /// `FlexibleListPayload.decodeIntIfPresent` (Models/APIResponse.swift) and
+    /// the pair-history decoder (Models/Pair.swift). Absent, null and
+    /// unparseable values all answer nil: every caller branches on these ints
+    /// leniently (`?? 0` or optional), so garbage costs one field, not the row.
     func decodeFlexibleIntIfPresent(forKey key: Key) throws -> Int? {
-        if let value = try decodeIfPresent(Int.self, forKey: key) {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
             return value
         }
-        if let value = try decodeIfPresent(String.self, forKey: key) {
+        if let value = try? decodeIfPresent(String.self, forKey: key) {
             return Int(value.trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        if let value = try decodeIfPresent(Double.self, forKey: key) {
-            return Int(value)
+        if let value = try? decodeIfPresent(Double.self, forKey: key) {
+            // Only an integral double reads as an int — truncating `42.9`
+            // would invent a status. `Int(exactly:)` also refuses the
+            // out-of-range values a bare `Int(value)` would trap on.
+            return Int(exactly: value)
         }
         return nil
     }

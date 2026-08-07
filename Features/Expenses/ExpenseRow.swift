@@ -85,11 +85,14 @@ struct ExpenseRow: View {
                 // card, so it uses the warm-gray ink token (~7:1 on the white
                 // surface) rather than the system `.secondary` label, which
                 // composites to roughly 3:1 and made it the weakest text here.
-                if expense.status != .draft {
-                    Text(expense.status.title)
+                // `if let`: a status this build does not know (handoff §19.1)
+                // shows no caption at all rather than a state the server never
+                // claimed.
+                if let status = expense.status, status != .draft {
+                    Text(status.title)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(
-                            expense.status == .rejected ? AppColors.error : AppColors.textSecondary
+                            status == .rejected ? AppColors.error : AppColors.textSecondary
                         )
                         // A long localized status must stay on one line: it is
                         // the lower-priority sibling, so it truncates rather

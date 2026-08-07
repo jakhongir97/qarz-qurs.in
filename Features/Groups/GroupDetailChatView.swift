@@ -32,6 +32,12 @@ struct GroupDetailChatView: View {
     /// caches that agree only by luck. See `refreshCashHandoverInbox`.
     @StateObject private var cashInboxViewModel: ActivityViewModel
     @EnvironmentObject private var appState: AppState
+    /// Observed for the sweep half of the block contract
+    /// (`ModerationStore.block`'s doc): the bubbles re-mask their own titles at
+    /// render, but only a fresh decode reaches the rest of this thread — names,
+    /// notes, cash rows — so a change to the blocked set refetches, exactly as
+    /// `PairChatView.handleModerationChange` does.
+    @ObservedObject private var moderation = ModerationStore.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -266,6 +272,9 @@ struct GroupDetailChatView: View {
             handlePendingPushNavigation: handlePendingPushNavigation,
             refreshNow: refreshGroupDetailsNow
         )
+        .onChange(of: moderation.blockedUserIds) { _ in
+            handleModerationChange()
+        }
         .confirmationDialog(
             destructiveDialogTitle,
             isPresented: Binding(
@@ -689,6 +698,15 @@ struct GroupDetailChatView: View {
             // balances behind the thread are stale the moment it lands.
             await refreshGroupDetailsNow()
         }
+    }
+
+    /// A block or unblock changed what this thread may show. The bubbles'
+    /// render-time mask covers their own titles on the same frame; the refetch
+    /// re-decodes everything else against the new set — and restores content on
+    /// unblock, which no render-time rule can (a decoder already replaced it).
+    private func handleModerationChange() {
+        guard appState.currentUser != nil, didCompleteInitialLoad else { return }
+        Task { await refreshGroupDetailsNow() }
     }
 
     private func refreshGroupDetailsNow() async {

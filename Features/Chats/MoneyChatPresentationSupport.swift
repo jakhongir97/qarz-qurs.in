@@ -3,7 +3,7 @@ import Foundation
 struct MoneyChatItemPresentation {
     let id: String
     let type: String
-    let title: String
+    var title: String
     let amount: String
     let status: String?
     let canFinalize: Bool
@@ -13,6 +13,13 @@ struct MoneyChatItemPresentation {
     let payTitle: String?
     let detail: MoneyChatDetail?
     let meta: String?
+    /// `creator_id` of the underlying record — the person whose words `title`
+    /// is. The only field a Block aimed at this bubble may target:
+    /// `participantTags` name who a record is SPLIT BETWEEN, the group
+    /// factories exclude the author from them, and the pair factories leave
+    /// them empty — so a tag-derived Block would be absent in a pair thread
+    /// and would block the wrong person in a group.
+    let authorId: Int?
     let sender: String?
     let senderLabel: String?
     let avatarText: String?
@@ -27,6 +34,25 @@ struct MoneyChatItemPresentation {
     /// (the `timestamp` string is a relative "today/yesterday" label that is no
     /// use as proof). Nil when `createdAt` was missing or unparsable.
     let createdAtDate: Date?
+}
+
+extension MoneyChatItemPresentation {
+    /// This card's authored words as they must render NOW, against the live
+    /// blocked set. Decode-time masking cannot reach a presentation built
+    /// before the tap — the same gap `PairTimelineBlockedText` closes for the
+    /// pair timeline — and these bubbles are the surface whose own Block verb
+    /// makes the "hidden from you" promise, so the hide has to land on the
+    /// frame the block does. A block hides words, never money: `title` is the
+    /// author's only text here; amounts, dates, tags and status stay.
+    ///
+    /// An EMPTY title is left alone for the decoder's reason: it carries no
+    /// words to hide, and the card's type-word fallback must keep the slot.
+    func maskingAuthoredTitle(isAuthorBlocked: Bool) -> MoneyChatItemPresentation {
+        guard isAuthorBlocked, !title.isEmpty else { return self }
+        var masked = self
+        masked.title = BlockedContentMasking.mask(title, isAuthorBlocked: true) ?? title
+        return masked
+    }
 }
 
 enum MoneyChatPresentationSupport {}
@@ -58,7 +84,8 @@ extension MoneyChatPresentationSupport {
             title: expense.title,
             amountMinorUnits: displayAmount,
             currencyCode: currencyCode,
-            status: expense.status.title,
+            // Optional chain: an unknown status renders no pill, never a guess.
+            status: expense.status?.title,
             canFinalize: expense.status == .draft && isOutgoing,
             finalizeTitle: finalizeTitle,
             finalizedStatusText: ExpenseStatus.approvalPending.title,
@@ -66,6 +93,11 @@ extension MoneyChatPresentationSupport {
             payTitle: payTitle,
             detail: detail,
             meta: meta,
+            // `?? 0` is the decoder's absent-key sentinel — "unknown, never
+            // user 0" — and every masking site converts it to nil before use.
+            // Passed raw, it would arm a Block verb that names a real person
+            // and posts `user_id: 0`.
+            authorId: expense.creatorId > 0 ? expense.creatorId : nil,
             sender: sender,
             senderLabel: senderLabel,
             avatarText: avatarText,
@@ -110,7 +142,8 @@ extension MoneyChatPresentationSupport {
             title: debt.title,
             amountMinorUnits: displayAmount,
             currencyCode: currencyCode,
-            status: debt.status.title,
+            // Optional chain: an unknown status renders no pill, never a guess.
+            status: debt.status?.title,
             canFinalize: debt.status == .draft && isOutgoing,
             finalizeTitle: finalizeTitle,
             finalizedStatusText: DebtStatus.approvalPending.title,
@@ -118,6 +151,8 @@ extension MoneyChatPresentationSupport {
             payTitle: payTitle,
             detail: detail,
             meta: meta,
+            // Same zero-sentinel rule as the expense factory above.
+            authorId: debt.creatorId > 0 ? debt.creatorId : nil,
             sender: sender,
             senderLabel: senderLabel,
             avatarText: avatarText,
@@ -160,6 +195,8 @@ extension MoneyChatPresentationSupport {
             payTitle: nil,
             detail: nil,
             meta: meta,
+            // Same zero-sentinel rule as the expense factory above.
+            authorId: bundle.creatorId > 0 ? bundle.creatorId : nil,
             sender: sender,
             senderLabel: senderLabel,
             avatarText: avatarText,
@@ -191,6 +228,7 @@ extension MoneyChatPresentationSupport {
         payTitle: String?,
         detail: MoneyChatDetail?,
         meta: String?,
+        authorId: Int?,
         sender: String?,
         senderLabel: String?,
         avatarText: String?,
@@ -222,6 +260,7 @@ extension MoneyChatPresentationSupport {
             payTitle: payTitle,
             detail: detail,
             meta: meta,
+            authorId: authorId,
             sender: sender,
             senderLabel: senderLabel,
             avatarText: avatarText,

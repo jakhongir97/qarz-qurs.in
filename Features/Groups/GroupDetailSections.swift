@@ -228,15 +228,19 @@ private struct GroupProfileHeaderCard: View {
                         .foregroundStyle(AppColors.onPrimary)
                         .lineLimit(2)
 
-                    Label(
-                        snapshot.statusText,
-                        systemImage: snapshot.isArchived ? "archivebox" : "checkmark.circle.fill"
-                    )
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
-                    // The status glyph bounces when the group flips to archived,
-                    // so the state change registers instead of silently swapping.
-                    .modifier(GroupStatusSymbolBounce(value: snapshot.isArchived))
+                    // No label at all for a status this build does not know
+                    // (handoff §19.1).
+                    if let statusText = snapshot.statusText {
+                        Label(
+                            statusText,
+                            systemImage: snapshot.isArchived ? "archivebox" : "checkmark.circle.fill"
+                        )
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                        // The status glyph bounces when the group flips to archived,
+                        // so the state change registers instead of silently swapping.
+                        .modifier(GroupStatusSymbolBounce(value: snapshot.isArchived))
+                    }
 
                     Text(String(format: "label_created_format".localized, snapshot.createdAtText))
                         .font(.caption)

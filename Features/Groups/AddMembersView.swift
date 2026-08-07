@@ -227,11 +227,20 @@ struct AddMembersView: View {
     /// and it disagrees with the group profile one screen away, which counts only
     /// active and invited people. Where a person somehow owns two rows, the present
     /// one wins, so an active member is never labelled as departed.
-    private var existingMemberStatusByUserId: [Int: MemberStatus] {
+    /// The value is itself optional: a member whose wire status this build does
+    /// not know (handoff §19.1) still has a row — the server will refuse to add
+    /// them — but their pill may not claim a specific state.
+    private var existingMemberStatusByUserId: [Int: MemberStatus?] {
         Dictionary(
             groupViewModel.members.map { ($0.userId, $0.status) },
             uniquingKeysWith: { lhs, rhs in
-                (lhs == .active || lhs == .invited) ? lhs : rhs
+                // A live membership always wins; between the rest, a KNOWN
+                // state beats an unknown one — nil falling out of this merge
+                // would put the default "In group" pill on someone whose only
+                // known status is departed, exactly the specific-state claim
+                // the doc comment above forbids.
+                if lhs == .active || lhs == .invited { return lhs }
+                return rhs ?? lhs
             }
         )
     }
@@ -481,7 +490,11 @@ struct AddMembersView: View {
                                         isSelected: isSelected,
                                         isAlreadyMember: isAlreadyMember,
                                         secondaryName: secondaryName,
-                                        membershipLabel: memberStatus.map(Self.membershipLabel(for:))
+                                        // Outer optional = "has a member row";
+                                        // inner nil = a status this build does
+                                        // not know, which gets the generic
+                                        // included pill, never a named state.
+                                        membershipLabel: memberStatus.flatMap { $0.map(Self.membershipLabel(for:)) }
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -599,6 +612,10 @@ struct AddMembersView: View {
         .navigationTitle("title_add_members".localized)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(onFinish != nil)
+        // Pushed inside a tab's NavigationStack with a bare search TextField:
+        // popping while the field holds first responder is the known way the
+        // tab bar's restore is lost (see EditNameView's twin guard).
+        .onDisappear { dismissKeyboard() }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 // The continuation from group creation owns the only exit:

@@ -11,6 +11,34 @@ func normalizedEnumKey(_ raw: String) -> String {
         .uppercased()
 }
 
+/// Lenient wire-enum read, extending the idiom `Pair` already uses for `mode`
+/// (Models/Pair.swift): an unknown enum value must cost the FIELD, not the row
+/// or the screen — and must never masquerade as a known state, because these
+/// are money states. Handoff §19.1 forbids hardcoding a value set the backend
+/// owns, and §18 already announces a DISPUTED participant state this build does
+/// not know; rendering that as "draft" or "active" would be a lie the user
+/// acts on.
+///
+/// Three outcomes, told apart deliberately:
+///  - a known value decodes as itself;
+///  - an ABSENT or null key answers `absentDefault`, preserving each site's
+///    historical `?? default` behavior for payloads that predate the key;
+///  - a PRESENT but unrecognised value answers nil, so the UI renders its
+///    neutral branch (no pill, no action buttons) instead of a specific state
+///    the server never claimed.
+extension KeyedDecodingContainer {
+    func decodeLenientEnum<T: Decodable>(
+        _ type: T.Type,
+        forKey key: Key,
+        absentDefault: T? = nil
+    ) -> T? {
+        guard contains(key), (try? decodeNil(forKey: key)) != true else {
+            return absentDefault
+        }
+        return try? decode(T.self, forKey: key)
+    }
+}
+
 func decodeEnumRawValue(from decoder: Decoder) throws -> (intValue: Int?, stringValue: String?) {
     let container = try decoder.singleValueContainer()
     if let intValue = try? container.decode(Int.self) {

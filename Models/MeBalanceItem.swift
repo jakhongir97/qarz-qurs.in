@@ -141,7 +141,9 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
                 forKey: .currencyCode
             )
         } else {
-            sourceType = try container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
+            // Lenient: an unknown source type costs the field, not the balance
+            // row (handoff §19.1) — same rule as the nested-container branch.
+            sourceType = try? container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
             sourceId = Self.decodeIntIfPresent(from: container, forKey: .sourceId)
             rawSourceTitle = nil
             sourceCurrencyFromSourceContainer = nil
@@ -154,7 +156,8 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
             scopeId = Self.decodeIntIfPresent(from: scopeContainer, forKey: .id)
             rawScopeTitle = try scopeContainer.decodeIfPresent(String.self, forKey: .title)
         } else {
-            scopeType = try container.decodeIfPresent(ScopeType.self, forKey: .scopeTypeRaw)
+            // Lenient for the same reason as `sourceType` above.
+            scopeType = try? container.decodeIfPresent(ScopeType.self, forKey: .scopeTypeRaw)
             scopeId = Self.decodeIntIfPresent(from: container, forKey: .scopeIdRaw)
             rawScopeTitle = nil
         }
@@ -284,7 +287,9 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
             ?? currencyCode
         payCurrencyCode = amountsPayCurrencyCode
             ?? topPayCurrencyCode
-        status = try container.decodeIfPresent(ObligationStatus.self, forKey: .status)
+        // Lenient: an unknown status must cost the field, not empty the whole
+        // pay-target picker (handoff §19.1).
+        status = try? container.decodeIfPresent(ObligationStatus.self, forKey: .status)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         // Both stay non-throwing, like every other field on this item: a balance
         // feed that fails to decode empties the pay-target picker outright, and

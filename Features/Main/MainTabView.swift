@@ -46,8 +46,17 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $router.selection) {
+            // Every root asserts `.visible` for the tab bar explicitly. The chat
+            // scaffold hides the bar on its pushed screens (`MoneyChatScreenScaffold`),
+            // and with no root-level declaration the restore after a pop rode
+            // entirely on SwiftUI unwinding the pushed screen's preference — which
+            // a cancelled edge-swipe, a pop under a live keyboard, or a push that
+            // races a programmatic tab switch can each lose, leaving the bar gone
+            // until relaunch. The nearest declaration still wins while a chat is
+            // pushed, so the hide is untouched; this only guarantees the way back.
             NavigationStack {
                 HomeView(onHomeVisibilityChanged: { _ in })
+                    .toolbar(.visible, for: .tabBar)
             }
             .tabItem {
                 Label("tab_home".localized, systemImage: "house")
@@ -56,6 +65,7 @@ struct MainTabView: View {
 
             NavigationStack {
                 ChatsView()
+                    .toolbar(.visible, for: .tabBar)
             }
             .tabItem {
                 Label("chats_title".localized, systemImage: "bubble.left.and.bubble.right")
@@ -65,6 +75,7 @@ struct MainTabView: View {
 
             NavigationStack {
                 ActivityView()
+                    .toolbar(.visible, for: .tabBar)
             }
             .tabItem {
                 Label("activity_title".localized, systemImage: "clock")
@@ -74,6 +85,7 @@ struct MainTabView: View {
 
             NavigationStack {
                 ProfileView()
+                    .toolbar(.visible, for: .tabBar)
             }
             .tabItem {
                 Label("profile_title".localized, systemImage: "person")

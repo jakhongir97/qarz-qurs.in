@@ -5,7 +5,7 @@
 - App Store ID: `6758552312`
 - Bundle ID: `uz.qarz-qrus.in`
 - Version: `1.0.0`
-- Build: `45`
+- Build: `49`
 - Minimum iOS: `16.0`
 - Devices: iPhone
 - Primary category: Finance (owner must confirm)
@@ -205,18 +205,38 @@ Replace every bracketed value before submission:
 > Review access:  
 > Phone number: [REQUIRED: +998 REVIEW NUMBER]  
 > OTP procedure/code: [REQUIRED]  
-> MyID review identity and instructions: [REQUIRED]
+> MyID review identity and instructions: [REQUIRED — see warning below]
+>
+> IMPORTANT: complete MyID verification during sign-in and do NOT tap
+> "Skip for now". The guideline 1.2 controls themselves (report, block, terms
+> acceptance) work for any signed-in session, but every CONTENT surface —
+> chats, activity, balances — requires a verified identity, so a skipped
+> session shows an empty app with nothing to exercise the controls on. The
+> review credentials above must therefore include a MyID identity that passes
+> verification, or a scoped review bypass; without one the reviewer cannot
+> reach a single screen that demonstrates the UGC precautions in context.
+>
+> A physical-device screen recording demonstrating the guideline 1.2 flow
+> (EULA before sign-in → flag content → block user → content hidden instantly)
+> is attached: [REQUIRED: VIDEO ATTACHMENT]
 >
 > Suggested review flow:
 >
-> 1. Sign in using the review phone number and complete MyID verification.
+> 1. Sign in using the review phone number and complete MyID verification
+>    (do not skip it).
 > 2. Contact sync is optional and may be skipped.
 > 3. Open a direct chat or create a group.
 > 4. Add a debt or shared expense, select equal or custom shares, and finalize it.
 > 5. Review and accept the obligation terms.
 > 6. Choose “Record cash payment.” No financial transaction occurs. The receiver
 >    must separately confirm that physical cash was received before balances update.
-> 7. Account deletion is available from Profile → Delete Account.
+> 7. Guideline 1.2 controls: long-press any money card in a chat for
+>    Report and Block; both are also on the counterparty's profile
+>    (toolbar person icon), and blocked users are managed under
+>    Profile → Blocked users. Blocking hides the person's content on the
+>    same frame. Terms with a zero-tolerance clause are agreed before the
+>    phone field on the very first screen.
+> 8. Account deletion is available from Profile → Delete Account.
 >
 > The production backend will remain available during review. Contact
 > [REQUIRED: MONITORED SUPPORT EMAIL] if review access fails.
@@ -276,26 +296,56 @@ Legal must reconcile the public notice with these categories.
 
 ## Submission gates
 
-- [ ] Deploy the real service at the intended revision — the `wepay` repository
-  (branch `dev`, verified here at `7d7e9f7`). **The vendored `backend/` directory
-  in this repo is a hand-authored contract sketch, roughly 12 weeks behind live.
-  It must never be deployed.** It invents rules the real server does not have and
-  is missing real concepts (`is_netting`, for one).
+The first gates are what build 47 died without. The server-side ones are
+verifiable with unauthenticated curl against production — run them the morning
+of the upload, not the week before; the App Store Connect and review-material
+gates are checked by hand in ASC.
+
+- [ ] Deploy the real service at the intended revision — the `wepay` repository,
+  branch `dev`, **at or after `94a45d0`** (the moderation series `e152ec2..6a8179d`
+  — reports, blocks, `NotObjectionable` screening, block masking — plus
+  `94a45d0`, which ungates the 1.2 controls and terms acceptance for phone-only
+  sessions; the 401-probes below cannot distinguish revisions, so the hash must
+  be right at deploy time). The previously pinned `7d7e9f7` predates every
+  moderation commit; deploying it ships a backend where Report and Block answer
+  404 — the exact build-40 failure. Full detail:
+  `DesignReviews/2026-08-07-backend-preship-deploy.md`. **The vendored
+  `backend/` directory in this repo is a hand-authored contract sketch, roughly
+  12 weeks behind live. It must never be deployed.** It invents rules the real
+  server does not have and is missing real concepts (`is_netting`, for one).
+- [ ] **Moderation routes exist on production.** Unauthenticated,
+  `GET https://qarz-qurs.uz/api/reports/reasons` and
+  `GET https://qarz-qurs.uz/api/me/blocks` both return **401** (route exists,
+  auth demanded) — a **404 is a stop-ship**. Then, with a verified session,
+  `GET /api/reports/reasons` returns the reason list and `GET /api/me/blocks`
+  returns 200.
+- [ ] `/api/legal/required?context=auth` serves version **`2026-08-05`** and its
+  body contains the "Objectionable content and abusive behaviour" zero-tolerance
+  section. Production served `2026-05-02` without the clause as late as
+  2026-08-07 — the server copy always overrides the bundled document, so an
+  undeployed `config/legal.php` shows the reviewer the clause-free terms no
+  matter what the binary carries.
+- [ ] App Store Connect → App Information → Age Rating → **"Messaging and
+  Chat" = Yes** (clears 2.3.6; see `UGC-Remediation-1.2.md` Part A).
+- [ ] The physical-device video (EULA → flag → block) is recorded and attached
+  to the App Review notes, and the review credentials include a MyID identity
+  that actually passes verification (or a scoped review bypass) — a reviewer
+  who taps "Skip for now" sees an empty app and none of the 1.2 controls.
 - [ ] `https://qarz-qurs.uz/privacy` returns unauthenticated HTTPS 200.
 - [ ] `https://qarz-qurs.uz/support` returns unauthenticated HTTPS 200.
 - [ ] `PRIVACY_CONTACT_EMAIL` is a monitored production mailbox.
-- [ ] `/api/legal/required?context=auth` serves version `2026-07-28`.
-- [ ] `/api/me/cash-payment-requests` is deployed. **Not currently a release
-  blocker:** the route does not exist on the real backend, and the client ships
-  with the cash inbox marked `.localOnly`, which states honestly that it can only
-  list handovers this device opened. Ship the route, then flip
-  `ActivityViewSupport.swift`'s `ActivityCashRequestInboxAvailability.current`
-  back to `.serverListed`. Until then a **group-scope** receiver cannot confirm
-  cash at all.
+- [ ] `/api/me/cash-payment-requests` is live on production. The route has
+  existed in `wepay` dev since `6b42a6e` (2026-07-29) and the client already
+  ships the cash inbox as `.serverListed` against it — this gate only confirms
+  the production deploy (the same one as the moderation gate) carries it, since
+  without it a **group-scope** receiver cannot confirm cash at all. Verify:
+  unauthenticated `GET https://qarz-qurs.uz/api/me/cash-payment-requests`
+  returns 401, not 404.
   <!-- `/api/activity/export.csv` was removed from this gate: the client
        deliberately never calls it and exports locally instead
-       (ActivityViewSupport.swift:412-416), so blocking a release on an endpoint
-       no code path reaches was a gate that could only ever fail for no reason. -->
+       (see ActivityViewSupport's local CSV builder), so blocking a release on
+       an endpoint no code path reaches was a gate that could only ever fail
+       for no reason. -->
 - [ ] Production OTP, MyID, APNs, cash confirmation/dispute, and account deletion
   pass a real-device smoke test.
 - [ ] MyID confirms the privacy categories actually collected by this integration.
@@ -310,10 +360,13 @@ Legal must reconcile the public notice with these categories.
   set that must be removed there.
 - [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
   Reduce Motion, contrast, and MyID hardware checks.
-- [x] Build `45` finished Apple processing and is selected for version `1.0.0`.
-- [x] Build `45` is testing in the internal `Friends` and external `People`
+- [ ] Build `49` finished Apple processing and is selected for version `1.0.0`.
+  (Build `45` was the previously processed binary; it predates the UGC
+  remediations and must not be the one submitted.)
+- [ ] Build `49` is testing in the internal `Friends` and external `People`
   groups with automatic tester notifications enabled.
-- [ ] Build `45` passes a TestFlight real-device smoke test.
+- [ ] Build `49` passes a TestFlight real-device smoke test — including one
+  report submitted end-to-end and one block/unblock against production.
 
 `ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and
 links MyID. PusherSwift is not a package dependency of the app target for 1.0.0

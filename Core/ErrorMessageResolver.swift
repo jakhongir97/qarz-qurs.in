@@ -87,9 +87,16 @@ enum ErrorMessageResolver {
     private static func invalidFieldsMessage(for payload: APIErrorPayload) -> String {
         let names = payload.localizedInvalidFieldNames
         guard !names.isEmpty else { return "error_status_invalid".localized }
+        // `ListFormatter.localizedString(byJoining:)` conjugates the list in the
+        // DEVICE locale, but the sentence around it — and the field names inside
+        // it — follow the in-app language switch, so a Russian sentence on an
+        // English phone read "Сумма and Доля". Pin the formatter to the app's
+        // locale, same as every date and number formatter (Extensions.swift).
+        let formatter = ListFormatter()
+        formatter.locale = LocalizationManager.shared.locale
         return String(
             format: "error_status_invalid_fields".localized,
-            ListFormatter.localizedString(byJoining: names)
+            formatter.string(from: names) ?? names.joined(separator: ", ")
         )
     }
 

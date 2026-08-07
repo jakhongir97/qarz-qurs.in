@@ -84,6 +84,12 @@ class AuthViewModel: ObservableObject {
     private static let pendingChallengePhoneKey = "auth.pendingChallenge.phone"
     private static let pendingChallengeExpiresAtKey = "auth.pendingChallenge.expiresAt"
     private static let pendingChallengeResendAtKey = "auth.pendingChallenge.resendAvailableAt"
+    /// UserDefaults liveness flag for the Keychain-held challenge phone. The
+    /// phone survives an uninstall (Keychain); this flag does not (UserDefaults)
+    /// — a phone found without it belongs to a previous installation and is
+    /// deleted rather than restored. Same pairing the token's install-binding
+    /// uses (`TokenManager.reconcileInstallBindingLocked`).
+    private static let pendingChallengeActiveKey = "auth.pendingChallenge.active"
 
     /// Last-resort floor for the resend cooldown, used only when a 429 arrives
     /// with neither a `Retry-After` header nor a `retry_after` body field.
@@ -211,7 +217,29 @@ class AuthViewModel: ObservableObject {
         defaults: UserDefaults = .standard,
         now: Date = Date()
     ) -> (phone: String, expiresAt: String?, resendAvailableAt: Date?)? {
-        guard let storedPhone = defaults.string(forKey: pendingChallengePhoneKey),
+        // The number lives in the Keychain (it is PII; UserDefaults is a
+        // plaintext plist), with a one-time adoption of a challenge the
+        // pre-Keychain build left behind so an update mid-challenge does not
+        // strand the person on a code screen for a number the app forgot.
+        let migratedPhone = defaults.string(forKey: pendingChallengePhoneKey)
+        if let migratedPhone {
+            TokenManager.shared.savePendingChallengePhone(migratedPhone)
+            // The legacy row could only have been written by THIS install, so
+            // adopting it also earns the liveness flag below.
+            defaults.set(true, forKey: pendingChallengeActiveKey)
+            defaults.removeObject(forKey: pendingChallengePhoneKey)
+        }
+        // Keychain items survive an app uninstall; UserDefaults does not — the
+        // same asymmetry the token's install-binding exists for. A phone whose
+        // liveness flag is gone was written by a PREVIOUS installation, and
+        // resurrecting it would land a fresh install on the code screen for a
+        // long-expired challenge, prefilled with a number that may belong to
+        // the device's previous owner. Orphans are deleted, not restored.
+        guard defaults.bool(forKey: pendingChallengeActiveKey) else {
+            TokenManager.shared.clearPendingChallengePhone()
+            return nil
+        }
+        guard let storedPhone = migratedPhone ?? TokenManager.shared.getPendingChallengePhone(),
               storedPhone.count == 9 else {
             return nil
         }
@@ -232,7 +260,10 @@ class AuthViewModel: ObservableObject {
         resendAvailableAt: Date?,
         defaults: UserDefaults = .standard
     ) {
-        defaults.set(phone, forKey: pendingChallengePhoneKey)
+        TokenManager.shared.savePendingChallengePhone(phone)
+        defaults.set(true, forKey: pendingChallengeActiveKey)
+        // A row the pre-Keychain build may have written; never re-created.
+        defaults.removeObject(forKey: pendingChallengePhoneKey)
         if let expiresAt {
             defaults.set(expiresAt, forKey: pendingChallengeExpiresAtKey)
         } else {
@@ -246,7 +277,9 @@ class AuthViewModel: ObservableObject {
     }
 
     private static func clearStoredPhoneChallenge(defaults: UserDefaults = .standard) {
+        TokenManager.shared.clearPendingChallengePhone()
         defaults.removeObject(forKey: pendingChallengePhoneKey)
+        defaults.removeObject(forKey: pendingChallengeActiveKey)
         defaults.removeObject(forKey: pendingChallengeExpiresAtKey)
         defaults.removeObject(forKey: pendingChallengeResendAtKey)
     }
@@ -410,10 +443,11 @@ class AuthViewModel: ObservableObject {
     /// (`GetUserLegalStatusAction.php:34-41`). With no acceptance row written the
     /// answer is `true` with a non-empty `required_documents`, so
     /// `AppState.requiresLegalAcceptance` flips and `LegalReacceptanceView` covers
-    /// the whole window (`QarzQursApp.swift:293`) — and its Accept posts
-    /// `/legal/acceptances`, which is inside `identity.verified` and therefore
-    /// answers 403 for exactly as long as MyID has not been passed. The install is
-    /// then unusable, and the only exit is the one thing the person just declined.
+    /// the whole window (`QarzQursApp.swift:293`). Since wepay `94a45d0` its
+    /// Accept actually works on a phone-only token (`/legal/acceptances` moved to
+    /// plain `auth:sanctum`), so this is no longer the hard 403 wall it was —
+    /// but a skip whose very first screen is a terms gate over an agreement the
+    /// person was never shown during sign-up is still the wrong front door.
     /// So the skip must not exist before the row does.
     ///
     /// Second arm: a deployment that publishes no agreement at all.
@@ -1009,16 +1043,18 @@ class AuthViewModel: ObservableObject {
     /// identity gate that `performAfterIdentityVerification` already owns. That is
     /// the honest shape of "later", not a degraded one: the alternative was a wall.
     ///
-    /// **App Review note.** The guideline 1.2 safety controls are in that "nothing
-    /// else": `GET /reports/reasons`, `POST /reports` and the three `/me/blocks`
-    /// routes are all inside `identity.verified` (`routes/api.php:177-188`, under a
-    /// comment that says so on purpose), so in a skipped session every Report and
-    /// Block tap answers 403. Nobody who skips can exercise the controls Apple is
-    /// asking to see, and a reviewer cannot pass MyID — it wants a real Uzbek
-    /// passport and a liveness scan. Whether the 1.2 routes should move out from
-    /// behind the gate is a backend/product decision tracked separately; until it
-    /// lands, the demo-account notes in the Apple reply must say not to tap
-    /// "Skip for now".
+    /// **App Review note.** Since wepay `94a45d0` the guideline 1.2 safety
+    /// controls are NOT in that "nothing else": `/reports/reasons`,
+    /// `POST /reports`, the three `/me/blocks` routes and
+    /// `POST /legal/acceptances` sit on plain `auth:sanctum` — deliberately the
+    /// least gated routes in the API — so a skipped session can report, block
+    /// and accept terms. What a skipped session still cannot do is SEE any UGC:
+    /// every content read remains inside `identity.verified`, so there is no
+    /// surface to exercise the controls on. That, not a 403 on the controls
+    /// themselves, is why the demo-account notes in the Apple reply must still
+    /// say not to tap "Skip for now" and must carry an identity that passes
+    /// verification (a reviewer cannot pass real MyID — it wants an Uzbek
+    /// passport and a liveness scan).
     func skipMyIDForNow(appState: AppState) {
         guard case .onboarding = appState.sessionState else { return }
         // The load-bearing precondition, not a formality: skipping before the
@@ -1046,7 +1082,21 @@ class AuthViewModel: ObservableObject {
             errorMessage = "auth_token_missing_verify_again".localized
             return
         }
-        guard appState.login(token: token, user: user) else {
+        // The snapshot in hand was fetched at verify-otp time, BEFORE
+        // `POST /auth/myid/session` wrote the acceptance row, so on a first-time
+        // account its `legal` block still demands documents. Logging in with it
+        // verbatim raises the full-window legal gate — whose Accept posts to a
+        // route inside `identity.verified` and can only 403 on this phone-only
+        // token, re-raising the MyID sheet the user just declined. When the
+        // server has recorded the acceptance (`hasServerRecordedLegalAcceptance`
+        // is that proof, and the guard above requires it unless the server said
+        // no documents were needed at all), the block is stale, not true —
+        // nothing refreshes `/me` first, because `login` stamps
+        // `lastMeRefreshAt` and throttles the fetch Home would otherwise fire.
+        let sessionUser = hasServerRecordedLegalAcceptance
+            ? user.withLegalAcceptanceSatisfied()
+            : user
+        guard appState.login(token: token, user: sessionUser) else {
             errorMessage = "auth_secure_storage_failed".localized
             return
         }

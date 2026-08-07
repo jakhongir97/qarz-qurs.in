@@ -97,6 +97,11 @@ final class ModerationStore: ObservableObject {
     /// relaunch, because the erase is persisted). Recorded here so the apply can
     /// union instead of replace.
     private var idsBlockedDuringRefresh: Set<Int> = []
+    /// The mirror image of `idsBlockedDuringRefresh`: unblocks taken while a
+    /// `GET /me/blocks` is in flight. The stale body still carries those ids,
+    /// and applying it without this record would re-block — and re-persist —
+    /// the person the user just restored.
+    private var idsUnblockedDuringRefresh: Set<Int> = []
 
     init(apiClient: APIClient = .shared, defaults: UserDefaults = .standard) {
         self.apiClient = apiClient
@@ -122,6 +127,7 @@ final class ModerationStore: ObservableObject {
         // reach into this one's set when it finally answers.
         blockAttempts.removeAll()
         idsBlockedDuringRefresh.removeAll()
+        idsUnblockedDuringRefresh.removeAll()
         // Through `applyBlockedIds`, NOT by assigning `blockedUserIds`. Every
         // mask reads `BlockedContentMasking.Registry`, and only this method
         // mirrors into it — a direct write here left the registry empty for the
@@ -150,6 +156,7 @@ final class ModerationStore: ObservableObject {
         reportReasons = .offlineFallback
         blockAttempts.removeAll()
         idsBlockedDuringRefresh.removeAll()
+        idsUnblockedDuringRefresh.removeAll()
     }
 
     // MARK: - Reads
@@ -159,9 +166,9 @@ final class ModerationStore: ObservableObject {
         return blockedUserIds.contains(userId)
     }
 
-    /// `GET /me/blocks`. Behind the MyID gate like every other authenticated
-    /// feature, so callers must not fire it on a phone-only session — a 403
-    /// here is not a state worth rendering.
+    /// `GET /me/blocks`. Plain `auth:sanctum` since wepay `94a45d0` (the 1.2
+    /// safety controls are deliberately the least gated routes in the API), so
+    /// any live session may fire this — phone-only included.
     func refreshBlocks() async {
         guard let requestUserId = currentUserId, !isLoadingBlocks else { return }
         isLoadingBlocks = true
@@ -169,9 +176,11 @@ final class ModerationStore: ObservableObject {
         // The window opens here and closes when this call leaves, so anything
         // recorded in it belongs to THIS request and to no other.
         idsBlockedDuringRefresh.removeAll()
+        idsUnblockedDuringRefresh.removeAll()
         defer {
             isLoadingBlocks = false
             idsBlockedDuringRefresh.removeAll()
+            idsUnblockedDuringRefresh.removeAll()
         }
 
         do {
@@ -189,14 +198,37 @@ final class ModerationStore: ObservableObject {
             // relaunch. `APIClient.joinInFlightGET` coalesces identical GETs, so
             // re-asking would only be handed the same stale body; the repair has
             // to happen at the write.
-            applyBlockedIds(serverIds.union(idsBlockedDuringRefresh))
+            //
+            // Outstanding POSTs count too: a block whose POST was already out
+            // when THIS refresh started recorded nothing in
+            // `idsBlockedDuringRefresh` (that window had not opened), yet its
+            // optimistic id is on screen doing the hiding — dropping it here
+            // would flash the text back until the POST's own refresh lands.
+            // `finishBlockAttempt` still rolls the id back out if that POST
+            // ultimately fails.
+            let outstandingBlockIds = Set(
+                blockAttempts
+                    .filter { $0.value.session == requestUserId && $0.value.outstanding > 0 }
+                    .keys
+            )
+            // And the mirror rule: an unblock taken during this window beats the
+            // stale body, or the person the user just restored comes back as
+            // blocked — persisted, so it would survive relaunch.
+            applyBlockedIds(
+                serverIds
+                    .union(idsBlockedDuringRefresh)
+                    .union(outstandingBlockIds)
+                    .subtracting(idsUnblockedDuringRefresh)
+            )
             // The rows behind Profile → Blocked users get the same treatment, for
             // the same reason: a row this response predates is a person the list
-            // would otherwise not offer Unblock for.
+            // would otherwise not offer Unblock for — and a row for somebody just
+            // unblocked is a control that would resurrect the block.
             let pendingRows = blocks.filter {
                 idsBlockedDuringRefresh.contains($0.userId) && !serverIds.contains($0.userId)
             }
-            blocks = response.data + pendingRows
+            blocks = response.data.filter { !idsUnblockedDuringRefresh.contains($0.userId) }
+                + pendingRows
         } catch {
             // The persisted set stays exactly as it was. A failed refresh must
             // never un-hide anything.
@@ -242,6 +274,9 @@ final class ModerationStore: ObservableObject {
             // A `GET /me/blocks` is already out, and its body predates this tap.
             idsBlockedDuringRefresh.insert(userId)
         }
+        // A re-block inside the same refresh window supersedes any unblock taken
+        // there — the two records must stay disjoint so the LAST action wins.
+        idsUnblockedDuringRefresh.remove(userId)
 
         var body: [String: Any] = ["user_id": userId]
         if let reason, !reason.isEmpty { body["reason"] = reason }
@@ -328,8 +363,13 @@ final class ModerationStore: ObservableObject {
             blocks.removeAll { $0.userId == userId }
             // Forget the pending record too, or the in-flight `GET /me/blocks`
             // would union this id straight back in when it lands and re-hide
-            // somebody the user has just restored.
+            // somebody the user has just restored — and record the unblock, so
+            // that same stale body (built before the DELETE) cannot re-apply the
+            // id it still carries.
             idsBlockedDuringRefresh.remove(userId)
+            if isLoadingBlocks {
+                idsUnblockedDuringRefresh.insert(userId)
+            }
             return .unblocked
         } catch {
             // `404 moderation.block_not_found` means the row is already gone;
@@ -339,6 +379,9 @@ final class ModerationStore: ObservableObject {
                 applyBlockedIds(blockedUserIds.subtracting([userId]))
                 blocks.removeAll { $0.userId == userId }
                 idsBlockedDuringRefresh.remove(userId)
+                if isLoadingBlocks {
+                    idsUnblockedDuringRefresh.insert(userId)
+                }
                 return .unblocked
             }
             return .failed(ErrorMessageResolver.readableMessage(for: error))

@@ -37,8 +37,13 @@ struct Expense: Codable, Identifiable, Hashable {
     /// `false` is a 422 rather than an opt-out.
     let legalizationRequested: Bool?
     let currencyCode: String?
-    let status: ExpenseStatus
-    let splitType: SplitType
+    /// Optional (handoff §19.1): an unknown status must cost the status pill,
+    /// not the expense row or the detail screen — and must never masquerade as
+    /// "draft", a state the user acts on. Absent still defaults to `.draft`.
+    let status: ExpenseStatus?
+    /// Optional for the same reason; unknown costs the split-type caption only.
+    /// Absent still defaults to `.equal`.
+    let splitType: SplitType?
     let plannedAmount: Int
     let totalPaid: Int
     let remainingAmount: Int?
@@ -77,7 +82,9 @@ struct Expense: Codable, Identifiable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
-        scopeType = try container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
+        // Lenient: a scope type this build does not know must cost the field,
+        // not the whole row (handoff §19.1).
+        scopeType = try? container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
         scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
             ?? container.decodeIfPresent(Int.self, forKey: .groupId)
             ?? 0
@@ -129,8 +136,11 @@ struct Expense: Codable, Identifiable, Hashable {
         }
         legalizationRequested = Self.decodeFlag(from: container, forKey: .legalizationRequested)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
-        status = try container.decodeIfPresent(ExpenseStatus.self, forKey: .status) ?? .draft
-        splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType) ?? .equal
+        // Lenient enum reads (handoff §19.1): an unknown wire value costs the
+        // field, never the row — the `absentDefault` covers only a MISSING key,
+        // so an unknown status stays nil instead of masquerading as `.draft`.
+        status = container.decodeLenientEnum(ExpenseStatus.self, forKey: .status, absentDefault: .draft)
+        splitType = container.decodeLenientEnum(SplitType.self, forKey: .splitType, absentDefault: .equal)
         plannedAmount = try container.decodeMinorUnitsIfPresent(forKey: .plannedAmount) ?? 0
         totalPaid = try container.decodeMinorUnitsIfPresent(forKey: .totalPaid) ?? 0
         remainingAmount = try container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)
@@ -167,8 +177,10 @@ struct Expense: Codable, Identifiable, Hashable {
         // rejects with 422.
         try container.encodeIfPresent(legalizationRequested, forKey: .legalizationRequested)
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
-        try container.encode(status, forKey: .status)
-        try container.encode(splitType, forKey: .splitType)
+        // `encodeIfPresent`: a nil here means the wire value was one this build
+        // does not know, and inventing a value for it would forge a state.
+        try container.encodeIfPresent(status, forKey: .status)
+        try container.encodeIfPresent(splitType, forKey: .splitType)
         try container.encodeMinorUnits(plannedAmount, forKey: .plannedAmount)
         try container.encodeMinorUnits(totalPaid, forKey: .totalPaid)
         try container.encodeMinorUnitsIfPresent(remainingAmount, forKey: .remainingAmount)

@@ -421,11 +421,23 @@ struct ChatsView: View {
             return
         }
 
-        navigationTarget = ChatNavigationTarget(
+        // One runloop later, never in the tap's own transaction. A chat push
+        // flips `pendingChatNavigation` while the user is on ANOTHER tab, and
+        // two observers fire on the same change: `MainTabView` switches the
+        // selection to Chats, and this one pushes the destination — into a
+        // stack that is still offscreen while the tab switch animates, toward
+        // a screen that hides the tab bar (`MoneyChatScreenScaffold`). Asking
+        // UIKit to hide the bar for a push that races the selection change is
+        // how the bar's restore bookkeeping gets lost, so the push must start
+        // only after the selection has committed.
+        let target = ChatNavigationTarget(
             id: pendingChatNavigation.id,
             route: pendingChatNavigation.route
         )
         appState.consumePendingChatNavigation(id: pendingChatNavigation.id)
+        Task { @MainActor in
+            navigationTarget = target
+        }
     }
 
     @ViewBuilder

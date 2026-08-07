@@ -6,7 +6,9 @@ struct GroupProfileSnapshot {
     /// noise on the one dominant surface of the screen.
     let description: String?
     let initials: String
-    let statusText: String
+    /// Nil for a group status this build does not know (handoff §19.1): the
+    /// hero shows no status label rather than one the server never claimed.
+    let statusText: String?
     let isArchived: Bool
     let createdAtText: String
     let memberCount: Int
@@ -117,7 +119,10 @@ struct GroupProfileSnapshot {
             title: title,
             description: description,
             initials: initials(from: title),
-            statusText: group?.status.title ?? "status_active".localized,
+            // A group still loading keeps the old "Active" placeholder; a
+            // LOADED group with a status this build does not know shows no
+            // label at all rather than claiming "Active" (handoff §19.1).
+            statusText: group == nil ? "status_active".localized : group?.status?.title,
             isArchived: group?.status == .archived,
             createdAtText: createdAtText(from: group?.createdAt),
             // People who left or were removed are still returned by the
@@ -187,11 +192,13 @@ struct GroupMemberPresentation {
         isDeparted = member.status == .left || member.status == .removed
     }
 
-    private static func statusText(for status: MemberStatus) -> String? {
+    /// Nil also for a status this build does not know (handoff §19.1): no
+    /// caption, never a state the server did not claim.
+    private static func statusText(for status: MemberStatus?) -> String? {
         switch status {
         case .invited:
             return "status_invited".localized
-        case .active:
+        case .active, nil:
             return nil
         case .left:
             return "status_left".localized

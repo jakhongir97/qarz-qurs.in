@@ -13,6 +13,13 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     @Environment(\.moneyChatInlinePay) private var inlinePay
     @EnvironmentObject private var appState: AppState
     @State private var reportTarget: ReportContentTarget?
+    /// The viewer's blocked set, OBSERVED rather than read once, for the reason
+    /// PairHistoryItemCard gives: a plain `ModerationStore.shared.isBlocked`
+    /// call in a computed property declares no dependency, so the bubble would
+    /// go on offering Block for the person it just hid.
+    @ObservedObject private var moderation = ModerationStore.shared
+    @State private var blockCandidateId: Int?
+    @State private var blockErrorMessage: String?
 
     /// What a long-press on this card would report.
     ///
@@ -26,28 +33,48 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
         )
     }
 
-    // There is deliberately NO Block verb on this bubble.
-    //
-    // The obvious source for one is `presentation.participantTags`, and it is
-    // the wrong source: the tags are the people a record is SPLIT BETWEEN, not
-    // the person who authored it. `MoneyChatParticipantCollectionSupport` builds
-    // them from the participant roster, the pair-chat factories do not populate
-    // them at all, and the group ones exclude the author — so a tag-derived
-    // Block would be absent in a pair thread and would block the wrong person in
-    // a group.
-    //
-    // Blocking is reachable from three places where the target IS explicit: the
-    // pair timeline row (which carries `item.authorId`), the counterparty
-    // profile sheet, and Profile → Blocked users. Guideline 1.2 asks for a block
-    // mechanism, not for one on every surface — and a verb that blocks somebody
-    // other than the person you long-pressed is worse than no verb.
+    /// The author this bubble's Block verb targets, when that is somebody other
+    /// than the reader and they are not blocked already.
+    ///
+    /// Sourced from `presentation.authorId` — the record's `creator_id` — and
+    /// never from `presentation.participantTags`: the tags are the people a
+    /// record is SPLIT BETWEEN, not the person who authored it, the group
+    /// factories exclude the author from them and the pair ones leave them
+    /// empty. A tag-derived Block would be absent in a pair thread and would
+    /// block the wrong person in a group.
+    ///
+    /// The verb has to live here and not only on the pair timeline row, the
+    /// counterparty profile sheet and Profile → Blocked users: a group member
+    /// harassed through expense titles by somebody they share no 1:1 pair with
+    /// has THIS bubble as the only surface that names the author at all.
+    private var blockableAuthorId: Int? {
+        // `> 0` belt-and-braces: the factories already convert the decoder's
+        // `?? 0` unknown-author sentinel to nil, and 0 must never arm a verb
+        // that names a real person and posts `user_id: 0`.
+        guard let authorId = presentation.authorId, authorId > 0,
+              authorId != appState.currentUser?.id else { return nil }
+        guard !moderation.isBlocked(authorId) else { return nil }
+        return authorId
+    }
+
+    /// The card's words as they must render NOW: re-masked against the
+    /// observed blocked set, because decode-time masking cannot reach a
+    /// presentation built before the tap — and this card's own Block dialog
+    /// just promised the hide happens instantly.
+    private var maskedPresentation: MoneyChatItemPresentation {
+        presentation.maskingAuthoredTitle(
+            isAuthorBlocked: moderation.isBlocked(presentation.authorId)
+        )
+    }
 
     /// A proof-grade receipt for the Share action: both names, amount, the exact
     /// date+time, and the confirmation status, instead of the old bare
     /// "title · amount". The sharer's own name resolves the "you" sentinel.
+    /// Built from the MASKED presentation: sharing is the one verb that copies
+    /// the words somewhere a refetch can never repair.
     private var shareReceipt: String {
         MoneyChatFormatSupport.shareReceipt(
-            for: presentation,
+            for: maskedPresentation,
             currentUserName: appState.currentUser?.fullName
         )
     }
@@ -68,6 +95,11 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
             .sheet(item: $reportTarget) { target in
                 ReportContentSheet(target: target)
             }
+            .moneyChatBlockFlow(
+                authorName: presentation.sender,
+                candidateId: $blockCandidateId,
+                errorMessage: $blockErrorMessage
+            )
     }
 
     @ViewBuilder
@@ -78,7 +110,7 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
             // carries the open-details tap and states its actions explicitly
             // for VoiceOver.
             MoneyChatBubble(
-                presentation: presentation,
+                presentation: maskedPresentation,
                 payAction: { inlinePay(inlinePayRequest) }
             )
             .contentShape(Rectangle())
@@ -92,7 +124,8 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
                 onDetails: openSummary,
                 copyAmount: presentation.amount,
                 shareText: shareReceipt,
-                onReport: reportContentTarget.map { target in { reportTarget = target } }
+                onReport: reportContentTarget.map { target in { reportTarget = target } },
+                onBlock: blockableAuthorId.map { authorId in { blockCandidateId = authorId } }
             )
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
@@ -103,14 +136,15 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
             }
         } else {
             Button(action: openSummary) {
-                MoneyChatBubble(presentation: presentation)
+                MoneyChatBubble(presentation: maskedPresentation)
             }
             .buttonStyle(.plain)
             .appMoneyContextMenu(
                 onDetails: openSummary,
                 copyAmount: presentation.amount,
                 shareText: shareReceipt,
-                onReport: reportContentTarget.map { target in { reportTarget = target } }
+                onReport: reportContentTarget.map { target in { reportTarget = target } },
+                onBlock: blockableAuthorId.map { authorId in { blockCandidateId = authorId } }
             )
             // The card is a plain-styled Button, so VoiceOver otherwise reads
             // the concatenated content and stops — never revealing that the
@@ -121,7 +155,7 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
 
     private func openSummary() {
         selectedSummary = MoneyChatPresentationSupport.interactiveSummary(
-            presentation: presentation,
+            presentation: maskedPresentation,
             finalizeId: finalizeId,
             performFinalize: performFinalize,
             finalizeErrorMessage: finalizeErrorMessage,
@@ -136,7 +170,12 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
 struct MoneyChatNavigationBubble<Destination: View>: View {
     let presentation: MoneyChatItemPresentation
     let destination: Destination
+    @EnvironmentObject private var appState: AppState
+    /// Observed for the same reason as on the interactive bubble above.
+    @ObservedObject private var moderation = ModerationStore.shared
     @State private var reportTarget: ReportContentTarget?
+    @State private var blockCandidateId: Int?
+    @State private var blockErrorMessage: String?
 
     /// Expense-bundle cards render through here, and a bundle carries a
     /// user-authored `title` and `note` like any other record — so without this
@@ -146,22 +185,107 @@ struct MoneyChatNavigationBubble<Destination: View>: View {
     private var reportContentTarget: ReportContentTarget? {
         ReportContentTarget(
             moneyChatItemID: presentation.id,
-            subject: presentation.title
+            // Masked, not raw — the report sheet must not reprint a hidden
+            // sentence back at the reader.
+            subject: maskedPresentation.title
+        )
+    }
+
+    /// Same source and same guards as the interactive bubble's — bundle cards
+    /// render only in group threads, where this long-press is the one place the
+    /// bundle's author can be blocked from.
+    private var blockableAuthorId: Int? {
+        guard let authorId = presentation.authorId, authorId > 0,
+              authorId != appState.currentUser?.id else { return nil }
+        guard !moderation.isBlocked(authorId) else { return nil }
+        return authorId
+    }
+
+    /// Re-masked at render, for the interactive bubble's reason: the Block this
+    /// card offers promises an instant hide, and decode-time masking cannot
+    /// reach a value decoded before the tap.
+    private var maskedPresentation: MoneyChatItemPresentation {
+        presentation.maskingAuthoredTitle(
+            isAuthorBlocked: moderation.isBlocked(presentation.authorId)
         )
     }
 
     var body: some View {
         NavigationLink(destination: destination) {
-            MoneyChatBubble(presentation: presentation)
+            MoneyChatBubble(presentation: maskedPresentation)
         }
         .buttonStyle(.plain)
         .appMoneyContextMenu(
-            onReport: reportContentTarget.map { target in { reportTarget = target } }
+            onReport: reportContentTarget.map { target in { reportTarget = target } },
+            onBlock: blockableAuthorId.map { authorId in { blockCandidateId = authorId } }
         )
         .sheet(item: $reportTarget) { target in
             ReportContentSheet(target: target)
         }
+        .moneyChatBlockFlow(
+            authorName: presentation.sender,
+            candidateId: $blockCandidateId,
+            errorMessage: $blockErrorMessage
+        )
         .accessibilityHint("chat_item_details_hint".localized)
+    }
+}
+
+private extension View {
+    /// The block confirmation and its failure alert, shared by both bubble
+    /// kinds — the same words, dialog shape and store call as
+    /// PairHistoryItemCard, so blocking from a group bubble reads identically
+    /// to blocking from the pair timeline.
+    func moneyChatBlockFlow(
+        authorName: String?,
+        candidateId: Binding<Int?>,
+        errorMessage: Binding<String?>
+    ) -> some View {
+        confirmationDialog(
+            candidateId.wrappedValue.map { _ in
+                String(
+                    format: "block_user_confirm_title".localized,
+                    MoneyChatFormatSupport.cleanedName(authorName) ?? "user_default_name".localized
+                )
+            } ?? "",
+            isPresented: Binding(
+                get: { candidateId.wrappedValue != nil },
+                set: { if !$0 { candidateId.wrappedValue = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let userId = candidateId.wrappedValue {
+                Button("block_user_action".localized, role: .destructive) {
+                    candidateId.wrappedValue = nil
+                    Task {
+                        // The outcome is read, not discarded. `block` rolls the
+                        // optimistic id back out on failure, so swallowing the
+                        // result would un-hide the content with nothing on
+                        // screen to say the block never happened.
+                        if case .failed(let message) = await ModerationStore.shared.block(userId: userId) {
+                            errorMessage.wrappedValue = message
+                        }
+                    }
+                }
+            }
+            Button("cancel".localized, role: .cancel) { candidateId.wrappedValue = nil }
+        } message: {
+            // The four facts the server states in the block response, said
+            // before the tap rather than after it. The last one is the one a
+            // debt ledger has to make explicitly: the money does not move.
+            Text(BlockedUserEffectsCopy.message(for: nil))
+        }
+        .alert(
+            "block_user_failed_title".localized,
+            isPresented: Binding(
+                get: { errorMessage.wrappedValue != nil },
+                set: { if !$0 { errorMessage.wrappedValue = nil } }
+            )
+        ) {
+            Button("button_ok".localized, role: .cancel) { errorMessage.wrappedValue = nil }
+        } message: {
+            Text(errorMessage.wrappedValue ?? "")
+        }
     }
 }
 

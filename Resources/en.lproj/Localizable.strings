@@ -762,6 +762,7 @@
 "obligation_type_debt" = "Debt";
 "obligation_type_expense" = "Expense";
 "obligation_type_bundle" = "Expense Bundle";
+"obligation_type_generic" = "Obligation";
 "obligation_status_open" = "Unpaid";
 "obligation_status_closed" = "Closed";
 
@@ -1541,6 +1542,7 @@
 "report_action" = "Report";
 "report_user_action" = "Report user";
 "report_item_action" = "Report this record";
+"report_group_action" = "Report group name";
 "report_item_hint" = "Flag a title, note or amount that is abusive, false or unsafe.";
 "report_state_reported" = "Reported";
 "report_sheet_title" = "Report content";

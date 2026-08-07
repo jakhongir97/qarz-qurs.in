@@ -221,7 +221,9 @@ enum PayFlowTargetSupport {
             return title
         }
 
-        return allocation.sourceType.title
+        // An unknown source type (handoff §19.1) falls back to neutral copy —
+        // never a specific type label the server did not claim.
+        return allocation.sourceType?.title ?? "obligation_type_generic".localized
     }
 
     static func filteredOptions(

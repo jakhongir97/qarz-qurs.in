@@ -177,8 +177,12 @@ struct ExpenseDetailView: View {
         }
     }
 
-    private func expenseNextStep(for status: ExpenseStatus) -> ExpenseDetailNextStep? {
+    private func expenseNextStep(for status: ExpenseStatus?) -> ExpenseDetailNextStep? {
         guard let currentExpense else { return nil }
+        // A status this build does not know (handoff §19.1): no next-step CTA.
+        // Offering finalize or pay under a state the app cannot name would act
+        // on a guess about money.
+        guard let status else { return nil }
 
         switch status {
         case .draft:
@@ -451,7 +455,13 @@ private struct ExpenseDetailContent: View {
             // DecideExpenseParticipantAction.php:72-77 refuses every decision on a
             // draft with 409 `expense.not_finalized`. Un-gated, the card offered
             // an Accept and a Reject that could only ever fail.
-            if let document = expense.acceptanceDocument, expense.status != .draft {
+            //
+            // A KNOWN status, positively: `nil != .draft` is true, and a
+            // legally-framed "I accept this obligation" card must not be offered
+            // under a money state the app cannot name — the same rule
+            // `DebtDetailSnapshot.acceptanceDocument` states for the debt side.
+            if let document = expense.acceptanceDocument,
+               let status = expense.status, status != .draft {
                 ExpenseAcceptanceDocumentCard(
                     document: document,
                     isLoading: isLoading,
@@ -498,21 +508,25 @@ private struct ExpenseDetailHeroCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
             HStack(spacing: AppSpacing.medium) {
-                Label(expense.status.title, systemImage: statusIcon)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(expense.status == .rejected ? AppColors.error : AppColors.primary)
-                    // A long localized status (uz "Tasdiqlash kutilmoqda")
-                    // must not wrap into a two-line stack inside the capsule;
-                    // keep it on one line and let it shrink a touch on the
-                    // narrowest phones before the icon.
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    // The status glyph tracks the lifecycle (pencil → clock →
-                    // checkmark → lock); cross-fade it as the state advances.
-                    .expenseSymbolReplaceTransition()
-                    .padding(.horizontal, AppSpacing.medium)
-                    .padding(.vertical, AppSpacing.small)
-                    .background(AppColors.onPrimary, in: Capsule())
+                // No pill at all for a status this build does not know
+                // (handoff §19.1) — same rule as `PairBorrowRequestCard`.
+                if let statusTitle = expense.status?.title {
+                    Label(statusTitle, systemImage: statusIcon)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(expense.status == .rejected ? AppColors.error : AppColors.primary)
+                        // A long localized status (uz "Tasdiqlash kutilmoqda")
+                        // must not wrap into a two-line stack inside the capsule;
+                        // keep it on one line and let it shrink a touch on the
+                        // narrowest phones before the icon.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        // The status glyph tracks the lifecycle (pencil → clock →
+                        // checkmark → lock); cross-fade it as the state advances.
+                        .expenseSymbolReplaceTransition()
+                        .padding(.horizontal, AppSpacing.medium)
+                        .padding(.vertical, AppSpacing.small)
+                        .background(AppColors.onPrimary, in: Capsule())
+                }
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -576,6 +590,9 @@ private struct ExpenseDetailHeroCard: View {
         case .settled: return "checkmark"
         case .closed: return "lock.fill"
         case .rejected: return "xmark"
+        // Unreachable in practice — the pill is hidden for a status this build
+        // does not know — but the honest glyph is a question mark.
+        case nil: return "questionmark"
         }
     }
 }
@@ -617,7 +634,12 @@ private struct ExpenseDetailFactsSection: View {
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
-                DetailFactRow(title: "split_type".localized, value: expense.splitType.title)
+                // The row goes missing for a split type this build does not
+                // know (handoff §19.1) — a wrong claim about how the money
+                // divides is worse than no row.
+                if let splitTypeTitle = expense.splitType?.title {
+                    DetailFactRow(title: "split_type".localized, value: splitTypeTitle)
+                }
 
                 // The creator's own words about what this was for. It is on the
                 // wire on every expense payload and the list rows render it, but
@@ -876,13 +898,26 @@ private struct ExpenseObligationRow: View {
     let currentUserId: Int?
     let fallbackCurrencyCode: String?
 
+    /// Open points outward, settled gets the checkmark, and a status this build
+    /// does not know (handoff §19.1) gets the question mark — the checkmark
+    /// would claim money moved that may not have.
+    private var obligationGlyph: String {
+        switch obligation.status {
+        case .open: return "arrow.up.right"
+        case .settled, .closed: return "checkmark"
+        case nil: return "questionmark"
+        }
+    }
+
     var body: some View {
         // "You → Ali" is a sentence and the outstanding sum is a figure; beside
         // each other at an accessibility size neither survives, so the figure
         // takes its own full-width line under the pair it belongs to.
         AppAdaptiveMoneyRow(verticalAlignment: .center) {
             HStack(spacing: AppSpacing.medium) {
-                Image(systemName: obligation.status == .open ? "arrow.up.right" : "checkmark")
+                // Unknown status (handoff §19.1) gets the question mark: the
+                // checkmark would claim the leg settled.
+                Image(systemName: obligationGlyph)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColors.onPrimary)
                     // The glyph flips as a payment settles; cross-fade the two
@@ -899,10 +934,13 @@ private struct ExpenseObligationRow: View {
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(obligation.status.title)
-                        .font(.subheadline)
-                        .foregroundStyle(AppColors.textSecondary)
-                        .lineLimit(1)
+                    // No line at all for a status this build does not know.
+                    if let statusTitle = obligation.status?.title {
+                        Text(statusTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(1)
+                    }
                 }
             }
         } trailing: { _ in

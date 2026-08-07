@@ -7,7 +7,10 @@ struct AppGroup: Codable, Identifiable, Hashable {
     let id: Int
     let title: String
     let description: String?
-    let status: GroupStatus
+    /// Optional (handoff §19.1): a group status this build does not know must
+    /// cost the archived badge, not the group row — and must not read as
+    /// "active" or "archived". Absent still defaults to `.active`.
+    let status: GroupStatus?
     let ownerId: Int
     let currentUserOwesSum: Int?
     let currentUserTakesSum: Int?
@@ -57,7 +60,9 @@ struct AppGroup: Codable, Identifiable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
-        status = try container.decodeIfPresent(GroupStatus.self, forKey: .status) ?? .active
+        // Lenient (handoff §19.1): unknown costs the field, absent keeps the
+        // historical `.active` default, neither kills the group row.
+        status = container.decodeLenientEnum(GroupStatus.self, forKey: .status, absentDefault: .active)
         let decodedOwnerId = try container.decodeIfPresent(Int.self, forKey: .ownerId) ?? 0
         ownerId = decodedOwnerId
         contentHidden = (try? container.decode(Bool.self, forKey: .contentHidden)) ?? false
@@ -204,7 +209,11 @@ struct GroupMember: Codable, Identifiable, Hashable {
     let firstName: String?
     let lastName: String?
     let role: GroupRole
-    let status: MemberStatus
+    /// Optional (handoff §19.1): a member status this build does not know must
+    /// cost the status caption — and must never read as "active", which is what
+    /// admits a member to expense/debt participant pickers. Absent still
+    /// defaults to `.active`.
+    let status: MemberStatus?
     let joinedAt: String?
     
     // Since API returns flat structure for member lists mostly
@@ -274,8 +283,13 @@ struct GroupMember: Codable, Identifiable, Hashable {
             isAuthorBlocked: hidden
         )
 
+        // `role` keeps its `.member` floor: least privilege is the neutral
+        // answer for a role this build does not know. `status` may not take the
+        // same shortcut — an unknown status rendered as "active" would admit
+        // the member to money flows the server may be excluding them from — so
+        // unknown answers nil and only an ABSENT key keeps the old `.active`.
         role = (try? container.decode(GroupRole.self, forKey: .role)) ?? .member
-        status = (try? container.decode(MemberStatus.self, forKey: .status)) ?? .active
+        status = container.decodeLenientEnum(MemberStatus.self, forKey: .status, absentDefault: .active)
         joinedAt = try container.decodeIfPresent(String.self, forKey: .joinedAt)
     }
 
@@ -286,7 +300,8 @@ struct GroupMember: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(firstName, forKey: .firstName)
         try container.encodeIfPresent(lastName, forKey: .lastName)
         try container.encode(role, forKey: .role)
-        try container.encode(status, forKey: .status)
+        // Never invent a status the wire did not state.
+        try container.encodeIfPresent(status, forKey: .status)
         try container.encodeIfPresent(joinedAt, forKey: .joinedAt)
     }
 

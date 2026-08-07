@@ -133,20 +133,26 @@ enum MoneyChatPaymentSupport {
         )
     }
 
+    /// `splitType` is optional because the wire value is (handoff §19.1): a
+    /// split type this build does not know costs the meta caption — it must
+    /// not read as "equal split", a claim about how the money divides.
     static func expenseMeta(
-        splitType: SplitType,
+        splitType: SplitType?,
         participantCount: Int,
         copyStyle: MoneyChatSurfaceCopy
-    ) -> String {
-        String(
+    ) -> String? {
+        guard let splitType else { return nil }
+        return String(
             format: copyStyle.expenseMetaFormatKey.localized,
             splitType.title,
             max(participantCount, 2)
         )
     }
 
-    static func debtMeta(_ debt: Debt) -> String {
-        debt.mode.title
+    /// Nil for a mode this build does not know: the meta line goes missing
+    /// rather than claiming the wrong settlement rule.
+    static func debtMeta(_ debt: Debt) -> String? {
+        debt.mode?.title
     }
 
     static func debtNetAmountWithoutObligations(

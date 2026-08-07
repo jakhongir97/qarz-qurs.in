@@ -914,8 +914,12 @@ private struct HomeRecentActivityRow: View {
     // One glyph per concept, from the shared ObligationSourceType.symbolName source,
     // so the same debt / expense / bundle / borrow / consolidation type renders the
     // same icon on Home, Activity and the money chat instead of drifting per switch.
+    // A source type this build does not know (handoff §19.1) gets the honest
+    // question mark, never another type's glyph.
     private var sourceIconName: String {
-        obligation.sourceType.symbolName
+        // Plain, not `.circle.fill`: every sibling symbol is a bare glyph on the
+        // filled tile (see the Activity row's twin).
+        obligation.sourceType?.symbolName ?? "questionmark"
     }
 
     private var amountMinorUnits: Int {

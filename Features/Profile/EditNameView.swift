@@ -174,6 +174,13 @@ struct EditNameView: View {
             }
             isNameFocused = true
         }
+        // The swipe-back twin of the guard in `submit`: popping this screen
+        // while its field holds first responder is the known way the tab bar's
+        // restore bookkeeping is lost for good (TabView > NavigationStack).
+        .onDisappear {
+            isNameFocused = false
+            dismissKeyboard()
+        }
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -209,7 +216,15 @@ struct EditNameView: View {
             isLoading = false
             guard let failureMessage else {
                 AppHaptics.success()
-                dismiss()
+                // Resign first responder BEFORE the pop, and pop on the next
+                // runloop so the resignation commits first. This screen is
+                // pushed inside the Profile tab's NavigationStack and its field
+                // auto-focuses, so every successful save otherwise popped under
+                // a live keyboard — the exact bug that leaves the tab bar
+                // hidden until relaunch.
+                isNameFocused = false
+                dismissKeyboard()
+                Task { @MainActor in dismiss() }
                 return
             }
             // A stopped spinner is not an answer: the screen has to say the name did

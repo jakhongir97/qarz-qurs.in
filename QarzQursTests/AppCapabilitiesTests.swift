@@ -2277,7 +2277,12 @@ final class PaymentContractTests: XCTestCase {
         )
 
         XCTAssertNil(allocation.sourceTitle)
-        XCTAssertEqual(PayFlowTargetSupport.targetDescription(for: allocation), allocation.sourceType.title)
+        // `sourceType` is optional since the lenient-enum hardening; the
+        // fixture's type 2 is known, so it must still resolve.
+        XCTAssertEqual(
+            PayFlowTargetSupport.targetDescription(for: allocation),
+            try XCTUnwrap(allocation.sourceType).title
+        )
         XCTAssertFalse(PayFlowTargetSupport.targetDescription(for: allocation).contains("2201"))
     }
 

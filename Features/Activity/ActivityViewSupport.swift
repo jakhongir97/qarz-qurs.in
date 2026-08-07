@@ -270,12 +270,17 @@ enum ActivityItemPresentationSupport {
         obligation: Obligation,
         item: MeBalanceItem?
     ) -> ActivityItemPresentation {
+        // An unknown source type (handoff §19.1) falls back to the generic
+        // word; unknown parts simply drop out of the subtitle rather than
+        // claiming a type or state the server never sent.
         let title = normalizedText(item?.sourceTitle)
             ?? normalizedText(item?.title)
-            ?? obligation.sourceType.title
+            ?? obligation.sourceType?.title
+            ?? "obligation_type_generic".localized
         // A middot separates metadata; a spaced hyphen reads as a minus sign
         // one glyph away from a money amount.
-        let subtitle = [obligation.sourceType.title, obligation.status.title]
+        let subtitle = [obligation.sourceType?.title, obligation.status?.title]
+            .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
 
@@ -571,8 +576,10 @@ enum ActivityCSVExportSupport {
                     // it instead. Wire form on purpose, like the amounts below: a
                     // spreadsheet sorts an ISO date and cannot sort "12 Aug 2026".
                     item?.dueDate ?? "",
-                    obligation.sourceType.title,
-                    obligation.status.title,
+                    // An unknown type or status exports as an empty cell —
+                    // a spreadsheet stating nothing beats one stating a guess.
+                    obligation.sourceType?.title ?? "",
+                    obligation.status?.title ?? "",
                     directionText(for: item),
                     counterpartyField,
                     scopeField,

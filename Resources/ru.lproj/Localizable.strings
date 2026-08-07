@@ -546,6 +546,7 @@
 "obligation_type_debt" = "Долг";
 "obligation_type_expense" = "Расход";
 "obligation_type_bundle" = "Подборка расходов";
+"obligation_type_generic" = "Обязательство";
 "obligation_status_open" = "Не оплачено";
 "obligation_status_closed" = "Закрыто";
 
@@ -1327,6 +1328,7 @@
 "report_action" = "Пожаловаться";
 "report_user_action" = "Пожаловаться на пользователя";
 "report_item_action" = "Пожаловаться на запись";
+"report_group_action" = "Пожаловаться на название группы";
 "report_item_hint" = "Сообщите о названии, заметке или сумме, которые оскорбительны, лживы или опасны.";
 "report_state_reported" = "Жалоба отправлена";
 "report_sheet_title" = "Жалоба на контент";

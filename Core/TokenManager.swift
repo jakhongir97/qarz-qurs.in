@@ -9,6 +9,7 @@ final class TokenManager {
     private let account = "session_token"
     private let installIDAccount = "session_install_id"
     private let installIDDefaultsKey = "qq_session_install_id"
+    private let pendingChallengePhoneAccount = "pending_challenge_phone"
     private let service: String
     private let tokenLock = NSLock()
 
@@ -217,10 +218,51 @@ final class TokenManager {
     }
 
     private func readKeychainInstallID() -> String? {
+        readKeychainString(account: installIDAccount)
+    }
+
+    private func writeKeychainInstallID(_ value: String) {
+        writeKeychainString(value, account: installIDAccount)
+    }
+
+    private func deleteKeychainInstallID() {
+        deleteKeychainItem(account: installIDAccount)
+    }
+
+    // MARK: - Pending phone challenge
+
+    /// The phone number of an OTP challenge that must outlive the process.
+    ///
+    /// Keychain rather than UserDefaults: the number is PII that sits on disk
+    /// for the life of the challenge, and UserDefaults is a plaintext plist.
+    /// Same protection class as the session token. The non-sensitive halves of
+    /// the challenge — expiry and resend date — stay in UserDefaults beside the
+    /// key this replaced (`AuthViewModel.storedPhoneChallenge`).
+    func savePendingChallengePhone(_ phone: String) {
+        tokenLock.lock()
+        defer { tokenLock.unlock() }
+        writeKeychainString(phone, account: pendingChallengePhoneAccount)
+    }
+
+    func getPendingChallengePhone() -> String? {
+        tokenLock.lock()
+        defer { tokenLock.unlock() }
+        return readKeychainString(account: pendingChallengePhoneAccount)
+    }
+
+    func clearPendingChallengePhone() {
+        tokenLock.lock()
+        defer { tokenLock.unlock() }
+        deleteKeychainItem(account: pendingChallengePhoneAccount)
+    }
+
+    // MARK: - Generic string items
+
+    private func readKeychainString(account: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: installIDAccount,
+            kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -236,12 +278,12 @@ final class TokenManager {
         return value
     }
 
-    private func writeKeychainInstallID(_ value: String) {
+    private func writeKeychainString(_ value: String, account: String) {
         guard let data = value.data(using: .utf8) else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: installIDAccount
+            kSecAttrAccount as String: account
         ]
         let attributes: [String: Any] = [
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
@@ -254,11 +296,11 @@ final class TokenManager {
         }
     }
 
-    private func deleteKeychainInstallID() {
+    private func deleteKeychainItem(account: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: installIDAccount
+            kSecAttrAccount as String: account
         ]
         SecItemDelete(query as CFDictionary)
     }

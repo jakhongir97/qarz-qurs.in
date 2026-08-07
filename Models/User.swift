@@ -511,7 +511,9 @@ struct User: Codable, Identifiable, Hashable {
         middleName = try container.decodeIfPresent(String.self, forKey: .middleName)
         displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
         role = try container.decodeIfPresent(String.self, forKey: .role)
-        status = try container.decodeIfPresent(UserStatus.self, forKey: .status)
+        // Lenient: an unknown account status must cost this field, never the
+        // whole /me decode — that failure logs the user out (handoff §19.1).
+        status = try? container.decodeIfPresent(UserStatus.self, forKey: .status)
         if let nestedIdentification = try container.decodeIfPresent(UserIdentificationSnapshot.self, forKey: .identification) {
             identification = nestedIdentification
         } else if let flatStatus = try? container.decodeIfPresent(Int.self, forKey: .identificationStatus) {
@@ -726,6 +728,41 @@ struct User: Codable, Identifiable, Hashable {
             status: status,
             identification: identification,
             legal: legal,
+            currentPay: currentPay,
+            currentReceive: currentReceive,
+            currentPayByCurrency: currentPayByCurrency,
+            currentReceiveByCurrency: currentReceiveByCurrency,
+            overallByViewCurrency: overallByViewCurrency,
+            selectedCurrencyCode: selectedCurrencyCode
+        )
+    }
+
+    /// A copy whose `legal` block states no acceptance is pending.
+    ///
+    /// For the one caller that holds server proof the requirement is already
+    /// met — the 201 from `POST /auth/myid/session` recorded the acceptance
+    /// row — while the session user in hand is still the `/me` snapshot fetched
+    /// at verify-otp time, BEFORE that row existed. Logging in with the stale
+    /// block raises the full-window legal gate over a phone-only session, and
+    /// that gate's Accept posts to a route inside `identity.verified`, so it
+    /// can only 403 — with the MyID sheet the user just declined as the only
+    /// exit. `current_required_documents` is informational and survives.
+    func withLegalAcceptanceSatisfied() -> User {
+        User(
+            id: id,
+            phone: phone,
+            firstName: firstName,
+            lastName: lastName,
+            middleName: middleName,
+            displayName: displayName,
+            role: role,
+            status: status,
+            identification: identification,
+            legal: UserLegalSnapshot(
+                acceptanceRequired: false,
+                requiredDocuments: nil,
+                currentRequiredDocuments: legal?.currentRequiredDocuments
+            ),
             currentPay: currentPay,
             currentReceive: currentReceive,
             currentPayByCurrency: currentPayByCurrency,

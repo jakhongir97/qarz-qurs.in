@@ -244,7 +244,10 @@ struct PairHistoryResponse: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         pair = try container.decodeIfPresent(Pair.self, forKey: .pair)
         due = try container.decodeIfPresent(PairDueSummary.self, forKey: .due)
-        data = try container.decode([PairHistoryItem].self, forKey: .data)
+        // Lenient like every other money list: the merged timeline is the
+        // thread's single source (handoff §5.4), so one row this build cannot
+        // read must cost that row, not the whole screen.
+        data = LenientArrayDecoding.decode(PairHistoryItem.self, from: container, forKey: .data) ?? []
         pagination = try container.decodeIfPresent(PairHistoryPagination.self, forKey: .pagination)
     }
 }
@@ -458,9 +461,16 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedType = try container.decode(String.self, forKey: .type)
         type = decodedType
+        let normalizedType = decodedType
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "_")
+            .lowercased()
         id = try container.decode(Int.self, forKey: .id)
         pairId = try container.decodeIfPresent(Int.self, forKey: .pairId)
-        eventAt = try container.decode(String.self, forKey: .eventAt)
+        // Lenient: a row without a timestamp costs itself its ordering hint, not
+        // the whole page — `stableId` and the section headers already treat
+        // `eventAt` as optional.
+        eventAt = try container.decodeIfPresent(String.self, forKey: .eventAt)
         detailUrl = try container.decodeIfPresent(String.self, forKey: .detailUrl)
         // Cash-payment history entries currently have no title; the UI supplies a type-based fallback.
         let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
@@ -483,13 +493,26 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         // second signal (handoff §13.8). An EMPTY title is left alone: it carries
         // no words to hide, and redacting it would replace the type-word fallback
         // the timeline draws for cash rows with a redaction notice.
+        //
+        // Consolidation rows must NOT trust the row flag: the server folds two
+        // authors into one `content_hidden` — requester (title/period) OR
+        // reviewer (rejection_reason) — so a genuinely masked rejection_reason
+        // flags a row whose title belongs to the READER. (Since wepay `94a45d0`
+        // the flag is at least raised only when a field was really masked, and
+        // a `masked_fields` array names which — adopting that per-field signal
+        // is the eventual replacement for this exception.) The requester's own
+        // masking already arrives inside `title` as the sentinel, which `mask`
+        // recognises, so the local set plus the sentinel is the complete signal —
+        // the same trade ConsolidationProposal makes (Models/Obligation.swift).
         title = rawTitle.isEmpty
             ? rawTitle
             : (
                 BlockedContentMasking.maskAuthored(
                     rawTitle,
                     authorId: creatorId ?? requesterId,
-                    serverFlagged: contentHidden
+                    serverFlagged: normalizedType == "obligation_consolidation"
+                        ? false
+                        : contentHidden
                 ) ?? rawTitle
             )
         creditorId = Self.decodeIdentityIfPresent(from: container, forKey: .creditorId)
@@ -511,10 +534,6 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         // Lenient like every other nested block here: a lateness payload this
         // build cannot read must cost the row one line, not the whole row.
         overdue = try? container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
-        let normalizedType = decodedType
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "-", with: "_")
-            .lowercased()
         borrowRequest = normalizedType == "borrow_request"
             ? try BorrowRequest(from: decoder)
             : nil

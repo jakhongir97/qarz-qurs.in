@@ -114,22 +114,53 @@ struct GroupDetailView: View {
                 GroupDetailLoadingSkeleton()
             } else {
                 ScrollView {
-                    GroupDetailContent(
-                        groupId: groupId,
-                        snapshot: profileSnapshot,
-                        members: viewModel.members,
-                        isRefreshing: viewModel.isLoading && viewModel.group != nil,
-                        errorMessage: viewModel.errorMessage,
-                        errorPayload: viewModel.errorPayload,
-                        canAddMembers: canAddMembers,
-                        groupViewModel: viewModel,
-                        onRetry: { Task { await refreshGroupDetails() } },
-                        currentUserId: appState.currentUser?.id,
-                        openingPairMemberId: openingPairMemberId,
-                        pairErrorMemberId: pairErrorMemberId,
-                        pairErrorMessage: pairErrorMessage,
-                        onSelectMember: openPairChat
-                    )
+                    VStack(spacing: 0) {
+                        GroupDetailContent(
+                            groupId: groupId,
+                            snapshot: profileSnapshot,
+                            members: viewModel.members,
+                            isRefreshing: viewModel.isLoading && viewModel.group != nil,
+                            errorMessage: viewModel.errorMessage,
+                            errorPayload: viewModel.errorPayload,
+                            canAddMembers: canAddMembers,
+                            groupViewModel: viewModel,
+                            onRetry: { Task { await refreshGroupDetails() } },
+                            currentUserId: appState.currentUser?.id,
+                            openingPairMemberId: openingPairMemberId,
+                            pairErrorMemberId: pairErrorMemberId,
+                            pairErrorMessage: pairErrorMessage,
+                            onSelectMember: openPairChat
+                        )
+
+                        // The visible flag for the one string in a group that
+                        // one member typed and every other member must read: its
+                        // name. `ReportableType.group` has existed since the 1.2
+                        // remediation, and `Group.swift`'s masking note even
+                        // names Report as the recourse against a hostile title —
+                        // but no screen ever raised it, so the recourse did not
+                        // exist. It sits on the info screen exactly where the
+                        // pair thread keeps its person-level report
+                        // (`PairUserInfoView.safetyCard`), and it is withheld
+                        // from the OWNER: the title is their own words, so their
+                        // report could only be about someone else's — the same
+                        // rule that keeps a member row from offering a 1:1 with
+                        // yourself (`GroupProfileMemberRow`'s `onTap` gate).
+                        // Gated on the loaded snapshot so ownership is decided
+                        // before the control shows, never after.
+                        if let group = viewModel.group, !isOwner {
+                            ReportContentButton(
+                                target: ReportContentTarget(
+                                    reportableType: .group,
+                                    reportableId: groupId,
+                                    context: .group,
+                                    subject: group.title
+                                ),
+                                title: "report_group_action".localized
+                            )
+                            .appScreenGutter()
+                            .padding(.bottom, AppSpacing.xxLarge)
+                        }
+                    }
                 }
                 // Hidden indicators plus bounce-based-on-size: a short profile
                 // never rubber-bands over a void it can't fill.

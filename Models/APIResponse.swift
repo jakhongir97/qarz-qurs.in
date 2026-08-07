@@ -177,7 +177,7 @@ struct FlexibleListPayload<Element: Decodable>: Decodable {
 /// fail the whole array and fall through to the `?? []` last resort below —
 /// presenting a money list that has rows in it as empty, which reads as "nobody
 /// owes you anything". Decoded behind this wrapper, a bad row costs only itself.
-private struct LenientElement<Element: Decodable>: Decodable {
+struct LenientElement<Element: Decodable>: Decodable {
     let value: Element?
 
     init(from decoder: Decoder) throws {
@@ -185,7 +185,9 @@ private struct LenientElement<Element: Decodable>: Decodable {
     }
 }
 
-private enum LenientArrayDecoding {
+/// Internal rather than private since PairHistoryResponse (Models/Pair.swift)
+/// decodes the merged timeline through the same rule.
+enum LenientArrayDecoding {
     /// Strict first: a clean page is the common case and must not pay for the
     /// fallback. Nil still means "this key holds no array", so the caller's
     /// shape-probing order is unchanged.

@@ -256,19 +256,23 @@ private struct DebtDetailSummaryCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
             HStack(spacing: AppSpacing.medium) {
-                Label(snapshot.statusText, systemImage: statusIcon)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(snapshot.status == .rejected ? AppColors.error : AppColors.primary)
-                    // A long localized status (uz "Tasdiqlash kutilmoqda") must
-                    // stay on one line inside its capsule instead of wrapping
-                    // into a vertical character-stack when the row is squeezed.
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .debtStatusSymbol(snapshot.status)
-                    .padding(.horizontal, AppSpacing.medium)
-                    .padding(.vertical, AppSpacing.small)
-                    .background(AppColors.onPrimary, in: Capsule())
-                    .layoutPriority(1)
+                // No pill at all for a status this build does not know
+                // (handoff §19.1) — same rule as `PairBorrowRequestCard`.
+                if let statusText = snapshot.statusText {
+                    Label(statusText, systemImage: statusIcon)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(snapshot.status == .rejected ? AppColors.error : AppColors.primary)
+                        // A long localized status (uz "Tasdiqlash kutilmoqda") must
+                        // stay on one line inside its capsule instead of wrapping
+                        // into a vertical character-stack when the row is squeezed.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .debtStatusSymbol(snapshot.status)
+                        .padding(.horizontal, AppSpacing.medium)
+                        .padding(.vertical, AppSpacing.small)
+                        .background(AppColors.onPrimary, in: Capsule())
+                        .layoutPriority(1)
+                }
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -354,6 +358,9 @@ private struct DebtDetailSummaryCard: View {
         case .settled: return "checkmark"
         case .cancelled: return "xmark"
         case .rejected: return "exclamationmark"
+        // Unreachable in practice — the pill is hidden when the status is one
+        // this build does not know — but the honest glyph is a question mark.
+        case nil: return "questionmark"
         }
     }
 }
@@ -398,11 +405,16 @@ private struct DebtDetailFactsSection: View {
                     Divider()
                 }
 
-                DebtFactRow(
-                    title: "label_mode".localized,
-                    value: snapshot.modeText,
-                    caption: snapshot.modeExplanation
-                )
+                // The mode row goes missing for a mode this build does not
+                // know (handoff §19.1) — a wrong settlement rule is worse
+                // than no row.
+                if let modeText = snapshot.modeText {
+                    DebtFactRow(
+                        title: "label_mode".localized,
+                        value: modeText,
+                        caption: snapshot.modeExplanation
+                    )
+                }
 
                 if let splitTypeText = snapshot.splitTypeText {
                     Divider()
@@ -530,12 +542,15 @@ private struct DebtDetailParticipantRow: View {
 
                     // "Partially accepted" on the headline names nobody; without this the
                     // reader is told the debt is blocked and given no way to tell who is
-                    // blocking it. Only the refusal earns colour.
-                    Text(participant.statusText)
-                        .font(.caption)
-                        .foregroundStyle(participant.isRejected ? AppColors.error : AppColors.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                    // blocking it. Only the refusal earns colour. No caption at all for
+                    // a status this build does not know (handoff §19.1).
+                    if let statusText = participant.statusText {
+                        Text(statusText)
+                            .font(.caption)
+                            .foregroundStyle(participant.isRejected ? AppColors.error : AppColors.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
                 }
             }
         } trailing: { _ in
@@ -614,11 +629,14 @@ private struct DebtDetailObligationRow: View {
                         .lineLimit(1)
                     // A long localized status must truncate rather than wrap into a
                     // vertical character-stack when the amount column takes width.
-                    Text(obligation.statusText)
-                        .font(.subheadline)
-                        .foregroundStyle(AppColors.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                    // No line at all for a status this build does not know (§19.1).
+                    if let statusText = obligation.statusText {
+                        Text(statusText)
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
                 }
             }
         } trailing: { alignment in

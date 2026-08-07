@@ -16,7 +16,13 @@ enum MoneyChatCardStatus: Equatable {
     case cancelled
     case unknown
 
-    init(expenseStatus: ExpenseStatus) {
+    /// Optional because the wire status is (handoff §19.1): a status this build
+    /// does not know renders the `.unknown` card — never a specific state.
+    init(expenseStatus: ExpenseStatus?) {
+        guard let expenseStatus else {
+            self = .unknown
+            return
+        }
         switch expenseStatus {
         case .draft:
             self = .draft
@@ -33,7 +39,12 @@ enum MoneyChatCardStatus: Equatable {
         }
     }
 
-    init(debtStatus: DebtStatus) {
+    /// Same rule as `init(expenseStatus:)` — unknown is `.unknown`, never a lie.
+    init(debtStatus: DebtStatus?) {
+        guard let debtStatus else {
+            self = .unknown
+            return
+        }
         switch debtStatus {
         case .draft:
             self = .draft

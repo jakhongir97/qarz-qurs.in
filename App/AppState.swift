@@ -591,6 +591,15 @@ class AppState: ObservableObject {
             )
             try await apiClient.requestVoid(.legalAcceptances, method: "POST", body: request)
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
+            // The 2xx made the local `legal` block stale by definition, so the
+            // gate clears on the server's word, not the refetch's. Without
+            // this, a failed `/me` right here left `acceptance_required` true
+            // and the full-window gate standing over an agreement the server
+            // had already recorded — with no error, because the POST succeeded.
+            // `fetchMeNow` remains authoritative when it lands.
+            if let user = currentUser {
+                updateSessionUser(user.withLegalAcceptanceSatisfied())
+            }
             await fetchMeNow(force: true)
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
             Analytics.track("legal_reacceptance_completed")
@@ -982,6 +991,10 @@ class AppState: ObservableObject {
         // purge is what keeps a second account from ever replaying the first
         // account's execute. See `ExecuteIdempotencyStore`.
         ExecuteIdempotencyStore.shared.clearAll()
+        // Its documented twin, for the same reason: the cash-loan keys are keyed
+        // by intent, not by user, and a key that survives into the next account
+        // replays the previous account's command — or 409s their first one.
+        CashLoanIdempotencyStore.shared.clearAll()
         // The mirror of `applySessionState`'s `activate(userId:)`. Without it the
         // next account decodes its very first response against the previous
         // account's blocked set — `BlockedContentMasking.Registry` is a process-wide
@@ -1078,15 +1091,17 @@ class AppState: ObservableObject {
         pushManager.handleSessionActivated()
     }
 
-    /// Pulls the blocked list once this session can actually read it.
+    /// Pulls the blocked list once per session, for ANY live session.
     ///
-    /// `GET /me/blocks` is inside the `identity.verified` group
-    /// (`routes/api.php:183-188`), so firing it on a phone-only session buys a 403
-    /// and an error string in `ModerationStore.blocksErrorMessage` that no screen can
-    /// act on. Masking is not blocked on this either way — `activate(userId:)` has
-    /// already restored the persisted set — so waiting for the gate costs nothing.
+    /// `GET /me/blocks` moved out of `identity.verified` onto plain
+    /// `auth:sanctum` (wepay `94a45d0` — the 1.2 safety controls are
+    /// deliberately the least gated routes in the API), so a phone-only session
+    /// reads its own list now. Waiting for MyID here had a real cost: a
+    /// phone-only user who blocked someone from a push surface and reinstalled
+    /// would never get their server-held blocks restored, and text the server
+    /// still hides for them would read as missing rather than blocked.
     private func refreshModerationBlocksIfVerified() {
-        guard let userId = currentUser?.id, isIdentityVerified else { return }
+        guard let userId = currentUser?.id else { return }
         guard moderationBlocksRefreshedForUserId != userId else { return }
         moderationBlocksRefreshedForUserId = userId
         Task { await ModerationStore.shared.refreshBlocks() }

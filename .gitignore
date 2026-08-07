@@ -9,3 +9,4 @@ DesignScreenshots/
 *.xcuserstate
 xcuserdata/
 build*.log
+outputs/

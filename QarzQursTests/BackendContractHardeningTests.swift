@@ -69,3 +69,201 @@ final class BackendContractHardeningTests: XCTestCase {
         }
     }
 }
+
+/// Handoff §19.1: the backend owns every enum value set, and §18 already
+/// announces a DISPUTED participant state this build does not know. An unknown
+/// wire value must cost the FIELD (nil), never the row or the screen — and it
+/// must never masquerade as a known state, because these are money states.
+final class WireEnumHardeningTests: XCTestCase {
+    // MARK: - Debt (strict detail context: DebtResponse used to die whole)
+
+    func testDebtDetailSurvivesUnknownIntStatusAndMode() throws {
+        let response = try JSONDecoder().decode(
+            DebtResponse.self,
+            from: Data(#"{"data":{"id":5,"title":"Lunch","status":99,"mode":99,"split_type":99,"scope_type":99}}"#.utf8)
+        )
+
+        XCTAssertEqual(response.data.id, 5)
+        // Unknown must be nil — never `.draft`, `.collectOnly` or any state
+        // the server did not claim.
+        XCTAssertNil(response.data.status)
+        XCTAssertNil(response.data.mode)
+        XCTAssertNil(response.data.splitType)
+        XCTAssertNil(response.data.scopeType)
+    }
+
+    func testDebtDetailSurvivesUnknownStringStatus() throws {
+        let response = try JSONDecoder().decode(
+            DebtResponse.self,
+            from: Data(#"{"data":{"id":6,"title":"Lunch","status":"DISPUTED","mode":"DISPUTED"}}"#.utf8)
+        )
+
+        XCTAssertEqual(response.data.id, 6)
+        XCTAssertNil(response.data.status)
+        XCTAssertNil(response.data.mode)
+    }
+
+    func testDebtKnownAndAbsentValuesDecodeExactlyAsBefore() throws {
+        let known = try JSONDecoder().decode(
+            DebtResponse.self,
+            from: Data(#"{"data":{"id":7,"title":"Lunch","status":2,"mode":2,"split_type":1}}"#.utf8)
+        )
+        XCTAssertEqual(known.data.status, .active)
+        XCTAssertEqual(known.data.mode, .repayExact)
+        XCTAssertEqual(known.data.splitType, .equal)
+
+        // An ABSENT key keeps its historical default: only a present-but-unknown
+        // value costs the field.
+        let absent = try JSONDecoder().decode(
+            DebtResponse.self,
+            from: Data(#"{"data":{"id":8,"title":"Lunch"}}"#.utf8)
+        )
+        XCTAssertEqual(absent.data.status, .draft)
+        XCTAssertEqual(absent.data.mode, .collectOnly)
+    }
+
+    // MARK: - DebtParticipant (was fully strict: one DISPUTED participant
+    // killed the debt detail, acceptance flow included)
+
+    func testDebtParticipantSurvivesUnknownStatus() throws {
+        let fromInt = try JSONDecoder().decode(
+            DebtParticipant.self,
+            from: Data(#"{"user_id":11,"full_name":"A","planned_amount":"10.00","status":99}"#.utf8)
+        )
+        XCTAssertEqual(fromInt.userId, 11)
+        XCTAssertNil(fromInt.status)
+
+        let fromString = try JSONDecoder().decode(
+            DebtParticipant.self,
+            from: Data(#"{"user_id":12,"status":"DISPUTED"}"#.utf8)
+        )
+        XCTAssertEqual(fromString.userId, 12)
+        XCTAssertNil(fromString.status)
+    }
+
+    func testDebtWithUnknownParticipantStatusStillDecodesWhole() throws {
+        let response = try JSONDecoder().decode(
+            DebtResponse.self,
+            from: Data(#"{"data":{"id":9,"title":"Lunch","status":2,"participants":[{"user_id":1,"status":3},{"user_id":2,"status":"DISPUTED"}]}}"#.utf8)
+        )
+
+        let participants = try XCTUnwrap(response.data.participants)
+        XCTAssertEqual(participants.count, 2)
+        XCTAssertEqual(participants[0].status, .accepted)
+        XCTAssertNil(participants[1].status)
+    }
+
+    // MARK: - Expense (strict detail context: ExpenseResponse)
+
+    func testExpenseDetailSurvivesUnknownStatusAndSplitType() throws {
+        let fromInt = try JSONDecoder().decode(
+            ExpenseResponse.self,
+            from: Data(#"{"data":{"id":21,"title":"Taxi","status":99,"split_type":99}}"#.utf8)
+        )
+        XCTAssertEqual(fromInt.data.id, 21)
+        XCTAssertNil(fromInt.data.status)
+        XCTAssertNil(fromInt.data.splitType)
+
+        let fromString = try JSONDecoder().decode(
+            ExpenseResponse.self,
+            from: Data(#"{"data":{"id":22,"title":"Taxi","status":"DISPUTED"}}"#.utf8)
+        )
+        XCTAssertNil(fromString.data.status)
+    }
+
+    func testExpenseKnownAndAbsentValuesDecodeExactlyAsBefore() throws {
+        let known = try JSONDecoder().decode(
+            ExpenseResponse.self,
+            from: Data(#"{"data":{"id":23,"title":"Taxi","status":2,"split_type":2}}"#.utf8)
+        )
+        XCTAssertEqual(known.data.status, .finalized)
+        XCTAssertEqual(known.data.splitType, .custom)
+
+        let absent = try JSONDecoder().decode(
+            ExpenseResponse.self,
+            from: Data(#"{"data":{"id":24,"title":"Taxi"}}"#.utf8)
+        )
+        XCTAssertEqual(absent.data.status, .draft)
+        XCTAssertEqual(absent.data.splitType, .equal)
+    }
+
+    // MARK: - Obligation rows (lenient list context: the row used to vanish)
+
+    func testObligationRowSurvivesUnknownSourceTypeAndStatus() throws {
+        let response = try JSONDecoder().decode(
+            ObligationListResponse.self,
+            from: Data(#"{"data":[{"id":31,"source_type":99,"source_id":4,"amount":"50.00","status":99,"created_at":"2026-08-01"},{"id":32,"source_type":1,"source_id":5,"amount":"9.00","status":1,"created_at":"2026-08-01"}],"total":2}"#.utf8)
+        )
+
+        XCTAssertEqual(response.data.count, 2, "the unknown-typed row must survive, not vanish")
+        XCTAssertNil(response.data[0].sourceType)
+        XCTAssertNil(response.data[0].status)
+        XCTAssertEqual(response.data[0].amount, "50.00")
+        XCTAssertEqual(response.data[1].sourceType, .debt)
+        XCTAssertEqual(response.data[1].status, .open)
+    }
+
+    func testObligationSnapshotSurvivesUnknownStatus() throws {
+        let response = try JSONDecoder().decode(
+            DebtResponse.self,
+            from: Data(#"{"data":{"id":33,"title":"Lunch","status":2,"obligations":[{"id":41,"amount":"25.00","status":"DISPUTED"},{"id":42,"amount":"25.00","status":2}]}}"#.utf8)
+        )
+
+        let obligations = try XCTUnwrap(response.data.obligations)
+        XCTAssertNil(obligations[0].status)
+        XCTAssertEqual(obligations[1].status, .settled)
+        // Absent keeps the historical `.open` default.
+        let absent = try JSONDecoder().decode(
+            DebtResponse.self,
+            from: Data(#"{"data":{"id":34,"title":"Lunch","obligations":[{"id":43,"amount":"1.00"}]}}"#.utf8)
+        )
+        XCTAssertEqual(try XCTUnwrap(absent.data.obligations).first?.status, .open)
+    }
+
+    // MARK: - The remaining wire enums keep the same rule
+
+    func testUserSurvivesUnknownAccountStatus() throws {
+        let user = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"{"id":51,"status":99}"#.utf8)
+        )
+        XCTAssertEqual(user.id, 51)
+        XCTAssertNil(user.status)
+    }
+
+    func testGroupAndMemberSurviveUnknownStatuses() throws {
+        let group = try JSONDecoder().decode(
+            AppGroup.self,
+            from: Data(#"{"id":61,"title":"Trip","status":99,"members":[{"user_id":1,"role":99,"status":99},{"user_id":2,"role":1,"status":2}]}"#.utf8)
+        )
+
+        XCTAssertNil(group.status)
+        let members = try XCTUnwrap(group.members)
+        // Role keeps its least-privilege floor; status must not claim one.
+        XCTAssertEqual(members[0].role, .member)
+        XCTAssertNil(members[0].status)
+        XCTAssertEqual(members[1].role, .owner)
+        XCTAssertEqual(members[1].status, .active)
+
+        // Absent keys keep their historical defaults.
+        let absent = try JSONDecoder().decode(
+            AppGroup.self,
+            from: Data(#"{"id":62,"title":"Trip","members":[{"user_id":3}]}"#.utf8)
+        )
+        XCTAssertEqual(absent.status, .active)
+        XCTAssertEqual(try XCTUnwrap(absent.members).first?.status, .active)
+    }
+
+    func testPayAllocationSurvivesUnknownSourceType() throws {
+        let preview = try JSONDecoder().decode(
+            PayPreviewResult.self,
+            from: Data(#"{"allocations":[{"obligation_id":71,"source_type":99,"source_id":8,"creditor_id":2,"remaining_before":"10.00","allocate_amount":"10.00","remaining_after":"0.00"}],"total_allocated":"10.00","amount_left":"0.00"}"#.utf8)
+        )
+
+        let allocation = try XCTUnwrap(preview.allocations.first)
+        XCTAssertNil(allocation.sourceType)
+        // The money the payer is confirming decodes untouched ("10.00" in
+        // storage minor units, ×100).
+        XCTAssertEqual(allocation.allocateAmount, 1_000)
+    }
+}

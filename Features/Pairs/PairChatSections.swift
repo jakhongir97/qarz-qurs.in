@@ -615,21 +615,29 @@ enum PairBorrowHandoverClock {
 enum PairTimelineBlockedText {
     /// The row's title as it must render now.
     ///
-    /// `Models/Pair.swift:482-494` masked it against `creator_id ?? requester_id`
-    /// with the row's own `content_hidden` as the second signal (handoff §13.8);
+    /// `Models/Pair.swift` masked it against `creator_id ?? requester_id` with
+    /// the row's own `content_hidden` as the second signal (handoff §13.8);
     /// both are asked again here. Idempotent — a title the decoder already
     /// replaced is a placeholder no rule matches, so it survives unchanged.
     ///
-    /// An EMPTY title stays empty, for the reason the decoder gives at `:483-485`:
-    /// the card draws a type-based headline for a titleless cash row, and a
-    /// redaction notice in that slot would claim words were hidden that were
-    /// never typed.
+    /// Consolidation rows ask WITHOUT the row flag, for the reason the decoder
+    /// gives: the server ORs the requester's and the reviewer's authorship into
+    /// one `content_hidden`, so trusting it here would hide the requester's own
+    /// title from them whenever any block exists in the pair. The local set plus
+    /// the sentinel already baked into a server-masked title is the complete
+    /// signal for that row type.
+    ///
+    /// An EMPTY title stays empty, for the reason the decoder gives: the card
+    /// draws a type-based headline for a titleless cash row, and a redaction
+    /// notice in that slot would claim words were hidden that were never typed.
     static func title(of item: PairHistoryItem) -> String {
         guard !item.title.isEmpty else { return item.title }
         return BlockedContentMasking.maskAuthored(
             item.title,
             authorId: item.authorId,
-            serverFlagged: item.contentHidden
+            serverFlagged: item.normalizedType == "obligation_consolidation"
+                ? false
+                : item.contentHidden
         ) ?? item.title
     }
 
@@ -1417,6 +1425,7 @@ private struct PairHistoryItemCard: View {
             payTitle: nil,
             detail: nil,
             meta: nil,
+            authorId: item.authorId,
             sender: sender.name,
             senderLabel: nil,
             avatarText: nil,
@@ -1768,15 +1777,109 @@ private struct PairBorrowRequestCard: View {
     /// tile taking three lines of height at AX5 would own the row.
     @ScaledMetric(relativeTo: .body) private var glyphDiameter: CGFloat = 28
     @State private var isShowingAgreementEvidence = false
+    @State private var reportTarget: ReportContentTarget?
+    @State private var blockCandidateId: Int?
+    @State private var blockErrorMessage: String?
 
     var body: some View {
         card
+            // The pinned card is the one place a LIVE loan's words render — the
+            // timeline row only returns once the request is terminal — so the
+            // flag and the block must be reachable from the content itself here
+            // too, not only on `PairHistoryItemCard`.
+            .appMoneyContextMenu(
+                onReport: { reportTarget = builtReportTarget },
+                onBlock: blockableAuthorId.map { authorId in { blockCandidateId = authorId } }
+            )
             // Deliberately not behind `performAfterIdentityVerification`: the
             // agreements route is gated by `identity.session`, not
             // `identity.verified` — see `CashLoanEvidenceView`.
             .sheet(isPresented: $isShowingAgreementEvidence) {
                 CashLoanEvidenceView(borrowRequestId: request.id)
             }
+            .sheet(item: $reportTarget) { target in
+                ReportContentSheet(target: target)
+            }
+            .confirmationDialog(
+                blockCandidateId.map { _ in
+                    String(
+                        format: "block_user_confirm_title".localized,
+                        blockCandidateName ?? "user_default_name".localized
+                    )
+                } ?? "",
+                isPresented: Binding(
+                    get: { blockCandidateId != nil },
+                    set: { if !$0 { blockCandidateId = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let blockCandidateId {
+                    Button("block_user_action".localized, role: .destructive) {
+                        self.blockCandidateId = nil
+                        Task {
+                            // The outcome is read, not discarded, for the reason
+                            // `PairHistoryItemCard` gives: `block` rolls the
+                            // optimistic id back out on failure, and a silent
+                            // rollback would un-hide the content with nothing on
+                            // screen to say the block never happened.
+                            if case .failed(let message) = await ModerationStore.shared.block(userId: blockCandidateId) {
+                                blockErrorMessage = message
+                            }
+                        }
+                    }
+                }
+                Button("cancel".localized, role: .cancel) { blockCandidateId = nil }
+            } message: {
+                Text(BlockedUserEffectsCopy.message(for: nil))
+            }
+            .alert(
+                "block_user_failed_title".localized,
+                isPresented: Binding(
+                    get: { blockErrorMessage != nil },
+                    set: { if !$0 { blockErrorMessage = nil } }
+                )
+            ) {
+                Button("button_ok".localized, role: .cancel) { blockErrorMessage = nil }
+            } message: {
+                Text(blockErrorMessage ?? "")
+            }
+    }
+
+    /// The report target for this live loan. Always constructible — the server
+    /// accepts `borrow_request` for every status, so a hostile title is
+    /// reportable while it is pinned, not only after the request turns terminal
+    /// and rejoins the timeline.
+    private var builtReportTarget: ReportContentTarget {
+        ReportContentTarget(
+            reportableType: .borrowRequest,
+            reportableId: request.id,
+            context: .pair,
+            // The masked headline, not the raw one, for the reason
+            // `PairHistoryItemCard.reportTargetForItem` gives: Report survives a
+            // block, and the sheet must not reprint the hidden sentence.
+            subject: headlineTitle
+        )
+    }
+
+    /// The author of the loan's words, when that is somebody other than the
+    /// reader and they are not blocked already — the same rule
+    /// `PairHistoryItemCard.blockableAuthorId` applies, read through the
+    /// observed store so the verb disappears on the frame the block lands.
+    private var blockableAuthorId: Int? {
+        guard let authorId = PairTimelineBlockedText.borrowTextAuthorId(of: request),
+              authorId != currentUserId else { return nil }
+        guard !moderation.isBlocked(authorId) else { return nil }
+        return authorId
+    }
+
+    /// The candidate's name for the confirmation title, from the loan's own
+    /// party records. Unmasked deliberately — `participantLine` explains why the
+    /// names on a loan stay visible.
+    private var blockCandidateName: String? {
+        guard let blockCandidateId else { return nil }
+        if request.borrower?.id == blockCandidateId { return request.borrower?.fullName }
+        if request.lender?.id == blockCandidateId { return request.lender?.fullName }
+        return nil
     }
 
     private var card: some View {

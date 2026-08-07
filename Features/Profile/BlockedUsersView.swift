@@ -27,26 +27,19 @@ struct BlockedUsersView: View {
     /// reason the list was empty in the first place.
     @State private var actionErrorMessage: String?
 
-    /// `GET /me/blocks` sits inside the `identity.verified` middleware group
-    /// (wepay `routes/api.php:183-188`, inside the block opened at :163), so a
-    /// phone-only session can only ever get a 403 here. Asking anyway would
-    /// render a permission error as if the list had failed to load.
-    private var isVerified: Bool {
-        appState.identityAccessState == .verified
-    }
-
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         List {
-            if !isVerified {
-                // Every unverified state gets a way forward. This screen used to
-                // collapse all three into one card that explained MyID was
-                // required and then offered nothing — a dead end on the one
-                // screen handoff §13.8 makes mandatory, reached by a user who
-                // came here to undo a block. The shape is `ChatsView`'s
-                // (:77-120), which is the app's answer to this exact gate.
-                identityGate
+            // No MyID gate here anymore. The 1.2 safety controls were deliberately
+            // ungated server-side (wepay `94a45d0`: `/me/blocks*` sits on plain
+            // `auth:sanctum`, "the LEAST gated authenticated routes in the API"),
+            // so any live session may read and edit its own blocked list — and
+            // must be able to: a phone-only user can be harassed through pushes
+            // before they can verify. Only a restricted account keeps a wall,
+            // because for it every command fails anyway.
+            if appState.identityAccessState == .accountRestricted {
+                restrictedGate
             } else {
                 if let actionErrorMessage, !actionErrorMessage.isEmpty {
                     AppErrorBanner(message: actionErrorMessage)
@@ -108,68 +101,25 @@ struct BlockedUsersView: View {
         }
     }
 
-    /// The three ways this screen can be unreachable, and what to do about each.
-    @ViewBuilder
-    private var identityGate: some View {
-        switch appState.identityAccessState {
-        case .unknown:
-            // A cold authenticated launch holds a token before it holds `/me`.
-            // If that `/me` failed the state never moves, and this screen is a
-            // permanent explanation with nothing behind it — so it re-asks.
-            VStack(spacing: AppSpacing.small) {
-                ProgressView()
-                Text("loading".localized)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.textSecondary)
-                Button("retry".localized) {
-                    appState.fetchMe(force: true)
-                }
-                .font(.subheadline.weight(.semibold))
-                .padding(.top, AppSpacing.small)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, AppSpacing.large)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-
-        case .required:
-            // The Verify affordance the rest of the app uses — Profile's own
-            // identity row (`ProfileViewSections.swift:135-137`), Home, Chats and
-            // Pay all call the same entry point, which rechecks `/me` before it
-            // opens MyID so an already-verified user is never sent round again.
-            AppEmptyState(
-                systemImage: "person.badge.shield.checkmark",
-                title: "auth_verify_with_myid".localized,
-                subtitle: "error_code_identity_verification_required".localized,
-                actionTitle: "verify".localized,
-                action: appState.requestIdentityVerification
-            )
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-
-        case .accountRestricted:
-            // No Verify action, deliberately. MyID completes for a suspended
-            // account and is even handed an identity-verified token
-            // (`CompleteMyIdVerificationAction.php:316-322`), but the gate reads
-            // `status`, so offering it here is the loop itself —
-            // `AppState.requestIdentityVerification` refuses on this state anyway.
-            AppEmptyState(
-                systemImage: "person.crop.circle.badge.exclamationmark",
-                title: "account_suspended_title".localized,
-                subtitle: "account_suspended_body".localized
-            )
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-
-        case .verified:
-            // Unreachable: the caller already tested `isVerified`. Rendering the
-            // list here would be a second, divergent copy of it.
-            EmptyView()
-        }
+    /// The one wall left. No Verify action, deliberately: MyID completes for a
+    /// suspended account and is even handed an identity-verified token
+    /// (`CompleteMyIdVerificationAction.php:316-322`), but the gate reads
+    /// `status`, so offering it here is the loop itself —
+    /// `AppState.requestIdentityVerification` refuses on this state anyway.
+    private var restrictedGate: some View {
+        AppEmptyState(
+            systemImage: "person.crop.circle.badge.exclamationmark",
+            title: "account_suspended_title".localized,
+            subtitle: "account_suspended_body".localized
+        )
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
     }
 
     private func loadIfPossible() async {
-        guard isVerified else { return }
+        // `refreshBlocks` self-guards on a live session; a failure renders the
+        // banner with the server's own words, which covers every remaining
+        // "cannot" (including a restricted account racing the `/me` answer).
         await moderation.refreshBlocks()
     }
 

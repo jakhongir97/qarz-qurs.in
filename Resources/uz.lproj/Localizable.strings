@@ -553,6 +553,7 @@
 "obligation_type_debt" = "Qarz";
 "obligation_type_expense" = "Xarajat";
 "obligation_type_bundle" = "Xarajat toʻplami";
+"obligation_type_generic" = "Majburiyat";
 "obligation_status_open" = "Toʻlanmagan";
 "obligation_status_closed" = "Yopilgan";
 
@@ -1543,6 +1544,7 @@
 "report_action" = "Shikoyat qilish";
 "report_user_action" = "Foydalanuvchi ustidan shikoyat qilish";
 "report_item_action" = "Ushbu yozuv haqida shikoyat qilish";
+"report_group_action" = "Guruh nomi haqida shikoyat qilish";
 "report_item_hint" = "Haqoratli, yolgʻon yoki xavfli sarlavha, izoh yoki summa haqida xabar bering.";
 "report_state_reported" = "Shikoyat yuborildi";
 "report_sheet_title" = "Kontent haqida shikoyat";

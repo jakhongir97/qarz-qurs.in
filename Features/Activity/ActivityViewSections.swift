@@ -1116,7 +1116,12 @@ private struct ActivityRowCard: View {
                         .fill(AppColors.primary)
                         .frame(width: AppIconSize.control, height: AppIconSize.control)
 
-                    Image(systemName: obligation.sourceType.symbolName)
+                    // Question mark for a source type this build does not know
+                    // (handoff §19.1), never another type's glyph. Plain, not
+                    // `.circle.fill` — every sibling symbol is a bare glyph on
+                    // the filled tile, and the enclosed disc rendered as a solid
+                    // light circle heavier than any known type's icon.
+                    Image(systemName: obligation.sourceType?.symbolName ?? "questionmark")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(AppColors.onPrimary)
                 }
@@ -1136,10 +1141,16 @@ private struct ActivityRowCard: View {
                         .allowsTightening(true)
                         .minimumScaleFactor(0.85)
 
-                    Text(presentation.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(AppColors.textSecondary)
-                        .lineLimit(2)
+                    // Conditional since the neutral-branch change: with BOTH the
+                    // source type and the status unknown the subtitle is empty,
+                    // and an empty Text still reserves a line — a gap that reads
+                    // as a broken row.
+                    if !presentation.subtitle.isEmpty {
+                        Text(presentation.subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(2)
+                    }
 
                     if let detail = presentation.detail {
                         Text(detail)

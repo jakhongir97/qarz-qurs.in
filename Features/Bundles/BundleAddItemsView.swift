@@ -282,7 +282,9 @@ struct BundleAddItemsView: View {
 
                     // Only the sublabel is dimmed: the title and the money
                     // fact stay readable even on rows the user cannot pick.
-                    Text(eligibility.reasonText ?? expense.status.title)
+                    // An unknown status (handoff §19.1) leaves the sublabel
+                    // blank rather than claiming a state.
+                    Text(eligibility.reasonText ?? expense.status?.title ?? "")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(2)
@@ -346,6 +348,11 @@ struct BundleAddItemsView: View {
         case .draft:
             return .draft
         case .settled, .closed, .approvalPending, .rejected:
+            return .unavailableStatus
+        case nil:
+            // A status this build does not know (handoff §19.1) must not be
+            // bundle-eligible: bundling replaces obligations, a money action
+            // that may be wrong for the state the server actually holds.
             return .unavailableStatus
         }
         // Correct under the CURRENT meaning of `total_paid`: it reports money that

@@ -322,7 +322,10 @@ struct DebtDetailParticipantPresentation: Identifiable {
     /// which is the same principle the expense detail screen already states
     /// ("Knowing the expense is 'partially accepted' is useless without knowing
     /// whom to chase", ExpenseDetailView).
-    let statusText: String
+    ///
+    /// Nil for a wire status this build does not know (handoff §19.1): the row
+    /// renders no pill at all rather than a state the server never claimed.
+    let statusText: String?
     /// Only the refusal earns colour; pending and accepted are ordinary states,
     /// and the palette reserves `AppColors.error` for genuine trouble.
     let isRejected: Bool
@@ -358,12 +361,15 @@ struct DebtDetailParticipantPresentation: Identifiable {
     /// The server also sends a `status_label`, but it is English prose
     /// ("Fulfilled") on every locale, so the localized key leads and the wire
     /// label is never rendered — the same rule the overdue bucket follows.
-    private static func statusText(for status: ParticipantStatus) -> String {
+    /// A nil status (a value this build does not know, e.g. handoff §18's
+    /// planned DISPUTED) answers nil — no pill, never a guessed state.
+    private static func statusText(for status: ParticipantStatus?) -> String? {
         switch status {
         case .pending: return "participant_status_pending".localized
         case .fulfilled: return "participant_status_fulfilled".localized
         case .accepted: return "participant_status_accepted".localized
         case .rejected: return "participant_status_rejected".localized
+        case nil: return nil
         }
     }
 }
@@ -373,7 +379,9 @@ struct DebtDetailParticipantPresentation: Identifiable {
 /// instead of standing alone under a "Payment" heading that inverts its meaning.
 struct DebtDetailObligationPresentation: Identifiable {
     let id: Int
-    let statusText: String
+    /// Nil for a status this build does not know (handoff §19.1): the leg
+    /// renders no status line rather than one the server never claimed.
+    let statusText: String?
     let remainingText: String
     let totalText: String
     /// Which way this particular leg runs, stated for the reader rather than as
@@ -395,7 +403,8 @@ struct DebtDetailObligationPresentation: Identifiable {
     init(obligation: ObligationSnapshot, fallbackCurrencyCode: String, currentUserId: Int?) {
         let code = MoneyCodec.normalizedCurrencyCode(obligation.currencyCode) ?? fallbackCurrencyCode
         id = obligation.id
-        statusText = obligation.status.title
+        // Optional chain: an unknown status renders no line, never a guess.
+        statusText = obligation.status?.title
         partiesText = Self.partiesText(for: obligation, currentUserId: currentUserId)
         remainingText = MoneyCodec.currencyString(
             fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
@@ -421,14 +430,18 @@ struct DebtDetailObligationPresentation: Identifiable {
 
 struct DebtDetailSnapshot {
     let title: String
-    let status: DebtStatus
-    let statusText: String
+    /// Nil when the wire carried a status this build does not know (handoff
+    /// §19.1); the screen renders no status pill rather than a guessed state.
+    let status: DebtStatus?
+    let statusText: String?
     let amountText: String?
     /// Absent on group debts, which have no direction to report.
     let directionText: String?
     let directionExplanation: String?
-    let modeText: String
-    let modeExplanation: String
+    /// Nil for an unknown mode: the facts card drops the mode row rather than
+    /// claiming a settlement rule the server never stated.
+    let modeText: String?
+    let modeExplanation: String?
     let splitTypeText: String?
     let progress: DebtDetailProgressSnapshot?
     let participants: [DebtDetailParticipantPresentation]
@@ -469,7 +482,7 @@ struct DebtDetailSnapshot {
         return DebtDetailSnapshot(
             title: debt.title,
             status: debt.status,
-            statusText: debt.status.title,
+            statusText: debt.status?.title,
             amountText: resolveAmountText(for: debt, currencyCode: currencyCode),
             // Who owes whom is the fact this screen is opened to check, and it
             // is read from `direction` — never inferred from `creatorId`, which
@@ -478,10 +491,10 @@ struct DebtDetailSnapshot {
             directionExplanation: direction.map {
                 directionExplanation(for: $0, mode: debt.mode, stage: progressSnapshot?.stage)
             },
-            modeText: debt.mode.title,
+            modeText: debt.mode?.title,
             // The same plain-language line the create form shows, so the mode
             // is not raw jargon on the screen that reports it back.
-            modeExplanation: CreateDebtModeCopy.explanation(for: debt.mode),
+            modeExplanation: debt.mode.map { CreateDebtModeCopy.explanation(for: $0) },
             splitTypeText: debt.splitType?.title,
             progress: progressSnapshot,
             participants: (debt.participants ?? []).map {
@@ -542,6 +555,12 @@ struct DebtDetailSnapshot {
             return nil
         case .active, .partiallyAccepted, .approvalPending, .rejected:
             return document
+        case nil:
+            // A status this build does not know (handoff §19.1). Whether the
+            // server would accept a decision is unknowable here, and a
+            // legally-framed "I accept this obligation" card must not be
+            // offered under a money state the app cannot name.
+            return nil
         }
     }
 
@@ -637,7 +656,9 @@ struct DebtDetailSnapshot {
     /// deliberately not appended on COLLECT_ONLY, where nothing comes back.
     private static func directionExplanation(
         for direction: DebtDirection,
-        mode: DebtMode,
+        // Optional because the wire mode is (handoff §19.1): an unknown mode
+        // keeps the base sentence and claims nothing about a return leg.
+        mode: DebtMode?,
         stage: DebtDetailProgressSnapshot.Stage?
     ) -> String {
         let base = CreateDebtDirectionCopy.explanation(for: direction)
@@ -731,6 +752,12 @@ struct DebtDetailSnapshot {
             return nil
 
         case .settled, .cancelled, .rejected:
+            return nil
+
+        case nil:
+            // Unknown status (handoff §19.1): no next-step CTA. Offering
+            // finalize or pay under a state the app cannot name would act on
+            // a guess about money.
             return nil
         }
     }

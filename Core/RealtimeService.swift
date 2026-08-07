@@ -251,7 +251,9 @@ struct ScopeUpdatedEvent: Decodable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         type = (try? container.decode(String.self, forKey: .type)) ?? "unknown"
-        scopeType = try container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
+        // Lenient: an unknown scope type costs the field, not the event
+        // (handoff §19.1) — every neighbouring field here already tolerates.
+        scopeType = try? container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
         scopeId = ScopeUpdatedEvent.decodeIntIfPresent(container: container, key: .scopeId)
         actorId = ScopeUpdatedEvent.decodeIntIfPresent(container: container, key: .actorId)
         entityType = try container.decodeIfPresent(String.self, forKey: .entityType)

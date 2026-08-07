@@ -332,6 +332,32 @@ final class AuditFixesTests: XCTestCase {
         )
     }
 
+    /// The field list's conjunction must follow the in-app language switch, not
+    /// the device locale: `ListFormatter.localizedString(byJoining:)` joins in
+    /// the DEVICE language, so the app set to Russian on an English phone read
+    /// "Сумма and Доля" inside an otherwise Russian sentence.
+    func testInvalidFieldListConjunctionFollowsInAppLanguage() {
+        let localization = LocalizationManager.shared
+        let original = localization.language
+        defer { localization.language = original }
+
+        localization.language = .russian
+        let payload = APIErrorPayload(
+            status: 422,
+            fieldErrors: [
+                "amount": ["The amount field is required."],
+                "participants.0.share_amount": ["Invalid."]
+            ]
+        )
+
+        // The joined PAIR is the assertion — the Russian sentence template
+        // already contains a bare " и " of its own, so the conjunction alone
+        // proves nothing.
+        let message = ErrorMessageResolver.readableMessage(for: payload)
+        XCTAssertTrue(message.contains("Сумма и Доля"), message)
+        XCTAssertFalse(message.contains("Сумма and Доля"), message)
+    }
+
     /// F-API-02. The execute idempotency key used to live in `PayViewModel`, which
     /// is recreated on every `.sheet` presentation — so a settlement that timed out
     /// in transit lost its key exactly when idempotency was the point, and
@@ -868,6 +894,58 @@ final class AuditFixesTests: XCTestCase {
 
         XCTAssertTrue(csv.contains("Studio Board"), csv)
         XCTAssertTrue(csv.contains("Aziza Karimova"), csv)
+    }
+
+    // MARK: - decodeFlexibleIntIfPresent must reach its string/double branches
+
+    /// The tolerant branches used to be unreachable: a plain `try` on the Int
+    /// branch threw the very typeMismatch that `"2"` and `2.0` produce, so the
+    /// decoder failed on exactly the off-contract shapes it exists to absorb —
+    /// and took the whole row (a borrow request, a cash handover) down with it.
+    func testFlexibleIntDecodesTheStringAndDoubleWireShapes() throws {
+        let quoted = try JSONDecoder().decode(
+            BorrowRequest.self,
+            from: Data(#"{"id": 1, "status": "2", "initiation_type": " 1 "}"#.utf8)
+        )
+        XCTAssertEqual(quoted.status, 2)
+        XCTAssertEqual(quoted.initiationType, 1)
+
+        let double = try JSONDecoder().decode(
+            BorrowRequest.self,
+            from: Data(#"{"id": 1, "status": 2.0}"#.utf8)
+        )
+        XCTAssertEqual(double.status, 2)
+    }
+
+    /// The shapes that always worked keep their meaning: a plain int decodes
+    /// as-is, and absent or null answers nil (status 0 through the call-site
+    /// `?? 0`).
+    func testFlexibleIntStillDecodesPlainIntAndAbsentOrNullAsNil() throws {
+        let plain = try JSONDecoder().decode(
+            BorrowRequest.self,
+            from: Data(#"{"id": 1, "status": 2}"#.utf8)
+        )
+        XCTAssertEqual(plain.status, 2)
+        XCTAssertNil(plain.initiationType)
+
+        let null = try JSONDecoder().decode(
+            BorrowRequest.self,
+            from: Data(#"{"id": 1, "status": null, "initiation_type": null}"#.utf8)
+        )
+        XCTAssertEqual(null.status, 0)
+        XCTAssertNil(null.initiationType)
+    }
+
+    /// Garbage degrades to nil rather than failing the decode: `"abc"` parses
+    /// to no int, and a fractional `2.7` would have to invent a status to
+    /// become one.
+    func testFlexibleIntGarbageCostsTheFieldNotTheRow() throws {
+        let request = try JSONDecoder().decode(
+            BorrowRequest.self,
+            from: Data(#"{"id": 1, "status": "abc", "initiation_type": 2.7}"#.utf8)
+        )
+        XCTAssertEqual(request.status, 0)
+        XCTAssertNil(request.initiationType)
     }
 
     // MARK: - Every mapped code must have real copy in all three languages

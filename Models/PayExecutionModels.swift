@@ -2,7 +2,10 @@ import Foundation
 
 struct PayAllocation: Codable, Identifiable, Hashable {
     let obligationId: Int
-    let sourceType: ObligationSourceType
+    /// Optional (handoff §19.1): an unknown source type must cost this
+    /// allocation its type label, not the whole pay preview — the amounts are
+    /// what the payer is confirming, and they decode untouched.
+    let sourceType: ObligationSourceType?
     let sourceId: Int
     let sourceTitle: String?
     let creditorId: Int
@@ -28,7 +31,8 @@ struct PayAllocation: Codable, Identifiable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         obligationId = try container.decode(Int.self, forKey: .obligationId)
-        sourceType = try container.decode(ObligationSourceType.self, forKey: .sourceType)
+        // Lenient: unknown costs the field, never the preview (handoff §19.1).
+        sourceType = try? container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
         sourceId = try container.decode(Int.self, forKey: .sourceId)
         sourceTitle = try container.decodeIfPresent(String.self, forKey: .sourceTitle)
         creditorId = try container.decode(Int.self, forKey: .creditorId)
@@ -341,7 +345,8 @@ struct CashPaymentRequestAllocation: Codable, Identifiable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         obligationId = try container.decode(Int.self, forKey: .obligationId)
-        sourceType = try container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
+        // Lenient: unknown costs the field, never the row (handoff §19.1).
+        sourceType = try? container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
         sourceId = try container.decodeIfPresent(Int.self, forKey: .sourceId)
         creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
         debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)

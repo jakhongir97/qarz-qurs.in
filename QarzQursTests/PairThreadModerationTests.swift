@@ -141,6 +141,109 @@ final class PairTimelineBlockedTextTests: XCTestCase {
         XCTAssertNotEqual(PairTimelineBlockedText.title(of: item), BlockedContentMasking.sentinel)
     }
 
+    // MARK: - Consolidation rows and the row flag the server ORs
+
+    /// The server folds two authors into one `content_hidden` on consolidation
+    /// rows — requester (title) OR reviewer (rejection_reason) — and raises it
+    /// even when the reviewer's field is null. So on any consolidation row in a
+    /// pair with a block, trusting the flag masks the REQUESTER'S OWN title from
+    /// them, on the screen a reviewer films right after tapping Block. The
+    /// requester's words must survive: the flag was about somebody else's.
+    func testAConsolidationRowFlaggedForTheOtherPartyKeepsTheRequestersOwnTitle() throws {
+        // The reader (id 7) proposed the consolidation, then blocked the
+        // reviewer (id 45). The server raises the row flag because the
+        // reviewer's rejection_reason is maskable — the title is not theirs.
+        BlockedContentMasking.Registry.replace(with: [45])
+        let item = try historyItem(#"""
+        {"type":"obligation_consolidation","id":46,"event_at":"2026-08-06T10:00:00+00:00",
+         "title":"Consolidate January debts","requester_id":7,"reviewer_id":45,
+         "target_amount":"600000.00","target_currency_code":"UZS","content_hidden":true}
+        """#)
+
+        XCTAssertEqual(item.title, "Consolidate January debts", "decode must not trust the row flag here")
+        XCTAssertEqual(
+            PairTimelineBlockedText.title(of: item),
+            "Consolidate January debts",
+            "render must apply the same exception the decoder does"
+        )
+    }
+
+    /// The exception must not over-loosen: a consolidation whose REQUESTER the
+    /// reader blocked still suppresses, by the author rule alone.
+    func testAConsolidationRowByABlockedRequesterStillSuppresses() throws {
+        BlockedContentMasking.Registry.replace(with: [45])
+        let item = try historyItem(#"""
+        {"type":"obligation_consolidation","id":47,"event_at":"2026-08-06T10:00:00+00:00",
+         "title":"pay up or else","requester_id":45,"reviewer_id":7,
+         "target_amount":"600000.00","target_currency_code":"UZS","content_hidden":true}
+        """#)
+
+        XCTAssertEqual(item.title, BlockedContentMasking.placeholder)
+        XCTAssertEqual(PairTimelineBlockedText.title(of: item), BlockedContentMasking.placeholder)
+    }
+
+    /// And the server keeps its own reach: when the REQUESTER is hidden
+    /// server-side their title arrives AS the sentinel, which must still render
+    /// as the placeholder — the row flag was never the load-bearing signal.
+    func testAServerMaskedConsolidationTitleStillRendersThePlaceholder() throws {
+        let item = try historyItem(#"""
+        {"type":"obligation_consolidation","id":48,"event_at":"2026-08-06T10:00:00+00:00",
+         "title":"[content_hidden_blocked]","requester_id":45,"reviewer_id":7,
+         "target_amount":"600000.00","target_currency_code":"UZS","content_hidden":true}
+        """#)
+
+        XCTAssertEqual(item.title, BlockedContentMasking.placeholder)
+        XCTAssertEqual(PairTimelineBlockedText.title(of: item), BlockedContentMasking.placeholder)
+    }
+
+    /// The unchanged half, held in place: on single-author rows the row flag
+    /// alone still masks, exactly as before the consolidation exception.
+    func testASingleAuthorRowStillTrustsTheServerFlagAlone() throws {
+        let item = try historyItem(#"""
+        {"type":"debt","id":49,"event_at":"2026-08-06T10:00:00+00:00",
+         "title":"some words","creator_id":45,"amount":"250000.00",
+         "currency_code":"UZS","status":2,"content_hidden":true}
+        """#)
+
+        XCTAssertEqual(item.title, BlockedContentMasking.placeholder)
+        XCTAssertEqual(PairTimelineBlockedText.title(of: item), BlockedContentMasking.placeholder)
+    }
+
+    // MARK: - One bad row must not kill the thread
+
+    /// The merged timeline is the thread's single source (handoff §5.4), and
+    /// every other money list already decodes leniently. A row this build cannot
+    /// read — here an `id` that is an object — costs that row, not the screen.
+    func testOneUndecodableRowCostsItselfNotTheWholeTimeline() throws {
+        let response = try JSONDecoder().decode(PairHistoryResponse.self, from: Data(#"""
+        {"data":[
+          {"type":"debt","id":41,"event_at":"2026-08-06T10:00:00+00:00",
+           "title":"Lunch","creator_id":7,"amount":"45000.00",
+           "currency_code":"UZS","status":2,"content_hidden":false},
+          {"type":"debt","id":{"broken":true},"event_at":"2026-08-06T10:05:00+00:00",
+           "title":"Corrupt","creator_id":7,"content_hidden":false},
+          {"type":"debt","id":43,"event_at":"2026-08-06T10:10:00+00:00",
+           "title":"Taxi","creator_id":7,"amount":"30000.00",
+           "currency_code":"UZS","status":2,"content_hidden":false}
+        ]}
+        """#.utf8))
+
+        XCTAssertEqual(response.data.map(\.id), [41, 43])
+    }
+
+    /// `event_at` is a hint the row can live without: `stableId` already treats
+    /// it as optional, so a null or absent timestamp must not take the row down.
+    func testARowWithoutATimestampStillDecodes() throws {
+        let item = try historyItem(#"""
+        {"type":"debt","id":50,"event_at":null,
+         "title":"Lunch","creator_id":7,"amount":"45000.00",
+         "currency_code":"UZS","status":2,"content_hidden":false}
+        """#)
+
+        XCTAssertNil(item.eventAt)
+        XCTAssertEqual(item.id, 50)
+    }
+
     // MARK: - `failure_reason`: the one free-text field with no server defence
 
     private func cashRequest(_ json: String) throws -> CashPaymentRequest {

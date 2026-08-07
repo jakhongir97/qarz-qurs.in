@@ -716,12 +716,14 @@ struct SheetPrimaryActionButton: View {
                         .font(.headline)
                 }
             }
-            .foregroundStyle(AppColors.onPrimary)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 50)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(AppColors.primary)
+        // Same fix as the legal gate in QarzQursApp: `.borderedProminent` has no
+        // disabled treatment of its own, so while the sheet's field was still
+        // empty it swapped in the system grey fill and the forced onPrimary ink
+        // stayed on top — a near-invisible label. `.appPrimary` owns both inks
+        // and the geometry; `isLoading` keeps the active fill during the
+        // in-flight moment, when the button is disabled but not dead.
+        .buttonStyle(.appPrimary(isLoading: isSubmitting))
         .disabled(isDisabled || isSubmitting)
         .accessibilityLabel(title)
         .padding(AppSpacing.large)
