@@ -1462,3 +1462,126 @@ final class EqualSplitCorrectionTests: XCTestCase {
         XCTAssertNotNil(subject.equalSplitCorrection(currentUserId: 1))
     }
 }
+
+// MARK: - A 401 from an upstream service must not sign the user out
+
+/// The bug: MyID answers 401 to every credential problem OUR SERVER has with it
+/// (wrong `MYID_CLIENT_ID`/`SECRET`, a stale cached provider token), `MyIdGateway`
+/// re-emits any sub-500 status verbatim, and `APIClient` read the bare 401 as
+/// "this user's bearer is dead" — wiping the Keychain and resetting onboarding to
+/// the phone screen. The user was signed out because a foreign service rejected
+/// credentials they do not own, and the failing step said nothing at all.
+final class UpstreamUnauthorizedTests: XCTestCase {
+
+    private func client(
+        status: Int,
+        body: String,
+        tokenStore: UpstreamAuthTokenStore
+    ) -> APIClient {
+        APIClient(tokenStore: tokenStore) { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: status,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (Data(body.utf8), response)
+        }
+    }
+
+    /// The regression under test: an upstream 401 keeps the session and surfaces
+    /// the server's own code, so the MyID step can say what happened.
+    func testAnUpstreamMyIDFailureKeepsTheSessionAndReportsTheCode() async {
+        let store = UpstreamAuthTokenStore(token: "live-token")
+        let expired = expectation(forNotification: .apiSessionExpired, object: nil)
+        expired.isInverted = true
+
+        let subject = client(
+            status: 401,
+            body: #"{"message":"Incorrect client_id or client_secret","code":"identity.myid.request_failed"}"#,
+            tokenStore: store
+        )
+
+        do {
+            let _: APIResponse<MyIDSessionPayload> = try await subject.request(.myIDSession, method: "POST")
+            XCTFail("expected the upstream failure to surface")
+        } catch {
+            guard case APIError.serverError(let payload) = error else {
+                return XCTFail("expected a serverError, got \(error)")
+            }
+            XCTAssertEqual(payload.code, "identity.myid.request_failed")
+        }
+
+        await fulfillment(of: [expired], timeout: 0.2)
+        XCTAssertEqual(store.getToken(), "live-token", "a provider's 401 must not clear the bearer")
+    }
+
+    /// The half that must NOT change: our own authenticator's 401 still ends the
+    /// session. Laravel renders it as exactly this shape.
+    func testOurOwnUnauthenticatedStillEndsTheSession() async {
+        let store = UpstreamAuthTokenStore(token: "dead-token")
+        let expired = expectation(forNotification: .apiSessionExpired, object: nil)
+
+        let subject = client(
+            status: 401,
+            body: #"{"message":"Unauthenticated.","code":"unauthenticated"}"#,
+            tokenStore: store
+        )
+
+        do {
+            let _: APIResponse<MyIDSessionPayload> = try await subject.request(.myIDSession, method: "POST")
+            XCTFail("expected unauthorized")
+        } catch {
+            guard case APIError.unauthorized = error else {
+                return XCTFail("expected unauthorized, got \(error)")
+            }
+        }
+
+        await fulfillment(of: [expired], timeout: 1)
+        XCTAssertNil(store.getToken(), "a real session expiry must still clear the bearer")
+    }
+
+    /// A 401 with no code at all — a proxy or an error page — keeps the old
+    /// conservative behaviour: assume the session died.
+    func testACodelessUnauthorizedStillEndsTheSession() async {
+        let store = UpstreamAuthTokenStore(token: "dead-token")
+
+        let subject = client(status: 401, body: "<html>401</html>", tokenStore: store)
+
+        do {
+            let _: APIResponse<MyIDSessionPayload> = try await subject.request(.myIDSession, method: "POST")
+            XCTFail("expected unauthorized")
+        } catch {
+            guard case APIError.unauthorized = error else {
+                return XCTFail("expected unauthorized, got \(error)")
+            }
+        }
+
+        XCTAssertNil(store.getToken())
+    }
+}
+
+private final class UpstreamAuthTokenStore: SessionTokenStore {
+    private let lock = NSLock()
+    private var token: String?
+
+    var isLoggedIn: Bool { getToken() != nil }
+
+    init(token: String?) { self.token = token }
+
+    func saveToken(_ token: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        self.token = token
+        return true
+    }
+
+    func getToken() -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return token
+    }
+
+    func clearToken() {
+        lock.lock(); defer { lock.unlock() }
+        token = nil
+    }
+}

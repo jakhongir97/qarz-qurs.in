@@ -65,6 +65,75 @@ Then with any verified session token: `GET /reports/reasons` → 200 reason
 list, `GET /me/blocks` → 200, one end-to-end `POST /reports`, one block +
 unblock. Confirm the Slack alert fires on the report.
 
+## P0-0 — MyID failed on production and signed the user out — RESOLVED 2026-08-07
+
+**Status: fixed on both sides, verified working end to end on production.**
+The backend corrected its MyID configuration and the client no longer converts
+an upstream 401 into a logout (shipped in build 50). Kept here in full because
+the failure mode is not obvious and will recur if the credentials rotate or the
+provider token cache goes stale — the two backend hardening items (b) and (c)
+below are still worth landing so the next occurrence self-heals instead of
+signing everybody out.
+
+**Symptom, reported from a Release build:** MyID worked against dev, but on
+production the app threw the user back to the phone/OTP screen instead of
+completing verification. Dev never showed it.
+
+**Mechanism, traced end to end:**
+
+1. Our server calls MyID. Every credential problem OUR SERVER has with MyID —
+   wrong/unprovisioned `MYID_CLIENT_ID`/`MYID_CLIENT_SECRET`, or a stale cached
+   provider token — is answered by MyID with **401** (confirmed by probing
+   `api.myid.uz` directly: `{"detail":"Incorrect client_id or client_secret"}`).
+2. `MyIdGateway` re-emits any sub-500 upstream status **verbatim**
+   (`status: $response->status() >= 500 ? 502 : $response->status()`), so our
+   API answers the app **401**.
+3. The iOS client read a bare 401 as "this user's bearer is dead", cleared the
+   Keychain and reset onboarding to the phone screen.
+
+So the user was signed out because a third party rejected credentials **the user
+does not own and cannot fix** — and the failing step displayed nothing at all.
+
+**Three fixes; ship all three.**
+
+**(a) Ops — the actual root cause.** Provision the production MyID credentials
+issued for `api.myid.uz` (`MYID_CLIENT_ID`, `MYID_CLIENT_SECRET`,
+`MYID_CLIENT_HASH_ID`, `MYID_CLIENT_HASH`) with `MYID_ENVIRONMENT=production`
+and `MYID_DRIVER=myid`. Note the default when `MYID_DRIVER` is unset is `null`,
+which throws 503 `identity.disabled` — and `fake` refuses to run in production
+at all. Confirm which is live with:
+```bash
+php artisan tinker --execute="dump(config('services.myid.driver'), config('services.myid.environment'), config('services.myid.base_url'), substr((string)config('services.myid.client_id'),0,6));"
+```
+
+**(b) Backend — stop laundering the provider's auth failure as ours.** In
+`MyIdGateway`, fold upstream 401/403 into 502. A 401 on this API must mean "the
+caller's bearer is dead" and nothing else, or every client is forced to guess:
+```php
+status: $response->status() >= 500 || in_array($response->status(), [401, 403], true)
+    ? 502 : $response->status(),
+```
+
+**(c) Backend — bust the cached provider token on a downstream 401.**
+`MyIdGateway::accessToken` caches the provider token for `expires_in - 60` and
+never invalidates it, so one stale token 401s **every user** for the whole TTL
+with no self-recovery. Add `Cache::forget($cacheKey)` and retry once.
+
+**Already shipped on our side (build 49):** the client no longer treats a 401
+that carries a non-`unauthenticated` code as a session expiry — it surfaces the
+server's code on the step that failed instead. That stops the wrongful logout
+and makes the next occurrence diagnosable, but it does **not** make MyID work;
+(a) is still required.
+
+**The diagnostic that settles which trigger it is** — the rows are already on
+disk, no reproduction needed:
+```sql
+SELECT id, response_type, endpoint, http_status, received_at, response_payload
+FROM my_id_responses ORDER BY id DESC LIMIT 30;
+```
+`access_token_failed` + 401 on `/api/v1/auth/clients/access-token` → credentials
+(a). `session_failed` / `verification_data_failed` + 401 → stale cached token (c).
+
 ## P0-2 — Sync the legal terms document on production
 
 Production `GET /legal/required?context=auth` still serves version

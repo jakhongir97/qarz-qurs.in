@@ -5,7 +5,7 @@
 - App Store ID: `6758552312`
 - Bundle ID: `uz.qarz-qrus.in`
 - Version: `1.0.0`
-- Build: `49`
+- Build: `50`
 - Minimum iOS: `16.0`
 - Devices: iPhone
 - Primary category: Finance (owner must confirm)
@@ -360,12 +360,12 @@ gates are checked by hand in ASC.
   set that must be removed there.
 - [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
   Reduce Motion, contrast, and MyID hardware checks.
-- [ ] Build `49` finished Apple processing and is selected for version `1.0.0`.
+- [ ] Build `50` finished Apple processing and is selected for version `1.0.0`.
   (Build `45` was the previously processed binary; it predates the UGC
   remediations and must not be the one submitted.)
-- [ ] Build `49` is testing in the internal `Friends` and external `People`
+- [ ] Build `50` is testing in the internal `Friends` and external `People`
   groups with automatic tester notifications enabled.
-- [ ] Build `49` passes a TestFlight real-device smoke test — including one
+- [ ] Build `50` passes a TestFlight real-device smoke test — including one
   report submitted end-to-end and one block/unblock against production.
 
 `ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and

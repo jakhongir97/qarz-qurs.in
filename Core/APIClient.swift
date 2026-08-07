@@ -331,6 +331,27 @@ class APIClient: ObservableObject {
         #endif
 
         if httpResponse.statusCode == 401 {
+            // Whose 401 is this? Only our own authenticator's means the bearer is
+            // dead. Laravel renders that one as `{"message":"Unauthenticated.",
+            // "code":"unauthenticated"}` — verified byte-identical on prod and dev.
+            //
+            // A 401 carrying any OTHER code came from an upstream service whose
+            // status the API re-emits verbatim: `MyIdGateway` maps everything
+            // below 500 straight through, and MyID answers 401 to every
+            // credential problem OUR SERVER has with it — wrong or unprovisioned
+            // `MYID_CLIENT_ID`/`SECRET`, or a stale cached provider token. Tearing
+            // the session down for those signed the user out, wiped the Keychain
+            // and reset onboarding to the phone screen because a foreign service
+            // rejected credentials the user does not own and cannot fix. It also
+            // destroyed the evidence: the failing step showed nothing at all.
+            let payload = serverErrorPayload(
+                response: httpResponse,
+                data: data,
+                sentCorrelationID: preparedRequest.correlationID
+            )
+            guard payload.code == nil || payload.code == "unauthenticated" else {
+                throw APIError.serverError(payload)
+            }
             guard tokenStore.isCurrentSession(preparedRequest.session),
                   tokenStore.clearToken(ifMatches: preparedRequest.session.token) else {
                 throw APIError.staleSession
