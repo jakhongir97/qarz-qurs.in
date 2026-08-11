@@ -15,6 +15,12 @@ struct AuthMyIDDetailsView: View {
     /// Send Code there spent another SMS from the hourly allowance. When this is
     /// wired the chevron asks first and then really does start over.
     var onRestart: (() -> Void)? = nil
+    /// Signup's "verify later" from this very step
+    /// (`AuthViewModel.skipMyIDBeforeSession`): the consent tick is posted as a
+    /// real acceptance row on the phone-only token first, so the skipped session
+    /// can never land behind a legal gate. Only the signup flow passes this; the
+    /// post-login verification sheet leaves it nil and keeps its own dismissal.
+    var onSkip: (() -> Void)? = nil
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focusedField: MyIDDetailsField?
     @State private var birthDateText = ""
@@ -237,29 +243,44 @@ struct AuthMyIDDetailsView: View {
                 await viewModel.loadRequiredLegalDocuments()
             }
         } bottom: { metrics in
-            // Deliberately one button. Identity is what unlocks acting on money
-            // rather than what unlocks the app, so "verify later" is a real product
-            // position — but it cannot be taken from *this* screen, and there is no
-            // client-side way to make it safe here.
-            //
-            // Continue is the call that posts `accepted_legal_documents`, and that
-            // call is the only writer of a `LegalAcceptance` row
-            // (`CreateMyIdSessionController.php:28-31,52-59`). `POST /legal/acceptances`
-            // is inside `identity.verified` (`routes/api.php:163-165`), so a
-            // phone-only token cannot record consent by any other route. Skipping
-            // from in front of Continue therefore produces an authenticated session
-            // whose `/me` answers `acceptance_required: true`, which covers the
-            // window with `LegalReacceptanceView` — whose Accept posts the one route
-            // that session can never call. The offer moves to step 4, on the far
-            // side of the 201 (`AuthViews`, `AuthViewModel.canSkipMyIDForNow`); the
-            // exit from here stays the chevron's start-over.
-            AuthPrimaryButton(
-                title: "continue".localized,
-                isLoading: viewModel.isLoading,
-                isEnabled: viewModel.canStartMyIDSession,
-                metrics: metrics,
-                action: startMyID
-            )
+            VStack(spacing: AppSpacing.small) {
+                // Continue posts `accepted_legal_documents` inside
+                // `POST /auth/myid/session` and starts identity verification; the
+                // passport fields are required for it and only for it.
+                AuthPrimaryButton(
+                    title: "continue".localized,
+                    isLoading: viewModel.isLoading,
+                    isEnabled: viewModel.canStartMyIDSession
+                        && !viewModel.isRecordingPreSessionAcceptance,
+                    metrics: metrics,
+                    action: startMyID
+                )
+
+                // "Verify later", from this very step. Historically forbidden here
+                // because `POST /legal/acceptances` lived inside `identity.verified`
+                // and a skipped session landed behind a legal gate it could never
+                // satisfy. Since wepay `94a45d0` that route is plain `auth:sanctum`,
+                // so Skip records the ticked documents on the phone-only token
+                // first and only then completes onboarding
+                // (`AuthViewModel.skipMyIDBeforeSession`). The passport fields stay
+                // reachable but are NOT required to leave: identity unlocks acting
+                // on money, not the app. Hidden — not disabled — while the terms
+                // fetch has failed: with nothing postable and nothing vouched, the
+                // retry above is the only honest affordance.
+                if let onSkip, viewModel.canSkipMyIDBeforeSession {
+                    AuthSecondaryButton(
+                        title: "skip_for_now".localized,
+                        metrics: metrics,
+                        action: onSkip
+                    )
+                    .disabled(viewModel.isLoading || viewModel.isRecordingPreSessionAcceptance)
+                    .opacity(
+                        viewModel.isLoading || viewModel.isRecordingPreSessionAcceptance
+                            ? 0.55
+                            : 1
+                    )
+                }
+            }
         }
         .onAppear {
             syncInputFields()

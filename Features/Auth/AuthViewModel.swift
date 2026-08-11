@@ -28,16 +28,13 @@ class AuthViewModel: ObservableObject {
     /// by that one controller (`CreateMyIdSessionController.php:28-31,52-59,71-79`)
     /// and echoed back in `data.legal.accepted_documents`.
     ///
-    /// Nothing else in THIS flow records it, but that is now a product choice
-    /// rather than a technical wall. `POST /legal/acceptances` moved off the MyID
-    /// boundary in §0.0.1 and is plain phone-authenticated, so a phone-only token
-    /// can write the row directly — the old reasoning here ("no order of client
-    /// calls writes the row without MyID starting") is dead, and `skipMyIDForNow`
-    /// further down this file already states the corrected version.
-    ///
-    /// The flag stays set only by the `POST /auth/myid/session` 201 because that
-    /// is the only call this onboarding makes; wiring the standalone POST is what
-    /// would unlock Skip at step 3. Read by `canSkipMyIDForNow`.
+    /// `POST /legal/acceptances` moved off the MyID boundary in §0.0.1 and is
+    /// plain phone-authenticated, so a phone-only token can write the row
+    /// directly — which is exactly what `skipMyIDBeforeSession` does: step 3's
+    /// Skip posts the ticked documents on the standalone route and sets this on
+    /// the 2xx. So there are now TWO writers — the `myid/session` 201 and the
+    /// standalone POST — and both mean the same thing: the server holds the row.
+    /// Read by `canSkipMyIDForNow`.
     @Published private(set) var hasServerRecordedLegalAcceptance: Bool = false
 
     /// The agreement the welcome screen shows, before a phone number is typed.
@@ -58,6 +55,11 @@ class AuthViewModel: ObservableObject {
     /// `loadRequiredLegalDocuments`. Also what the step renders its "Loading
     /// terms…" row from, so that row now means this request and only this one.
     @Published private(set) var isLoadingLegalDocuments: Bool = false
+    /// In flight for step 3's pre-session Skip — the standalone
+    /// `POST /legal/acceptances`. Its own flag, not `isLoading`, so Continue does
+    /// not spin for a request the user asked Skip to make; both bottom buttons
+    /// disable off either flag.
+    @Published private(set) var isRecordingPreSessionAcceptance: Bool = false
     /// Bumped by every reset that empties `requiredLegalDocuments`, so a fetch
     /// still in flight across a sign-out or a start-over cannot land its documents
     /// — possibly another user's — into the state that reset just cleared. The
@@ -488,6 +490,16 @@ class AuthViewModel: ObservableObject {
     /// that could be missing and no gate that can be raised.
     var canSkipMyIDForNow: Bool {
         hasServerRecordedLegalAcceptance || (requiredLegalDocuments.isEmpty && acceptedLegalTerms)
+    }
+
+    /// Whether step 3 may offer its pre-session Skip. Wider than
+    /// `canSkipMyIDForNow` by exactly one state: documents are on screen and
+    /// ticked but no server row exists yet — `skipMyIDBeforeSession` writes the
+    /// row itself before handing over, so the tick is enough here. The
+    /// failed-fetch state (empty list, tick off) still refuses: there is nothing
+    /// to post and nothing to vouch that consent was ever shown.
+    var canSkipMyIDBeforeSession: Bool {
+        canSkipMyIDForNow || (acceptedLegalTerms && !requiredLegalDocuments.isEmpty)
     }
 
     var canRequestOTP: Bool {
@@ -1123,6 +1135,64 @@ class AuthViewModel: ObservableObject {
     /// say not to tap "Skip for now" and must carry an identity that passes
     /// verification (a reviewer cannot pass real MyID — it wants an Uzbek
     /// passport and a liveness scan).
+    /// Step 3's Skip: records the consent tick as a real `LegalAcceptance` row
+    /// FIRST — the standalone `POST /legal/acceptances` is plain
+    /// `auth:sanctum` since wepay `94a45d0`, so the phone-only token in hand can
+    /// write it — and only then hands over to `skipMyIDForNow`. The order is the
+    /// whole design: the row must exist before the session does, or the first
+    /// screen of the skipped session is a legal gate (the old ONB-4 dead end).
+    ///
+    /// On failure nothing moves: the error renders inline on step 3 and the
+    /// person still holds a working flow (Continue, retry, or start over).
+    /// A resumed onboarding whose earlier launch already got a `myid/session`
+    /// 201 re-posts the same documents — the acceptance route tolerates
+    /// re-acceptance (it is the same call the in-app legal gate repeats), so the
+    /// worst case is a duplicate row vouching for the same consent.
+    ///
+    /// The no-documents deployment (`canSkipMyIDForNow`'s second arm) posts
+    /// nothing: there is no row the session could be missing.
+    func skipMyIDBeforeSession(appState: AppState) async {
+        guard case .onboarding = appState.sessionState else { return }
+        guard !isRecordingPreSessionAcceptance, !isLoading else { return }
+
+        // Already safe to skip — the server holds the row, or published no
+        // agreement at all. Nothing to post.
+        if canSkipMyIDForNow {
+            skipMyIDForNow(appState: appState)
+            return
+        }
+
+        // The remaining eligible state: server-fetched documents on screen with
+        // the tick on. Only that list is postable — the bundled offline copy's
+        // placeholder hash would be refused (`size:64`) and deliberately never
+        // maps into a request body.
+        guard acceptedLegalTerms, !requiredLegalDocuments.isEmpty else { return }
+
+        isRecordingPreSessionAcceptance = true
+        errorMessage = nil
+        defer { isRecordingPreSessionAcceptance = false }
+
+        do {
+            let request = LegalAcceptanceRequest(
+                acceptedLegalDocuments: requiredLegalDocuments.map(\.acceptedRequest)
+            )
+            try await apiClient.requestVoid(.legalAcceptances, method: "POST", body: request)
+        } catch {
+            // Inline on step 3, never a fall-through into a session that would
+            // greet the user with the gate this POST exists to prevent.
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            return
+        }
+
+        // The row exists; the on-device pre-auth tick has done its job (same
+        // cleanup the `myid/session` 201 performs, for the same reason).
+        PreAuthLegalAcceptanceStore.clear()
+        legalTermsAcceptedBeforeSignIn = false
+        hasServerRecordedLegalAcceptance = true
+        Analytics.track("auth_legal_accepted_pre_session")
+        skipMyIDForNow(appState: appState)
+    }
+
     func skipMyIDForNow(appState: AppState) {
         guard case .onboarding = appState.sessionState else { return }
         // The load-bearing precondition, not a formality: skipping before the

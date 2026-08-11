@@ -27,22 +27,25 @@ struct RequestOTPView: View {
                     Step2PhoneCodeView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 3 {
-                    // No skip on this step, and `AuthMyIDDetailsView` no longer takes
-                    // one. Step 3 is the screen *before* `POST /auth/myid/session`,
-                    // and that request is the only thing in the product that turns
-                    // the consent tick into a `LegalAcceptance` row
-                    // (`CreateMyIdSessionController.php:28-31`; `POST /legal/acceptances`
-                    // is inside `identity.verified`, `routes/api.php:163-165`).
-                    // Skipping from here lands an authenticated session whose `/me`
-                    // says `acceptance_required: true`, which raises
-                    // `LegalReacceptanceView` over the window — whose Accept posts the
-                    // very route that session cannot call. The exit from step 3 stays
-                    // what it was: start over from the number.
+                    // Skip exists HERE, before the passport form. It used to be
+                    // impossible: `POST /legal/acceptances` sat inside
+                    // `identity.verified`, so only the `myid/session` 201 could
+                    // write the acceptance row and a step-3 skip stranded the
+                    // session behind a legal gate it could never satisfy. Since
+                    // wepay `94a45d0` the route is plain `auth:sanctum`, so
+                    // `skipMyIDBeforeSession` posts the ticked documents on the
+                    // phone-only token first and completes onboarding only on the
+                    // 2xx — a failure stays on this step, inline. The passport
+                    // fields remain required for Continue (they feed MyID) and
+                    // for nothing else.
                     AuthMyIDDetailsView(
                         viewModel: viewModel,
                         step: 3,
                         totalSteps: 6,
-                        onRestart: viewModel.restartVerificationFromPhone
+                        onRestart: viewModel.restartVerificationFromPhone,
+                        onSkip: {
+                            Task { await viewModel.skipMyIDBeforeSession(appState: appState) }
+                        }
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 4 {

@@ -7,13 +7,13 @@ import Foundation
 /// App Review guideline 1.2 requires the agreement to be presented *before*
 /// registering or logging in, but nothing in the auth handshake can carry the
 /// answer forward: `POST /auth/verify-otp` validates exactly `phone`, `otp`,
-/// `code` (`VerifyPhoneOtpController.php:16-20`), and `POST /legal/acceptances`
-/// sits inside the `identity.verified` group (`routes/api.php:79-81`), i.e.
-/// behind MyID — the phone-only bearer that `verify-otp` mints cannot reach it.
-/// The one route that accepts the triple with a phone-only token is
-/// `POST /auth/myid/session` (`CreateMyIdSessionController.php:26-29,52-59`),
-/// one step further on. So the tick is parked here, survives the relaunch that
-/// an SMS round trip invites, and is redeemed on step 3.
+/// `code` (`VerifyPhoneOtpController.php:16-20`) — no acceptance rides it. So
+/// the tick is parked here, survives the relaunch that an SMS round trip
+/// invites, and is redeemed on step 3, where either write-path records it for
+/// real: `POST /auth/myid/session` carries it into MyID, or the step-3 Skip
+/// posts it standalone to `POST /legal/acceptances` (plain `auth:sanctum` since
+/// wepay `94a45d0` — a phone-only bearer reaches it;
+/// `AuthViewModel.skipMyIDBeforeSession`).
 struct PreAuthLegalAcceptance: Codable, Hashable {
     let code: String
     let version: String

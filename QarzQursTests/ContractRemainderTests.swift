@@ -199,17 +199,17 @@ final class ContractRemainderTests: XCTestCase {
     // MARK: - "Skip for now" must not outrun the legal acceptance
 
     /// The consent tick — on the welcome gate or on step 3 — is client-side state
-    /// until `POST /auth/myid/session` carries it in `accepted_legal_documents`;
-    /// that controller is the only writer of a `LegalAcceptance` row
-    /// (`CreateMyIdSessionController.php:28-31,52-59,71-79`). `POST /legal/acceptances`
-    /// exists for exactly this job and is inside `identity.verified`
-    /// (`routes/api.php:163-165`), which a phone-only token can never satisfy.
+    /// until a server row exists. Two calls can write one: `POST /auth/myid/session`
+    /// carries it in `accepted_legal_documents`
+    /// (`CreateMyIdSessionController.php:28-31,52-59,71-79`), and the standalone
+    /// `POST /legal/acceptances` — plain `auth:sanctum` since wepay `94a45d0`, which
+    /// is what `skipMyIDBeforeSession` posts from step 3.
     ///
-    /// So skipping before that 201 mints an authenticated session whose `/me` answers
-    /// `acceptance_required: true` (`GetUserLegalStatusAction.php:34-41` — no row was
-    /// ever written), which covers the window with `LegalReacceptanceView`; its Accept
-    /// posts the 403 route, forever. A permanently unusable install whose only exit is
-    /// the MyID the person just said they could not do.
+    /// The invariant under test: the *plain* `skipMyIDForNow` still refuses while
+    /// the tick exists only on the device. A session minted before any row exists
+    /// greets the user with `LegalReacceptanceView` as its first screen — no longer
+    /// a permanent 403 wall, but still the wrong front door; the step-3 path must
+    /// go through `skipMyIDBeforeSession`, which writes the row first.
     @MainActor
     func testSkipIsRefusedWhileTheAcceptanceExistsOnlyOnTheDevice() throws {
         let context = try SkipGateContext()
@@ -322,6 +322,101 @@ final class ContractRemainderTests: XCTestCase {
         XCTAssertFalse(context.appState.isOnboardingComplete)
     }
 
+    // MARK: - Step-3 skip: the acceptance row is written first
+
+    /// The pre-session path in full: with documents on screen and the tick on —
+    /// and the passport fields EMPTY, because skipping never requires them — Skip
+    /// posts the server-fetched document triple on the phone-only token, marks the
+    /// row recorded, and completes onboarding.
+    @MainActor
+    func testStepThreeSkipPostsTheAcceptanceThenSignsIn() async throws {
+        let context = try SkipGateContext(legalAcceptancesStatus: 201)
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        viewModel.requiredLegalDocuments = [try Self.legalDocument()]
+        viewModel.acceptedLegalTerms = true
+        viewModel.currentStep = 3
+
+        XCTAssertFalse(viewModel.canSkipMyIDForNow)
+        XCTAssertTrue(viewModel.canSkipMyIDBeforeSession)
+
+        await viewModel.skipMyIDBeforeSession(appState: context.appState)
+
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertTrue(viewModel.hasServerRecordedLegalAcceptance)
+        XCTAssertTrue(context.appState.isOnboardingComplete)
+
+        let bodies = context.requestLog.bodies(forPathSuffix: "/legal/acceptances")
+        XCTAssertEqual(bodies.count, 1)
+        let json = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: XCTUnwrap(bodies.first)) as? [String: Any]
+        )
+        let documents = try XCTUnwrap(json["accepted_legal_documents"] as? [[String: Any]])
+        XCTAssertEqual(documents.count, 1)
+        XCTAssertEqual(documents.first?["code"] as? String, "terms_of_service")
+        XCTAssertEqual(documents.first?["version"] as? String, "2026-08-01")
+        XCTAssertEqual((documents.first?["content_hash"] as? String)?.count, 64)
+    }
+
+    /// A refused POST goes nowhere: the error renders inline on step 3, the
+    /// documents and tick survive for a retry, and no session is minted — the
+    /// old ONB-4 dead end (skip first, gate forever after) must stay impossible.
+    @MainActor
+    func testStepThreeSkipFailureStaysOnStepThree() async throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        viewModel.requiredLegalDocuments = [try Self.legalDocument()]
+        viewModel.acceptedLegalTerms = true
+        viewModel.currentStep = 3
+
+        await viewModel.skipMyIDBeforeSession(appState: context.appState)
+
+        XCTAssertNotNil(viewModel.errorMessage)
+        XCTAssertFalse(viewModel.hasServerRecordedLegalAcceptance)
+        XCTAssertFalse(context.appState.isOnboardingComplete)
+        XCTAssertEqual(context.appState.onboardingResumeStep, 3)
+        XCTAssertFalse(viewModel.requiredLegalDocuments.isEmpty)
+        XCTAssertTrue(viewModel.acceptedLegalTerms)
+    }
+
+    /// The preserved second arm: a deployment that publishes no agreement posts
+    /// nothing — there is no row the session could be missing — and skips clean.
+    @MainActor
+    func testStepThreeSkipWithNoAgreementPostsNothing() async throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        viewModel.requiredLegalDocuments = []
+        viewModel.acceptedLegalTerms = true
+        viewModel.currentStep = 3
+
+        await viewModel.skipMyIDBeforeSession(appState: context.appState)
+
+        XCTAssertTrue(context.appState.isOnboardingComplete)
+        XCTAssertFalse(context.requestLog.paths.contains { $0.hasSuffix("/legal/acceptances") })
+    }
+
+    /// The failed-fetch state (empty list, tick off) refuses the pre-session skip
+    /// exactly as it refuses the plain one: nothing is postable and nothing vouches
+    /// that any agreement was ever shown.
+    @MainActor
+    func testStepThreeSkipRefusedAfterFailedFetch() async throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+        let viewModel = AuthViewModel(apiClient: context.client, tokenStore: context.tokenStore)
+        viewModel.requiredLegalDocuments = []
+        viewModel.acceptedLegalTerms = false
+        viewModel.currentStep = 3
+
+        XCTAssertFalse(viewModel.canSkipMyIDBeforeSession)
+
+        await viewModel.skipMyIDBeforeSession(appState: context.appState)
+
+        XCTAssertFalse(context.appState.isOnboardingComplete)
+        XCTAssertFalse(context.requestLog.paths.contains { $0.hasSuffix("/legal/acceptances") })
+    }
+
     // MARK: - Helpers
 
     private static func legalDocument() throws -> LegalDocument {
@@ -345,7 +440,8 @@ final class ContractRemainderTests: XCTestCase {
 /// A half-built onboarding session for the skip-gate tests: an isolated defaults
 /// suite, an in-memory token store, an `AppState` already inside `.onboarding` on a
 /// phone-only token, and a transport that answers `POST /auth/myid/session` with the
-/// §2.5 201 and refuses everything else.
+/// §2.5 201, `POST /legal/acceptances` with the status a test chose (default: the
+/// shared refusal), and refuses everything else.
 ///
 /// The refusal is a 500 on purpose. A signed-in `AppState` fires `/me`, `/enums` and
 /// a capabilities refresh in the background, and none of them may decide these
@@ -356,22 +452,33 @@ private final class SkipGateContext {
     let tokenStore: SkipGateTokenStore
     let client: APIClient
     let appState: AppState
+    let requestLog = SkipGateRequestLog()
     private let suiteName: String
 
-    init() throws {
+    init(legalAcceptancesStatus: Int = 500) throws {
         let suiteName = "SkipLegalGateTests.\(UUID().uuidString)"
         self.suiteName = suiteName
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
 
         let tokenStore = SkipGateTokenStore(token: nil)
         self.tokenStore = tokenStore
+        let requestLog = self.requestLog
         client = APIClient(tokenStore: tokenStore) { request in
             let path = request.url?.path ?? ""
+            requestLog.record(path: path, body: request.httpBody)
             let isMyIDSession = path.hasSuffix("/auth/myid/session")
+            let statusCode: Int
+            if isMyIDSession {
+                statusCode = 201
+            } else if path.hasSuffix("/legal/acceptances") {
+                statusCode = legalAcceptancesStatus
+            } else {
+                statusCode = 500
+            }
             let response = try XCTUnwrap(
                 HTTPURLResponse(
                     url: try XCTUnwrap(request.url),
-                    statusCode: isMyIDSession ? 201 : 500,
+                    statusCode: statusCode,
                     httpVersion: nil,
                     headerFields: nil
                 )
@@ -412,6 +519,32 @@ private let skipGateMyIDSessionJSON = """
     "client_hash_id":"hash-id","client_hash":"hash","environment":"debug",
     "expires_in_seconds":600}}}
 """
+
+/// Path/body capture for the stub transport. Its own lock-guarded class because
+/// the `dataLoader` closure is not main-actor isolated and may be called from
+/// background continuations.
+private final class SkipGateRequestLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [(path: String, body: Data?)] = []
+
+    func record(path: String, body: Data?) {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.append((path, body))
+    }
+
+    var paths: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.map(\.path)
+    }
+
+    func bodies(forPathSuffix suffix: String) -> [Data] {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.filter { $0.path.hasSuffix(suffix) }.compactMap(\.body)
+    }
+}
 
 private final class SkipGateTokenStore: SessionTokenStore {
     private var token: String?
