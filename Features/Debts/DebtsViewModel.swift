@@ -290,6 +290,11 @@ class DebtsViewModel: ObservableObject {
             let debtIds = Set(refreshedDebts.map(\.id))
             draftAmountFallbackByDebtId = draftAmountFallbackByDebtId.filter { debtIds.contains($0.key) }
             isLoading = false
+            if request.decision == .accept {
+                // The same POST also carries reject; only a signed agreement is
+                // a completed loop.
+                ReviewPromptCoordinator.shared.noteCompletedLoop(.agreementSigned)
+            }
             return true
         } catch {
             isLoading = false

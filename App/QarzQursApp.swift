@@ -249,6 +249,36 @@ private struct RootView: View {
         rootContent
             .environmentObject(appState)
             .environment(\.authLaunchAnimationActive, showLaunch)
+            .reviewPromptHost()
+            .task { installReviewPromptMomentProvider() }
+    }
+
+    /// The review prompt's "is this a safe moment" answer, computed live at
+    /// evaluation time. Mirrors the push-primer suppression set: launch overlay,
+    /// app lock, legal gate, identity sheet and onboarding each own the window
+    /// while they are up, and a rating dialog behind any of them is wasted (iOS
+    /// budgets ~3 per year). The closure captures reference types only, so the
+    /// values are read when a trigger fires, not when the provider is installed.
+    private func installReviewPromptMomentProvider() {
+        ReviewPromptCoordinator.shared.installMomentProvider { [weak appState] in
+            guard let appState else {
+                return .init(isSafeSurface: false, isSheetPresented: true)
+            }
+            let isFaceIDEnabled = UserDefaults.standard.bool(forKey: AppPreferenceKey.faceIDEnabled)
+            let isLocked = AppLockManager.shared.shouldProtectAuthenticatedContent(
+                isLoggedIn: appState.isOnboardingComplete,
+                isFaceIDEnabled: isFaceIDEnabled
+            )
+            return .init(
+                isSafeSurface: appState.isLoggedIn
+                    && appState.shouldShowMainTabs
+                    && !appState.requiresLegalAcceptance
+                    && appState.identityVerificationRequest == nil
+                    && !appState.isLaunchHeroActive
+                    && !isLocked,
+                isSheetPresented: ReviewPromptCoordinator.isAnySheetPresented()
+            )
+        }
     }
 
     var body: some View {

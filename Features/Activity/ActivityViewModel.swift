@@ -610,6 +610,13 @@ class ActivityViewModel: ObservableObject {
             inboxStore?.adoptCashPaymentRequests([response.data])
             Analytics.track("cash_payment_request_updated")
             AppHaptics.success()
+            if action == .confirm, response.data.confirmedPaymentId != nil {
+                // Only a confirm that actually applied money completes a loop —
+                // this branch also serves .dispute/.cancel, and a confirm can
+                // apply nothing (`confirmed_payment_id` null). Neither is a
+                // moment to ask for five stars.
+                ReviewPromptCoordinator.shared.noteCompletedLoop(.cashConfirmed)
+            }
             return response.data
         } catch {
             cashPaymentErrorMessage = ErrorMessageResolver.visibleMessage(for: error)

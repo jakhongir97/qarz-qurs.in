@@ -22,10 +22,12 @@ struct PushPermissionPrimerSheet: View {
     let onEnable: () -> Void
     let onDecline: () -> Void
 
+    // Only promises the app can keep: no due-date reminder exists anywhere in
+    // the product yet, so that bullet is gone until the backend reminder job
+    // ships — and returns in the same commit that turns it on.
     private static let points = [
         "auth_push_rationale_point_confirmations",
         "auth_push_rationale_point_requests",
-        "auth_push_rationale_point_reminders",
     ]
 
     var body: some View {

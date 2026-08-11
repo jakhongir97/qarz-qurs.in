@@ -97,6 +97,7 @@
 		6D1AE772F93F1A9FCD6FC840 /* PayFlowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A422970D4D336BF701077D88 /* PayFlowSupport.swift */; };
 		6D1DFE9CA084F40819C84851 /* DebtDetailSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63B4B170D88F7886E2BD7E82 /* DebtDetailSections.swift */; };
 		EA79F21BE7044DED8360D3DF /* APIClientHeaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF6B1B43068499187806D24 /* APIClientHeaders.swift */; };
+		E3D6F1C985E1C59C74CA1EB0 /* ReviewPromptCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE8940DB46D3D799E3E28A5 /* ReviewPromptCoordinator.swift */; };
 		6E8FB53020892859A88FA970 /* AppLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A36215C39F58B10EDEF46B0 /* AppLockManager.swift */; };
 		6E9F68D5F1EAD18421EA906E /* SessionTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36494E1289AAC41364A1A649 /* SessionTokenStore.swift */; };
 		702FCBB0EA9EECB261CB25F6 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDF758CFE4DB771F22A26623 /* ProfileView.swift */; };
@@ -224,6 +225,7 @@
 		14D8D0CD284F4515804672FE /* AgreementDocumentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8936FEB9223F458082246229 /* AgreementDocumentCard.swift */; };
 		BD9951C043DAEF7E295AB2E3 /* AgreementEntryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */; };
 		F7E7D1280573706F58D126BB /* HandoffCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986F6B694608585E91E0812F /* HandoffCompletionTests.swift */; };
+		304D8BDE0C079966593AD5EC /* ReviewPromptCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38BF1A3F51370191B477AA8B /* ReviewPromptCoordinatorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -279,6 +281,7 @@
 		250F0E95AB3D7ABCC5D8F9A2 /* AuthScaffold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthScaffold.swift; sourceTree = "<group>"; };
 		2722F020FA7A59EB754BFB55 /* ContactsViewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsViewSupport.swift; sourceTree = "<group>"; };
 		5EF6B1B43068499187806D24 /* APIClientHeaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClientHeaders.swift; sourceTree = "<group>"; };
+		1FE8940DB46D3D799E3E28A5 /* ReviewPromptCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPromptCoordinator.swift; sourceTree = "<group>"; };
 		2A36215C39F58B10EDEF46B0 /* AppLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockManager.swift; sourceTree = "<group>"; };
 		2ACA19310A4C6722C6CCC315 /* BalanceSectionHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceSectionHeader.swift; sourceTree = "<group>"; };
 		2AD6D1BA82EA6F3C6FF3948F /* GroupDetailChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailChatView.swift; sourceTree = "<group>"; };
@@ -462,6 +465,7 @@
 		8936FEB9223F458082246229 /* AgreementDocumentCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementDocumentCard.swift; sourceTree = "<group>"; };
 		A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementEntryButton.swift; sourceTree = "<group>"; };
 		986F6B694608585E91E0812F /* HandoffCompletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoffCompletionTests.swift; sourceTree = "<group>"; };
+		38BF1A3F51370191B477AA8B /* ReviewPromptCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPromptCoordinatorTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -621,6 +625,7 @@
 				3817ADCFD62DE914EC12546C /* APIClient.swift */,
 				927F8EF89FA11A34C26F0E15 /* APIEndpoints.swift */,
 				5EF6B1B43068499187806D24 /* APIClientHeaders.swift */,
+				1FE8940DB46D3D799E3E28A5 /* ReviewPromptCoordinator.swift */,
 				2A36215C39F58B10EDEF46B0 /* AppLockManager.swift */,
 				E7F3F6C79CD8F9481C79895D /* AppPreferences.swift */,
 				18DD45966610D12AA858F644 /* CurrencyDisplaySupport.swift */,
@@ -764,6 +769,7 @@
 				A30000000000000000000002 /* AuditFixesTests.swift */,
 				B50000000000000000000002 /* BackendContractHardeningTests.swift */,
 				986F6B694608585E91E0812F /* HandoffCompletionTests.swift */,
+				38BF1A3F51370191B477AA8B /* ReviewPromptCoordinatorTests.swift */,
 			);
 			path = QarzQursTests;
 			sourceTree = "<group>";
@@ -1052,6 +1058,7 @@
 				7B88D130072F804C0EDF47D8 /* AddMembersView.swift in Sources */,
 				B9A98D0B5B42A1AC556B9F5F /* AppEnumsModels.swift in Sources */,
 				EA79F21BE7044DED8360D3DF /* APIClientHeaders.swift in Sources */,
+				E3D6F1C985E1C59C74CA1EB0 /* ReviewPromptCoordinator.swift in Sources */,
 				6E8FB53020892859A88FA970 /* AppLockManager.swift in Sources */,
 				07E5A654259861DEF08B8C46 /* AppPreferences.swift in Sources */,
 				CA6C14795070D3B950F4AD38 /* AppState.swift in Sources */,
@@ -1232,6 +1239,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F7E7D1280573706F58D126BB /* HandoffCompletionTests.swift in Sources */,
+				304D8BDE0C079966593AD5EC /* ReviewPromptCoordinatorTests.swift in Sources */,
 				072BD2E8027354E640CA0372 /* PairThreadModerationTests.swift in Sources */,
 				EAA92912FBCF555499B64BE3 /* ModerationTests.swift in Sources */,
 				A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */,

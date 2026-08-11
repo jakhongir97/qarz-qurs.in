@@ -1143,7 +1143,6 @@
 "auth_push_rationale_subtitle" = "Уведомления — единственный способ связаться с вами, когда приложение закрыто. Это можно изменить позже в профиле.";
 "auth_push_rationale_point_confirmations" = "Когда кто-то подтверждает переданные вами наличные";
 "auth_push_rationale_point_requests" = "Когда друг просит подтвердить долг или расход";
-"auth_push_rationale_point_reminders" = "Когда наступает срок платежа, который вам должны";
 "auth_push_rationale_enable" = "Включить уведомления";
 "auth_push_rationale_decline" = "Не сейчас";
 "debt_direction_lend_to" = "%1$@ будет должен(-на): %2$@";

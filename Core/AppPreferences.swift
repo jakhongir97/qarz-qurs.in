@@ -12,6 +12,11 @@ enum AppPreferenceKey {
     /// affordance: with 76 supported currencies a flat list is a scroll-hunt, so
     /// the picker pins the handful this person really uses above it.
     static let recentCurrencyCodes = "recent_currency_codes"
+    /// Review-prompt bookkeeping (`ReviewPromptCoordinator`): the marketing
+    /// version last prompted on, and the Unix timestamps of the prompts inside
+    /// the rolling 365-day window. Unset means never prompted — no bootstrap seed.
+    static let reviewPromptLastVersion = "review_prompt_last_version"
+    static let reviewPromptDates = "review_prompt_request_dates"
 }
 
 enum AppPreferenceDefaults {

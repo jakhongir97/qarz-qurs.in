@@ -165,6 +165,9 @@ final class ExpenseReviewFlow: ObservableObject {
             pending = nil
             reviewedFields = nil
             isPresentingTerms = false
+            // Sits inside the success block, so a silent re-mint (which returns
+            // false below with `reminted` set) never counts as a completed loop.
+            ReviewPromptCoordinator.shared.noteCompletedLoop(.expenseReviewCompleted)
             return true
         }
 

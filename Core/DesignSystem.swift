@@ -854,9 +854,17 @@ struct AppErrorBanner: View {
         // tapped again. Announcing from the one error surface covers every screen
         // that uses it at once. `AppAccessibility.announce` no-ops when VoiceOver
         // is off, so this costs nothing for everyone else.
-        .onAppear { AppAccessibility.announce(message) }
+        //
+        // The review-prompt note rides the same choke point for the same reason:
+        // this is the one surface every failure crosses, so "an error banner is
+        // on screen" is knowable app-wide from here alone.
+        .onAppear {
+            AppAccessibility.announce(message)
+            ReviewPromptCoordinator.shared.noteErrorBanner()
+        }
         .onChange(of: message) { newMessage in
             AppAccessibility.announce(newMessage)
+            ReviewPromptCoordinator.shared.noteErrorBanner()
         }
     }
 

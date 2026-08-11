@@ -1359,7 +1359,6 @@
 "auth_push_rationale_subtitle" = "Ilova yopiq boʻlganda siz bilan bogʻlanishimizning yagona yoʻli — bildirishnomalar. Buni keyinroq Profilda oʻzgartirishingiz mumkin.";
 "auth_push_rationale_point_confirmations" = "Kimdir siz bergan naqd pulni tasdiqlaganda";
 "auth_push_rationale_point_requests" = "Doʻstingiz qarz yoki xarajatni tasdiqlashingizni soʻraganda";
-"auth_push_rationale_point_reminders" = "Sizga qaytarilishi kerak boʻlgan toʻlov muddati kelganda";
 "auth_push_rationale_enable" = "Bildirishnomalarni yoqish";
 "auth_push_rationale_decline" = "Hozir emas";
 "debt_direction_lend_to" = "%1$@ %2$@ ga qarzdor boʻladi";

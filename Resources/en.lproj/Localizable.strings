@@ -1357,7 +1357,6 @@
 "auth_push_rationale_subtitle" = "Notifications are the only way we can reach you when the app is closed. You can change this later in Profile.";
 "auth_push_rationale_point_confirmations" = "When someone confirms the cash you handed over";
 "auth_push_rationale_point_requests" = "When a friend asks you to confirm a debt or an expense";
-"auth_push_rationale_point_reminders" = "When a payment you are owed comes due";
 "auth_push_rationale_enable" = "Turn on notifications";
 "auth_push_rationale_decline" = "Not now";
 "debt_direction_lend_to" = "%1$@ will owe %2$@";
