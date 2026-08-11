@@ -1099,6 +1099,7 @@
 "error_code_phone_confirmation_required" = "Confirm your phone number before continuing.";
 "error_code_user_inactive" = "This account is not active. Contact support to restore access.";
 "error_code_identity_verification_required" = "Verify your identity with MyID to continue.";
+"identity_readonly_banner" = "Verify with MyID to create, accept or pay.";
 "error_code_identity_pinfl_conflict" = "This account is already linked to a different verified person. Contact support.";
 "error_code_identity_pinfl_already_linked" = "These passport details are already linked to another account.";
 "error_code_identity_pinfl_required" = "MyID did not return your passport details. Start verification again.";

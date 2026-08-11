@@ -1116,12 +1116,12 @@ class AuthViewModel: ObservableObject {
     /// and `/contacts/sync` — so skipping produced two screens that could only
     /// 403. This one skips those steps entirely and completes onboarding instead.
     ///
-    /// What the person gets is a real but narrow session. A phone-only token
-    /// reaches `/me`, `/enums`, `/logout`, `DELETE /me`, the two device-token
-    /// routes and the MyID routes, and nothing else (`routes/api.php:121-159`) —
-    /// so Home, Chats and Activity are empty and every money action raises the
-    /// identity gate that `performAfterIdentityVerification` already owns. That is
-    /// the honest shape of "later", not a degraded one: the alternative was a wall.
+    /// What the person gets is a real read-tier session. Since the read-tier
+    /// ungate (wepay `origin/dev` ≥ `f7f1a1e`; spec §2.2) a phone-only token is
+    /// served every read except `/users` search and `/contacts*` — Home, Chats
+    /// and Activity all render — and every money WRITE raises the identity gate
+    /// that `performAfterIdentityVerification` already owns. That is the honest
+    /// shape of "later", not a degraded one: the alternative was a wall.
     ///
     /// **App Review note.** Since wepay `94a45d0` the guideline 1.2 safety
     /// controls are NOT in that "nothing else": `/reports/reasons`,

@@ -417,6 +417,38 @@ final class ContractRemainderTests: XCTestCase {
         XCTAssertFalse(context.requestLog.paths.contains { $0.hasSuffix("/legal/acceptances") })
     }
 
+    // MARK: - §2.2 read/write tier
+
+    /// The one derivation 29 gate sites hang off: only `.verified` is `.full`;
+    /// a phone-only session — whether `/me` said `requires_identification` or
+    /// said nothing at all — is `.readOnly`, which renders content and never a
+    /// wall. Restriction is deliberately not a tier; suspended surfaces check
+    /// `identityAccessState` directly and keep their wall.
+    @MainActor
+    func testPhoneOnlySessionIsReadOnlyAndVerifiedIsFull() throws {
+        let context = try SkipGateContext()
+        defer { context.tearDown() }
+
+        // The snapshot verify-otp leaves behind: no identification block at all.
+        XCTAssertEqual(context.appState.identityTier, .readOnly)
+
+        let required = try JSONDecoder().decode(User.self, from: Data("""
+        {"id":7,"phone":"998941281166","status":1,
+         "identification":{"status":1,"requires_identification":true}}
+        """.utf8))
+        XCTAssertTrue(context.appState.login(token: "phone-session-token", user: required))
+        XCTAssertEqual(context.appState.identityAccessState, .required)
+        XCTAssertEqual(context.appState.identityTier, .readOnly)
+
+        let verified = try JSONDecoder().decode(User.self, from: Data("""
+        {"id":7,"phone":"998941281166","status":1,
+         "identification":{"status":2,"requires_identification":false}}
+        """.utf8))
+        XCTAssertTrue(context.appState.login(token: "phone-session-token", user: verified))
+        XCTAssertEqual(context.appState.identityAccessState, .verified)
+        XCTAssertEqual(context.appState.identityTier, .full)
+    }
+
     // MARK: - Helpers
 
     private static func legalDocument() throws -> LegalDocument {

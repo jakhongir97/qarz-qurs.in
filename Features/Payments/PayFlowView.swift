@@ -116,26 +116,9 @@ struct PayFlowView: View {
 
     var body: some View {
         switch appState.identityAccessState {
-        case .unknown:
-            PayFlowIdentityGateScreen(
-                isChecking: true,
-                onVerify: nil,
-                onClose: { dismiss() }
-            )
-            .task {
-                appState.fetchMe(force: true)
-            }
-
-        case .required:
-            PayFlowIdentityGateScreen(
-                isChecking: false,
-                onVerify: appState.requestIdentityVerification,
-                onClose: { dismiss() }
-            )
-
-        // Same screen, no Verify action. A suspended account can complete MyID
-        // and still be refused, so the button would only spend a real
-        // verification attempt on a gate that does not read identification.
+        // No Verify action. A suspended account can complete MyID and still be
+        // refused, so the button would only spend a real verification attempt
+        // on a gate that does not read identification.
         case .accountRestricted:
             PayFlowIdentityGateScreen(
                 isChecking: false,
@@ -143,7 +126,15 @@ struct PayFlowView: View {
                 onClose: { dismiss() }
             )
 
-        case .verified:
+        // Read tier (§2.2): the sheet's own content is built from reads
+        // (balances, previews of nothing yet), so `.required` and `.unknown`
+        // render the flow instead of a wall. Every entry point that opens this
+        // sheet is already wrapped in `performAfterIdentityVerification`, so a
+        // phone-only session normally meets the MyID sheet at the tap and never
+        // gets here; if one arrives anyway (deep link, debug seed), the execute
+        // POST answers 403 `identity.verification_required` and the reactive
+        // handler raises the same sheet — belt and braces, not a second gate.
+        case .verified, .required, .unknown:
             payFlowContent
         }
     }

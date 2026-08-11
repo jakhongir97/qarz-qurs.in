@@ -763,6 +763,53 @@ struct AppEmptyState: View {
     }
 }
 
+/// The read-tier banner (spec §2.2): one line above content wherever a
+/// phone-only session browses surfaces it can read but not act on. This is what
+/// replaced the three full-screen verify walls (Home contacts, the Chats tab,
+/// the Pay sheet) — content renders underneath, and this single component owns
+/// the "when does the verify nudge show" rule so 29 gate sites cannot drift.
+///
+/// Renders ONLY for `.required`. `.unknown` (cold launch, `/me` not landed)
+/// deliberately shows nothing: flashing a verify nudge at every verified user
+/// on every launch teaches them to ignore it. `.accountRestricted` never
+/// reaches here — restricted surfaces keep their full wall, with no Verify
+/// action, because completing MyID lifts nothing for a suspended account.
+struct IdentityReadOnlyBanner: View {
+    let state: IdentityAccessState
+    let onVerify: () -> Void
+
+    var body: some View {
+        if state == .required {
+            HStack(spacing: AppSpacing.small) {
+                Image(systemName: "person.badge.shield.checkmark")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.primary)
+                    .accessibilityHidden(true)
+
+                Text("identity_readonly_banner".localized)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button("verify".localized, action: onVerify)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(AppColors.primary)
+                    .appMinimumHitTarget()
+            }
+            .padding(.horizontal, AppSpacing.medium)
+            .padding(.vertical, AppSpacing.small)
+            .appSurface(
+                cornerRadius: AppRadius.medium,
+                shadow: .none,
+                fill: AppColors.primary.opacity(0.08)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("identity_readonly_banner")
+        }
+    }
+}
+
 /// The one error surface: message plus an in-place Retry. The container itself
 /// carries the error identity — a neutral card stacked under neutral rows scans
 /// as one more row. The message still reads in primary ink per the

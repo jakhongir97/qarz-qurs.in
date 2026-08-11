@@ -118,32 +118,6 @@ struct HomeView: View {
     @ViewBuilder
     private var frequentContactsSection: some View {
         switch appState.identityAccessState {
-        case .unknown:
-            VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                AppSectionHeader(title: "section_direct_messages".localized)
-                HStack(spacing: AppSpacing.small) {
-                    ProgressView()
-                    Text("loading".localized)
-                        .font(.subheadline)
-                        .foregroundStyle(AppColors.textSecondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 96)
-                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-            }
-
-        case .required:
-            VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                AppSectionHeader(title: "section_direct_messages".localized)
-                AppEmptyState(
-                    systemImage: "person.badge.shield.checkmark",
-                    title: "auth_verify_with_myid".localized,
-                    subtitle: "error_code_identity_verification_required".localized,
-                    actionTitle: "verify".localized,
-                    action: appState.requestIdentityVerification
-                )
-                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-            }
-
         // Deliberately no Verify action: MyID succeeds for a suspended account
         // and changes nothing, because the gate is on `status`, not on
         // identification. Offering the button here is what made the loop.
@@ -158,14 +132,26 @@ struct HomeView: View {
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             }
 
-        case .verified:
+        // Read tier (§2.2): `/pairs` answers a phone-only token since the
+        // read-tier ungate, so `.required` and `.unknown` render the real
+        // section — the wall this replaced hid readable data behind a verify
+        // card, and the cold-launch spinner card duplicated the section's own
+        // loading state. The verify nudge is the one-line banner at the top of
+        // the tab; write actions inside the section stay wrapped in
+        // `performAfterIdentityVerification`.
+        case .verified, .required, .unknown:
             HomeFrequentContactsSection(
                 contacts: frequentContactItems,
                 isLoading: pairsViewModel.isLoading,
                 errorMessage: pairsViewModel.errorMessage,
                 errorPayload: pairsViewModel.errorPayload,
                 onRetry: retryPairsLoad,
-                onStartChat: { showContacts = true },
+                // Contacts sync and `/users` search stay inside the MyID gate
+                // (anti-enumeration carve-out), so starting a chat is write-tier:
+                // a phone-only tap meets the MyID sheet, not a 403.
+                onStartChat: {
+                    appState.performAfterIdentityVerification { showContacts = true }
+                },
                 onNewDebt: startNewDebt
             )
         }
@@ -211,6 +197,15 @@ struct HomeView: View {
 
             ScrollView {
                 LazyVStack(spacing: AppSpacing.xxLarge) {
+                    // The read-tier nudge (§2.2): a phone-only session browses
+                    // everything below; this one line is where "verify" lives now
+                    // that the full-screen walls are gone. Renders nothing unless
+                    // the state is exactly `.required`.
+                    IdentityReadOnlyBanner(
+                        state: appState.identityAccessState,
+                        onVerify: appState.requestIdentityVerification
+                    )
+
                     // Anything waiting on THIS user outranks the net total: confirming
                     // cash a friend says they sent is the most time-sensitive act in
                     // the app, and it used to sit below the hero (and, before that,
@@ -352,7 +347,9 @@ struct HomeView: View {
             viewModel.updateStats(currentUser: currentUser)
         }
         .onChange(of: appState.identityAccessState) { state in
-            guard state == .verified else { return }
+            // Re-ask on any transition that could have changed what the token
+            // may read — completing MyID, or `/me` landing after a cold start.
+            guard state != .accountRestricted else { return }
             retryPairsLoad()
         }
         .onChange(of: showContacts) { isActive in
@@ -501,7 +498,9 @@ struct HomeView: View {
     }
 
     private func retryPairsLoad() {
-        guard appState.identityAccessState == .verified else { return }
+        // `/pairs` is a read: phone-only tokens are served since the read-tier
+        // ungate, so only a suspended account skips the fetch.
+        guard appState.identityAccessState != .accountRestricted else { return }
         Task {
             await pairsViewModel.fetchPairs(forceRefresh: true)
         }
@@ -516,7 +515,9 @@ struct HomeView: View {
     @MainActor
     private func loadHomeContent(forceRefresh: Bool) async {
         async let obligationsTask: Void = viewModel.fetchRecentObligations(limit: 8, forceRefresh: forceRefresh)
-        guard appState.identityAccessState == .verified else {
+        // Pairs are a read too: fetched for every non-suspended session since
+        // the read-tier ungate, not just verified ones.
+        guard appState.identityAccessState != .accountRestricted else {
             await obligationsTask
             return
         }

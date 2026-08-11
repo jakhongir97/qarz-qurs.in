@@ -75,37 +75,6 @@ struct ChatsView: View {
             ChatBackground()
 
             switch appState.identityAccessState {
-            case .unknown:
-                VStack(spacing: AppSpacing.small) {
-                    ProgressView()
-                    Text("loading".localized)
-                        .font(.subheadline)
-                        .foregroundStyle(AppColors.textSecondary)
-                    // A cold launch whose `/me` failed leaves this branch forever:
-                    // the failure is silent, nothing on this tab re-asks, and
-                    // `.refreshable` has no scroll view here to attach to. Without
-                    // a way to re-ask, the whole tab is a spinner with no way out.
-                    Button("retry".localized) {
-                        appState.fetchMe(force: true)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.top, AppSpacing.small)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            case .required:
-                ScrollView {
-                    AppEmptyState(
-                        systemImage: "person.badge.shield.checkmark",
-                        title: "auth_verify_with_myid".localized,
-                        subtitle: "error_code_identity_verification_required".localized,
-                        actionTitle: "verify".localized,
-                        action: appState.requestIdentityVerification
-                    )
-                    .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                    .appScreenGutter(top: true)
-                }
-
             // No Verify action: MyID completes for a suspended account and the
             // gate stays shut, because it reads `status` rather than
             // identification.
@@ -120,9 +89,20 @@ struct ChatsView: View {
                     .appScreenGutter(top: true)
                 }
 
-            case .verified:
+            // Read tier (§2.2): pair and group reads answer a phone-only token
+            // since the read-tier ungate, so `.required` renders the real tab
+            // with the one-line verify banner on top, and `.unknown` (cold
+            // launch, `/me` in flight) renders content immediately — the lists'
+            // own loading states carry the wait, which also retires the
+            // spinner-wall whose only exit was a manual Retry.
+            case .verified, .required, .unknown:
                 ScrollView {
                     LazyVStack(spacing: AppSpacing.large) {
+                        IdentityReadOnlyBanner(
+                            state: appState.identityAccessState,
+                            onVerify: appState.requestIdentityVerification
+                        )
+
                         ForEach(chatLoadFailures) { failure in
                             AppErrorBanner(
                                 message: failure.message,
@@ -215,7 +195,9 @@ struct ChatsView: View {
             handlePendingNavigation()
         }
         .onChange(of: appState.identityAccessState) { state in
-            guard state == .verified else {
+            // Only a suspended account zeroes the badge and stops loading; the
+            // chat reads themselves are phone-only since the read-tier ungate.
+            guard state != .accountRestricted else {
                 appState.setUnsettledChatCount(0)
                 return
             }
@@ -236,7 +218,12 @@ struct ChatsView: View {
     }
 
     private func presentContacts() {
-        showContacts = true
+        // Contacts sync and `/users` search stay inside the MyID gate (the
+        // anti-enumeration carve-out), so this entry is write-tier even though
+        // the tab itself now renders for a phone-only session.
+        appState.performAfterIdentityVerification {
+            showContacts = true
+        }
     }
 
     private func presentCreateGroup() {
@@ -248,7 +235,8 @@ struct ChatsView: View {
     @MainActor
     private func ensureInitialLoad() async {
         guard shouldAutoLoad else { return }
-        guard appState.identityAccessState == .verified else { return }
+        // Chat lists are reads: any non-suspended session may load them.
+        guard appState.identityAccessState != .accountRestricted else { return }
         guard !hasLoadedChats else { return }
         hasLoadedChats = true
         await loadChats(forceRefresh: false)
@@ -305,7 +293,7 @@ struct ChatsView: View {
         forceRefresh: Bool,
         targets: RealtimeListRefreshTarget = .all
     ) async {
-        guard appState.identityAccessState == .verified else { return }
+        guard appState.identityAccessState != .accountRestricted else { return }
         guard !targets.isEmpty else { return }
 
         if isLoadingChats {
@@ -414,12 +402,10 @@ struct ChatsView: View {
     private func handlePendingNavigation() {
         guard let pendingChatNavigation = appState.pendingChatNavigation else { return }
         guard appState.activePushRoutingContext != pendingChatNavigation.context else { return }
-        guard appState.identityAccessState == .verified else {
-            appState.performAfterIdentityVerification {
-                handlePendingNavigation()
-            }
-            return
-        }
+        // Opening a thread is a read: a phone-only session navigates freely and
+        // only acts (accept/pay/…) through the write-tier wraps inside. A
+        // suspended account still goes nowhere.
+        guard appState.identityAccessState != .accountRestricted else { return }
 
         // One runloop later, never in the tap's own transaction. A chat push
         // flips `pendingChatNavigation` while the user is on ANOTHER tab, and

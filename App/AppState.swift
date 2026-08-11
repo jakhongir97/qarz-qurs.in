@@ -107,6 +107,15 @@ enum IdentityProfileState: Equatable {
     case restricted
 }
 
+/// The one read/write split every surface derives from (`AppState.identityTier`).
+/// `.readOnly` = a phone-only session: every read renders, every write raises
+/// the MyID sheet at the tap. `.full` = MyID verified. Account restriction is
+/// deliberately NOT a case here — see `identityTier`.
+enum IdentityTier: Equatable {
+    case full
+    case readOnly
+}
+
 @MainActor
 class AppState: ObservableObject {
     @Published private(set) var sessionState: AppSessionState
@@ -295,6 +304,25 @@ class AppState: ObservableObject {
     /// The MyID gate mirrors the backend's `identity.verified` route boundary.
     var requiresIdentityVerification: Bool {
         identityAccessState == .required
+    }
+
+    /// The read/write split, derived in ONE place so surfaces cannot drift.
+    ///
+    /// Since the read-tier ungate (wepay `origin/dev` ≥ `f7f1a1e`, iOS spec
+    /// §2.2) every read except `/users` search and `/contacts*` answers a
+    /// phone-only token, so a `.readOnly` session renders everything — balances,
+    /// chats, history, agreements, activity. What stays behind MyID is WRITING:
+    /// create/accept/pay/forgive and the two anti-enumeration reads. Write
+    /// surfaces keep funnelling through `performAfterIdentityVerification`
+    /// (sheet at the tap) plus the reactive 403 handler (belt and braces).
+    ///
+    /// `.unknown` maps to `.readOnly` deliberately: a cold launch renders
+    /// content immediately instead of a spinner wall, and the screens' own
+    /// loading states carry the wait. Account restriction is NOT a tier — a
+    /// suspended account keeps its full-surface wall, checked separately,
+    /// because no amount of verifying lifts it.
+    var identityTier: IdentityTier {
+        identityAccessState == .verified ? .full : .readOnly
     }
 
     /// Profile is intentionally stricter than route access. A status-only user
@@ -807,10 +835,11 @@ class AppState: ObservableObject {
         // blanking a real action item.
         pendingCashPaymentRequestCount = locallyKnownPendingCashPaymentRequests.count
 
-        // Gated on the same identity check the route is: `/me/cash-payment-requests`
-        // is behind the verified gate, and a phone-only session would spend a
-        // guaranteed 403 on every Home refresh.
-        guard identityAccessState == .verified else { return }
+        // `/me/cash-payment-requests` is a read, served to phone-only tokens
+        // since the read-tier ungate (spec §2.2) — only a suspended account
+        // skips the fetch. Against a pre-deploy server the 403 is handled like
+        // any other failure: the locally-known count above stays standing.
+        guard identityAccessState != .accountRestricted else { return }
 
         do {
             let payload: FlexibleListPayload<CashPaymentRequest> = try await apiClient.request(

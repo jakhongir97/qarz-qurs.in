@@ -883,6 +883,7 @@
 "error_code_phone_confirmation_required" = "Прежде чем продолжить, подтвердите номер телефона.";
 "error_code_user_inactive" = "Аккаунт неактивен. Обратитесь в поддержку, чтобы восстановить доступ.";
 "error_code_identity_verification_required" = "Подтвердите личность через MyID, чтобы продолжить.";
+"identity_readonly_banner" = "Подтвердите личность через MyID, чтобы создавать, принимать и платить.";
 "error_code_identity_pinfl_conflict" = "Этот аккаунт уже привязан к другой подтверждённой личности. Обратитесь в поддержку.";
 "error_code_identity_pinfl_already_linked" = "Эти паспортные данные уже привязаны к другому аккаунту.";
 "error_code_identity_pinfl_required" = "MyID не вернул паспортные данные. Начните проверку заново.";

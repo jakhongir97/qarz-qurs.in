@@ -256,7 +256,9 @@ class ActivityViewModel: ObservableObject {
             case .success(let data):
                 applyPage(data, for: type, requestedPage: page)
             case .failure(let error):
-                collectedErrors[type] = ErrorMessageResolver.visibleMessage(for: error)
+                if let message = Self.messageUnlessIdentityGate(for: error) {
+                    collectedErrors[type] = message
+                }
             }
         }
 
@@ -414,8 +416,21 @@ class ActivityViewModel: ObservableObject {
             // which is exactly the kind that clears itself; the flag that used to
             // latch on it disabled the receiver's only account-wide view of cash
             // waiting on them, silently, for the rest of the launch.
-            cashPaymentErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            cashPaymentErrorMessage = Self.messageUnlessIdentityGate(for: error)
         }
+    }
+
+    /// The identity 403 is a gate, not an error to print: the reactive handler
+    /// (`.apiIdentityVerificationRequired`) raises the MyID sheet on its own,
+    /// and the read-tier banner owns the standing explanation. Rendering this
+    /// code as a red banner was the gate-as-error inconsistency (§2.2); since
+    /// the read-tier ungate it can only occur against a pre-deploy server or on
+    /// a genuine write.
+    private static func messageUnlessIdentityGate(for error: Error) -> String? {
+        guard APIErrorPayload.from(error)?.code != "identity.verification_required" else {
+            return nil
+        }
+        return ErrorMessageResolver.visibleMessage(for: error)
     }
 
     /// Binds this card to the app-wide adopted set. Called by the view with the
@@ -619,7 +634,9 @@ class ActivityViewModel: ObservableObject {
             }
             return response.data
         } catch {
-            cashPaymentErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            // nil for the identity 403: the MyID sheet the reactive handler just
+            // raised IS the response; a red banner underneath double-reports it.
+            cashPaymentErrorMessage = Self.messageUnlessIdentityGate(for: error)
             Analytics.track("cash_payment_request_update_failed")
             AppHaptics.error()
             return nil

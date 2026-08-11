@@ -100,6 +100,7 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
     case groupChatEmptyThread = "group-chat-empty-thread"
     case agreementDocument = "agreement-document"
     case agreementDocumentUnsigned = "agreement-document-unsigned"
+    case phoneOnlySession = "phone-only-session"
 
     static var showcaseRoutes: [DebugUIStateRoute] {
         [
@@ -200,7 +201,8 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             .groupChatLoading,
             .groupChatEmptyThread,
             .agreementDocument,
-            .agreementDocumentUnsigned
+            .agreementDocumentUnsigned,
+            .phoneOnlySession
         ]
     }
 
@@ -406,6 +408,8 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_agreement_document_title".localized
         case .agreementDocumentUnsigned:
             return "ui_state_agreement_document_unsigned_title".localized
+        case .phoneOnlySession:
+            return "Phone-only session"
         }
     }
 
@@ -609,6 +613,8 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_agreement_document_subtitle".localized
         case .agreementDocumentUnsigned:
             return "ui_state_agreement_document_unsigned_subtitle".localized
+        case .phoneOnlySession:
+            return "Read tier \u{00b7} every tab renders, writes raise MyID"
         }
     }
 
@@ -690,6 +696,8 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "checkmark.seal.fill"
         case .agreementDocumentUnsigned:
             return "doc.text"
+        case .phoneOnlySession:
+            return "person.badge.shield.checkmark"
         }
     }
 }
@@ -1044,8 +1052,41 @@ private struct DebugUIStateScene: View {
             DebugAgreementDocumentStateView(signed: true)
         case .agreementDocumentUnsigned:
             DebugAgreementDocumentStateView(signed: false)
+        case .phoneOnlySession:
+            DebugPhoneOnlySessionStateView()
         }
     }
+}
+
+/// §2.2's QA lane: the whole tab shell as a phone-only (read-tier) session —
+/// `requires_identification: true`, no MyID. Every tab must render content with
+/// the one-line verify banner and ZERO blank walls; every write must raise the
+/// MyID sheet at the tap. The transport fails fast offline-style so a real 401
+/// can never tear the seeded session down mid-screenshot, and the token store
+/// is in-memory so the catalog never touches this simulator's real keychain.
+@MainActor
+private struct DebugPhoneOnlySessionStateView: View {
+    @StateObject private var appState: AppState
+
+    init() {
+        _appState = StateObject(wrappedValue: DebugUIStateFixtures.phoneOnlySessionAppState())
+    }
+
+    var body: some View {
+        MainTabView()
+            .environmentObject(appState)
+    }
+}
+
+private final class DebugPhoneOnlyTokenStore: SessionTokenStore {
+    private var token: String?
+    var isLoggedIn: Bool { token != nil }
+    func saveToken(_ token: String) -> Bool {
+        self.token = token
+        return true
+    }
+    func getToken() -> String? { token }
+    func clearToken() { token = nil }
 }
 
 private struct DebugLaunchArgumentCard: View {
@@ -4591,6 +4632,21 @@ private enum DebugUIStateFixtures {
 
     static func allocationLabel(for allocation: PayAllocation) -> String {
         PayFlowTargetSupport.targetDescription(for: allocation)
+    }
+
+    @MainActor
+    static func phoneOnlySessionAppState() -> AppState {
+        let tokenStore = DebugPhoneOnlyTokenStore()
+        let client = APIClient(tokenStore: tokenStore) { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+        let appState = AppState(apiClient: client, tokenStore: tokenStore)
+        let user: User = decode("""
+        {"id":9001,"phone":"998901112233","status":1,
+         "identification":{"status":1,"requires_identification":true}}
+        """)
+        _ = appState.login(token: "debug-phone-only-token", user: user)
+        return appState
     }
 
     private static func decode<T: Decodable>(_ json: String) -> T {

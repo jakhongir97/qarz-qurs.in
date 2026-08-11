@@ -104,6 +104,16 @@ struct ActivityView: View {
 
             ScrollView {
                 VStack(spacing: AppSpacing.xLarge) {
+                    // The read-tier nudge (§2.2), same one line as Home and
+                    // Chats. Activity never had a wall — its gate leaked in as a
+                    // red error banner instead (the gate-as-error defect); this
+                    // is the honest replacement, and the view model now drops
+                    // the identity 403 from its error strings.
+                    IdentityReadOnlyBanner(
+                        state: appState.identityAccessState,
+                        onVerify: appState.requestIdentityVerification
+                    )
+
                     ActivityHeaderSection(
                         selectedFilter: $selectedFilter,
                         summaryCounts: summaryCounts,
