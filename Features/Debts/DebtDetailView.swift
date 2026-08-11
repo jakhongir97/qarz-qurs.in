@@ -51,6 +51,21 @@ struct DebtDetailView: View {
         appState.currentUser?.id
     }
 
+    /// Paid-to-date per debtor, for the agreement document.
+    ///
+    /// Read off `debt.obligations` rather than off the progress card: that card
+    /// reports ONE leg of the whole debt, and an agreement is between two named
+    /// people. `AgreementDocumentFacts.make` keeps the two apart, and drops the
+    /// reverse leg a REPAY_EXACT debt opens after the collect leg settles.
+    private var agreementFacts: AgreementDocumentFacts {
+        guard let debt = viewModel.selectedDebt else { return .init() }
+        return AgreementDocumentFacts.make(
+            obligations: debt.obligations,
+            creditorId: debt.creditorId,
+            currencyCode: debt.currencyCode
+        )
+    }
+
     init(scope: ScopeContext, debtId: Int) {
         self.scope = scope
         self.debtId = debtId
@@ -108,7 +123,11 @@ struct DebtDetailView: View {
                                 request: AgreementRequest(sourceType: .debt, sourceId: debtId),
                                 participantOptions: snapshot.participants.map {
                                     AgreementParticipantOption(userId: $0.id, name: $0.displayName)
-                                }
+                                },
+                                // How much of this agreement has been paid is
+                                // ledger state, and the agreement payload does
+                                // not carry it — this screen is where it lives.
+                                facts: agreementFacts
                             )
                             .appScreenGutter()
                             .padding(.top, AppSpacing.large)

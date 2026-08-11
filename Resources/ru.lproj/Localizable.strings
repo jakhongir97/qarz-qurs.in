@@ -1477,7 +1477,18 @@
 "agreement_verification_code" = "Код проверки";
 "agreement_verification_hint" = "Назовите этот код, чтобы найти соглашение. Онлайн-проверка пока не работает.";
 "agreement_verification_revoked" = "Эта копия устарела — запись изменилась после её выдачи.";
-"agreement_content_hash" = "Хеш содержимого";
+/* Карточка документа. Формулировки совпадают с печатной копией
+   (AgreementHtmlRenderer::LABELS), чтобы экран и файл, который человек оставляет
+   себе, называли одно и то же одинаково. */
+"agreement_content_hash" = "Контрольная сумма";
+"agreement_authentic" = "Документ подлинный";
+"agreement_verification_revoked_title" = "Копия устарела";
+"agreement_amount_caption" = "Согласованная сумма";
+"agreement_amount_caption_proposed" = "Предложенная сумма";
+"agreement_proposed_at" = "Предложено";
+"agreement_owed_by" = "Кто должен";
+"agreement_owed_to" = "Кому должны";
+"agreement_disclaimer" = "Qarz-Qurs фиксирует то, о чём договорились два человека. Сервис не переводит деньги и не является стороной этого соглашения.";
 "agreement_choose_participant" = "Чьё соглашение вам нужно?";
 "agreement_open" = "Открыть соглашение";
 "label_status" = "Статус";
@@ -1488,3 +1499,8 @@
 "settle_up_with_person" = "Рассчитаться с %@";
 "settle_up_with_person_note" = "Покроет всё, что вы должны этому человеку — и в этом чате, и в любой общей группе. Каждый расчёт подтверждается отдельно.";
 "pay_everything_you_owe" = "Весь мой долг";
+
+"ui_state_agreement_document_title" = "Документ соглашения";
+"ui_state_agreement_document_subtitle" = "Карточка подписанного документа: подлинность, сумма, стороны, контрольная сумма.";
+"ui_state_agreement_document_unsigned_title" = "Документ соглашения — без подписи";
+"ui_state_agreement_document_unsigned_subtitle" = "Запись, которую ещё никто не подписал. Подлинность не утверждается.";

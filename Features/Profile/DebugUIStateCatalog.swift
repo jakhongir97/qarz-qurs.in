@@ -98,6 +98,8 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
     case groupChatThread = "group-chat-thread"
     case groupChatLoading = "group-chat-loading"
     case groupChatEmptyThread = "group-chat-empty-thread"
+    case agreementDocument = "agreement-document"
+    case agreementDocumentUnsigned = "agreement-document-unsigned"
 
     static var showcaseRoutes: [DebugUIStateRoute] {
         [
@@ -196,7 +198,9 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             .chatEmptyThread,
             .groupChatThread,
             .groupChatLoading,
-            .groupChatEmptyThread
+            .groupChatEmptyThread,
+            .agreementDocument,
+            .agreementDocumentUnsigned
         ]
     }
 
@@ -398,6 +402,10 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_group_chat_loading_title".localized
         case .groupChatEmptyThread:
             return "ui_state_group_chat_empty_title".localized
+        case .agreementDocument:
+            return "ui_state_agreement_document_title".localized
+        case .agreementDocumentUnsigned:
+            return "ui_state_agreement_document_unsigned_title".localized
         }
     }
 
@@ -597,6 +605,10 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_group_chat_loading_subtitle".localized
         case .groupChatEmptyThread:
             return "ui_state_group_chat_empty_subtitle".localized
+        case .agreementDocument:
+            return "ui_state_agreement_document_subtitle".localized
+        case .agreementDocumentUnsigned:
+            return "ui_state_agreement_document_unsigned_subtitle".localized
         }
     }
 
@@ -674,6 +686,10 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ellipsis.message.fill"
         case .groupChatEmptyThread:
             return "bubble.left.and.bubble.right.fill"
+        case .agreementDocument:
+            return "checkmark.seal.fill"
+        case .agreementDocumentUnsigned:
+            return "doc.text"
         }
     }
 }
@@ -1024,6 +1040,10 @@ private struct DebugUIStateScene: View {
             DebugGroupChatLoadingStateView()
         case .groupChatEmptyThread:
             DebugGroupChatEmptyThreadStateView()
+        case .agreementDocument:
+            DebugAgreementDocumentStateView(signed: true)
+        case .agreementDocumentUnsigned:
+            DebugAgreementDocumentStateView(signed: false)
         }
     }
 }
@@ -4583,3 +4603,136 @@ private enum DebugUIStateFixtures {
     }
 }
 #endif
+
+// MARK: - Agreement document
+
+/// The agreement document card, rendered from a decoded fixture rather than from
+/// a hand-built value.
+///
+/// `Agreement` is `Decodable` only, so there is nothing to construct in memory —
+/// and that is the point: the fixture is the shape `BuildAgreementAction::assemble`
+/// actually returns, so this state exercises the real decode path, including the
+/// summary masking and the `summaryValues` projection the card lays out as rows.
+private struct DebugAgreementDocumentStateView: View {
+    let signed: Bool
+
+    var body: some View {
+        ZStack {
+            ChatBackground()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.large) {
+                    if let agreement = Self.fixture(signed: signed) {
+                        AgreementDocumentCard(
+                            presentation: AgreementDocumentPresentation(
+                                agreement: agreement,
+                                facts: AgreementDocumentFacts(
+                                    paidMinorUnitsByDebtorId: [502: signed ? 4_500_000 : 0],
+                                    currencyCode: "UZS"
+                                )
+                            )
+                        )
+                    } else {
+                        Text(verbatim: "Fixture failed to decode")
+                            .font(.headline)
+                            .foregroundStyle(AppColors.error)
+                    }
+                }
+                .appScreenGutter(top: true)
+                .padding(.bottom, AppSpacing.xxLarge)
+            }
+        }
+    }
+
+    private static func fixture(signed: Bool) -> Agreement? {
+        let hash = "164a625537e3fbd5aee8b6b3492d987d0c1f7a3b58e94d26bb07fe5c93a1d840"
+        let signatures = signed
+            ? """
+            {
+              "creditor": {
+                "user_id": 501, "name": "Alisher Karimov",
+                "agreed_at": "2026-08-10T09:14:00+05:00",
+                "method": "finalized_the_record",
+                "document_version": null, "document_hash": null, "locale": null
+              },
+              "debtor": {
+                "user_id": 502, "name": "Valijon Toshmatov",
+                "agreed_at": "2026-08-10T10:02:00+05:00",
+                "method": "accepted_the_document",
+                "document_version": "2026-05-02", "locale": "uz"
+              }
+            }
+            """
+            : """
+            {
+              "creditor": {
+                "user_id": 501, "name": "Alisher Karimov",
+                "agreed_at": "2026-08-10T09:14:00+05:00",
+                "method": "finalized_the_record",
+                "document_version": null, "document_hash": null, "locale": null
+              },
+              "debtor": {
+                "user_id": 502, "name": "Valijon Toshmatov",
+                "agreed_at": null, "method": null,
+                "document_version": null, "locale": null
+              }
+            }
+            """
+
+        let json = """
+        {
+          "source_type": 1,
+          "source_type_label": "Debt",
+          "source_id": 4821,
+          "verification": {
+            "code": "K7M39XQ2B4TF",
+            "url": "https://qarz-qurs.uz/v/K7M39XQ2B4TF",
+            "revoked": false
+          },
+          "creditor_id": 501,
+          "debtor_id": 502,
+          "signed": \(signed),
+          "record_status": 2,
+          "record_status_label": "Active",
+          "agreed_at": "2026-08-10T09:14:00+05:00",
+          "settled_at": null,
+          "content_hash": "\(hash)",
+          "document": {
+            "document_type": "obligation_acceptance",
+            "version": "2026-05-02",
+            "title": "Qarz majburiyatini qabul qilish",
+            "source_type": 1,
+            "source_type_label": "Debt",
+            "source_id": 4821,
+            "scope_type": 1,
+            "scope_id": 77,
+            "participant_user_id": 502,
+            "creditor_id": 501,
+            "debtor_id": 502,
+            "amount": "180000.00",
+            "amount_minor": 18000000,
+            "currency_code": "UZS",
+            "due_date": "2026-09-01",
+            "display_locale": "uz",
+            "summary": {
+              "title": "Kechki ovqat",
+              "period": "Avgust 2026",
+              "creditor_name": "Alisher Karimov",
+              "debtor_name": "Valijon Toshmatov"
+            },
+            "acceptance_text": "Men ushbu majburiyat hujjatini, summani, toʻlov muddatini, tomonlarni va tafsilotlarni koʻrib chiqqanimni tasdiqlayman. Ushbu shartlar asosida qarzni qaytarish majburiyatini olaman.",
+            "checkbox_label": "Hujjatni koʻrib chiqdim va ushbu majburiyatni qabul qilaman.",
+            "legal_note": "Bu — ilova ichidagi oddiy majburiyat qabuli yozuvi. U dalil toʻplamini eksport qilish uchun belgilanmagan.",
+            "debt": { "creator_id": 501, "recipient_id": 501, "mode": 1, "split_type": 1 },
+            "content_hash": "\(hash)"
+          },
+          "signatures": \(signatures)
+        }
+        """
+
+        // Wrapped in the `{"data": …}` envelope every endpoint returns, so the
+        // fixture goes through `AgreementResponse` exactly as the live payload does.
+        let envelope = Data("{\"data\":\(json)}".utf8)
+        return try? JSONDecoder().decode(AgreementResponse.self, from: envelope).data
+    }
+}

@@ -13,6 +13,10 @@ struct AgreementView: View {
     /// Candidates for the "which agreement?" picker, when the caller is a
     /// creditor with more than one debtor. Empty everywhere else.
     var participantOptions: [AgreementParticipantOption] = []
+    /// What the screen that opened this document knows about payment. The
+    /// agreement payload carries no paid-to-date figure — see
+    /// `AgreementDocumentFacts`.
+    var facts: AgreementDocumentFacts = .init()
 
     @StateObject private var viewModel: AgreementViewModel
     @Environment(\.dismiss) private var dismiss
@@ -21,8 +25,13 @@ struct AgreementView: View {
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
-    init(request: AgreementRequest, participantOptions: [AgreementParticipantOption] = []) {
+    init(
+        request: AgreementRequest,
+        participantOptions: [AgreementParticipantOption] = [],
+        facts: AgreementDocumentFacts = .init()
+    ) {
         self.participantOptions = participantOptions
+        self.facts = facts
         _viewModel = StateObject(wrappedValue: AgreementViewModel(request: request))
     }
 
@@ -44,12 +53,24 @@ struct AgreementView: View {
                         if viewModel.needsParticipantChoice {
                             participantPicker
                         } else if let agreement = viewModel.agreement {
-                            unsignedBanner(agreement)
-                            partiesBlock(agreement)
-                            documentBlock(agreement)
+                            // The document itself, laid out as one card: the
+                            // masthead, whether it is signed, the figure, the two
+                            // parties, the terms and the checksum. What used to
+                            // be five stacked panels a reader had to assemble.
+                            AgreementDocumentCard(
+                                presentation: AgreementDocumentPresentation(
+                                    agreement: agreement,
+                                    facts: facts
+                                )
+                            )
+                            // The signed prose, the signatures and the public
+                            // handle stay below it. The card condenses what the
+                            // document SAYS; these are the evidence behind it,
+                            // and folding them in would have cost the verbatim
+                            // wording and the per-party method captions.
+                            proseBlock(agreement)
                             signaturesBlock(agreement)
                             verificationBlock(agreement)
-                            hashBlock(agreement)
                         } else if viewModel.isLoading {
                             ProgressView()
                                 .frame(maxWidth: .infinity)
@@ -104,59 +125,26 @@ struct AgreementView: View {
 
     // MARK: - Sections
 
-    /// An unsigned record is downloadable too, and says so. It must never be
-    /// presented as an agreement.
-    @ViewBuilder
-    private func unsignedBanner(_ agreement: Agreement) -> some View {
-        if !agreement.signed {
-            Label("agreement_unsigned_notice".localized, systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(AppColors.warning)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("agreement_unsigned_notice")
-        }
-    }
-
-    @ViewBuilder
-    private func partiesBlock(_ agreement: Agreement) -> some View {
-        card {
-            if let type = agreement.sourceType, let id = agreement.sourceId {
-                row("agreement_record".localized, "\(type.title) #\(id)")
-            }
-            // Localized off the machine value; `record_status_label` is the
-            // server's English and is never printed (contract rule 2).
-            if let statusTitle = agreement.statusTitle {
-                row("label_status".localized, statusTitle)
-            }
-            if let agreedAt = DateParser.parse(agreement.agreedAt) {
-                row("agreement_agreed_at".localized, AppDateFormat.receipt(agreedAt))
-            }
-            if let settledAt = DateParser.parse(agreement.settledAt) {
-                row("agreement_settled_at".localized, AppDateFormat.receipt(settledAt))
-            }
-        }
-    }
-
     /// The signed prose, verbatim.
     ///
-    /// No `.localized` anywhere in here: the whole page follows the signed
-    /// document's language — a Russian signer never gets a Russian agreement
-    /// inside an English form — and the words are the ones the signer read.
+    /// No `.localized` on any of these strings: the whole document follows the
+    /// signed language — a Russian signer never gets a Russian agreement inside
+    /// an English form — and the words are the ones the signer read.
+    ///
+    /// The card above lays out the document's FACTS (the amount, the parties,
+    /// the terms as rows, the checksum). These are its SENTENCES, and they stay
+    /// whole and unedited: `acceptance_text` is what the signer agreed to and
+    /// `content_hash` is taken over it, so it may never be summarised, restyled
+    /// into the app's own copy, or dropped because the card is prettier without
+    /// it (contract rule 6).
     @ViewBuilder
-    private func documentBlock(_ agreement: Agreement) -> some View {
+    private func proseBlock(_ agreement: Agreement) -> some View {
         if let document = agreement.document {
             VStack(alignment: .leading, spacing: AppSpacing.small) {
                 if let title = document.title, !title.isEmpty {
                     Text(title)
                         .font(.system(.title3, design: .rounded, weight: .bold))
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                if let summary = document.summary, !summary.isEmpty {
-                    ForEach(Array(summary.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
                 if let acceptanceText = document.acceptanceText, !acceptanceText.isEmpty {
                     Text(acceptanceText)
@@ -171,6 +159,8 @@ struct AgreementView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("agreement_prose")
         }
     }
 
@@ -297,25 +287,6 @@ struct AgreementView: View {
         }
     }
 
-    /// The hash that ties the terms to the signatures. Monospaced and
-    /// selectable, because its only use is being compared or quoted.
-    @ViewBuilder
-    private func hashBlock(_ agreement: Agreement) -> some View {
-        if let hash = agreement.contentHash, !hash.isEmpty {
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text("agreement_content_hash".localized)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                Text(hash)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(palette.textSecondary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("agreement_content_hash")
-            }
-        }
-    }
-
     /// A creditor with more than one debtor has to say which agreement they
     /// mean. The server's refusal names the rule; this turns it into a choice.
     private var participantPicker: some View {
@@ -358,27 +329,6 @@ struct AgreementView: View {
         .accessibilityIdentifier("agreement_participant_picker")
     }
 
-    // MARK: - Helpers
-
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.small) {
-            content()
-        }
-        .padding(AppSpacing.cardInset)
-        .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
-    }
-
-    private func row(_ label: String, _ value: String) -> some View {
-        AppAdaptiveMoneyRow(verticalAlignment: .firstTextBaseline, spacing: AppSpacing.small) {
-            Text(label)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        } trailing: { _ in
-            Text(value)
-                .font(.subheadline.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
 }
 
 /// One candidate for the "which agreement?" picker.

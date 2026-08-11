@@ -1694,7 +1694,18 @@
 "agreement_verification_code" = "Tekshiruv kodi";
 "agreement_verification_hint" = "Kelishuvni topish uchun shu kodni ayting. Onlayn tekshiruv hali ishlamaydi.";
 "agreement_verification_revoked" = "Bu nusxa eskirgan — berilganidan keyin yozuv oʻzgargan.";
-"agreement_content_hash" = "Mazmun xeshi";
+/* Hujjat kartasi. Atamalar chop etiladigan nusxa bilan bir xil
+   (AgreementHtmlRenderer::LABELS), shunda ekran va odam saqlab qoladigan fayl
+   bir xil narsani bir xil so'z bilan ataydi. */
+"agreement_content_hash" = "Nazorat summasi";
+"agreement_authentic" = "Hujjat haqiqiy";
+"agreement_verification_revoked_title" = "Nusxa eskirgan";
+"agreement_amount_caption" = "Kelishilgan summa";
+"agreement_amount_caption_proposed" = "Taklif qilingan summa";
+"agreement_proposed_at" = "Taklif qilingan";
+"agreement_owed_by" = "Kim qarzdor";
+"agreement_owed_to" = "Kimga qarzdor";
+"agreement_disclaimer" = "Qarz-Qurs ikki shaxs kelishgan narsani qayd etadi. U pul oʻtkazmaydi va ushbu kelishuvning tomoni emas.";
 "agreement_choose_participant" = "Kimning kelishuvi kerak?";
 "agreement_open" = "Kelishuvni ochish";
 "label_status" = "Holati";
@@ -1705,3 +1716,8 @@
 "settle_up_with_person" = "%@ bilan hisob-kitob";
 "settle_up_with_person_note" = "Unga qarzdor boʻlgan hamma narsani qamrab oladi — shu suhbatda ham, umumiy guruhlarda ham. Har biri alohida tasdiqlanadi.";
 "pay_everything_you_owe" = "Butun qarzim";
+
+"ui_state_agreement_document_title" = "Kelishuv hujjati";
+"ui_state_agreement_document_subtitle" = "Imzolangan hujjat kartasi: haqiqiylik, summa, tomonlar, nazorat summasi.";
+"ui_state_agreement_document_unsigned_title" = "Kelishuv hujjati — imzolanmagan";
+"ui_state_agreement_document_unsigned_subtitle" = "Hali hech kim imzolamagan yozuv. Haqiqiylik daʼvosi qilinmaydi.";

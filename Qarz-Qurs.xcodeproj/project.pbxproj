@@ -135,6 +135,7 @@
 		A1CFADC5C7C744D90CA3F713 /* AuthTitleBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8C4F8FCB57368EB2E769D9E /* AuthTitleBlock.swift */; };
 		A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* CashPaymentRecoveryTests.swift */; };
 		4A9A9D57002A4A7F899C4DCE /* ContractRemainderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFA6EF0E573C4459BE42D444 /* ContractRemainderTests.swift */; };
+		0E7B9D1631574CFD955FEFEA /* AgreementDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0C2E635C5D4D02B46C9F0E /* AgreementDocumentTests.swift */; };
 		A30000000000000000000001 /* AuditFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* AuditFixesTests.swift */; };
 		B50000000000000000000001 /* BackendContractHardeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000002 /* BackendContractHardeningTests.swift */; };
 		A4E6385913CA91E7135002D9 /* ExpenseBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BAA8FF6AB198AD2E433A7A /* ExpenseBundle.swift */; };
@@ -220,6 +221,7 @@
 		1CD397A1CC99225410556606 /* Agreement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98FC33CB3F4BE25FE9AF4555 /* Agreement.swift */; };
 		9FF7F341EDAD295CB6D13AC1 /* AgreementViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6412EFAC96569F240AA6CF3B /* AgreementViewModel.swift */; };
 		5FDD0FBAB10E0810026F34A4 /* AgreementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CEFCD4E845E476CB6C01E3E /* AgreementView.swift */; };
+		14D8D0CD284F4515804672FE /* AgreementDocumentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8936FEB9223F458082246229 /* AgreementDocumentCard.swift */; };
 		BD9951C043DAEF7E295AB2E3 /* AgreementEntryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */; };
 		F7E7D1280573706F58D126BB /* HandoffCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986F6B694608585E91E0812F /* HandoffCompletionTests.swift */; };
 /* End PBXBuildFile section */
@@ -377,6 +379,7 @@
 		A14A225DE970446A1AE5C0C6 /* PairChatPresentations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairChatPresentations.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* CashPaymentRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashPaymentRecoveryTests.swift; sourceTree = "<group>"; };
 		AFA6EF0E573C4459BE42D444 /* ContractRemainderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContractRemainderTests.swift; sourceTree = "<group>"; };
+		EA0C2E635C5D4D02B46C9F0E /* AgreementDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementDocumentTests.swift; sourceTree = "<group>"; };
 		A30000000000000000000002 /* AuditFixesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditFixesTests.swift; sourceTree = "<group>"; };
 		B50000000000000000000002 /* BackendContractHardeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendContractHardeningTests.swift; sourceTree = "<group>"; };
 		A422970D4D336BF701077D88 /* PayFlowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayFlowSupport.swift; sourceTree = "<group>"; };
@@ -456,6 +459,7 @@
 		98FC33CB3F4BE25FE9AF4555 /* Agreement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agreement.swift; sourceTree = "<group>"; };
 		6412EFAC96569F240AA6CF3B /* AgreementViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementViewModel.swift; sourceTree = "<group>"; };
 		0CEFCD4E845E476CB6C01E3E /* AgreementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementView.swift; sourceTree = "<group>"; };
+		8936FEB9223F458082246229 /* AgreementDocumentCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementDocumentCard.swift; sourceTree = "<group>"; };
 		A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementEntryButton.swift; sourceTree = "<group>"; };
 		986F6B694608585E91E0812F /* HandoffCompletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoffCompletionTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -702,6 +706,7 @@
 			children = (
 				6412EFAC96569F240AA6CF3B /* AgreementViewModel.swift */,
 				0CEFCD4E845E476CB6C01E3E /* AgreementView.swift */,
+				8936FEB9223F458082246229 /* AgreementDocumentCard.swift */,
 				A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */,
 			);
 			path = Agreements;
@@ -755,6 +760,7 @@
 				A10000000000000000000002 /* AppCapabilitiesTests.swift */,
 				A20000000000000000000002 /* CashPaymentRecoveryTests.swift */,
 				AFA6EF0E573C4459BE42D444 /* ContractRemainderTests.swift */,
+				EA0C2E635C5D4D02B46C9F0E /* AgreementDocumentTests.swift */,
 				A30000000000000000000002 /* AuditFixesTests.swift */,
 				B50000000000000000000002 /* BackendContractHardeningTests.swift */,
 				986F6B694608585E91E0812F /* HandoffCompletionTests.swift */,
@@ -1020,6 +1026,7 @@
 			files = (
 				BD9951C043DAEF7E295AB2E3 /* AgreementEntryButton.swift in Sources */,
 				5FDD0FBAB10E0810026F34A4 /* AgreementView.swift in Sources */,
+				14D8D0CD284F4515804672FE /* AgreementDocumentCard.swift in Sources */,
 				9FF7F341EDAD295CB6D13AC1 /* AgreementViewModel.swift in Sources */,
 				1CD397A1CC99225410556606 /* Agreement.swift in Sources */,
 				4F5709C485278A16CB2C2F20 /* ExpenseReviewFlow.swift in Sources */,
@@ -1230,6 +1237,7 @@
 				A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */,
 				A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */,
 				4A9A9D57002A4A7F899C4DCE /* ContractRemainderTests.swift in Sources */,
+				0E7B9D1631574CFD955FEFEA /* AgreementDocumentTests.swift in Sources */,
 				A30000000000000000000001 /* AuditFixesTests.swift in Sources */,
 				B50000000000000000000001 /* BackendContractHardeningTests.swift in Sources */,
 			);

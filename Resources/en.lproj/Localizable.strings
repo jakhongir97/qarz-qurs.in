@@ -1692,7 +1692,18 @@
 "agreement_verification_code" = "Verification code";
 "agreement_verification_hint" = "Quote this code to look the agreement up. Online checking isn’t live yet.";
 "agreement_verification_revoked" = "This copy is out of date — the record changed after it was issued.";
+/* The document card. The wording matches the printed copy
+   (AgreementHtmlRenderer::LABELS) so the screen and the file somebody keeps do
+   not call the same thing by two different names. */
 "agreement_content_hash" = "Content hash";
+"agreement_authentic" = "Document is authentic";
+"agreement_verification_revoked_title" = "Copy is out of date";
+"agreement_amount_caption" = "Agreed amount";
+"agreement_amount_caption_proposed" = "Proposed amount";
+"agreement_proposed_at" = "Proposed";
+"agreement_owed_by" = "Owed by";
+"agreement_owed_to" = "Owed to";
+"agreement_disclaimer" = "Qarz-Qurs records what two people agreed. It does not move money and is not a party to this agreement.";
 "agreement_choose_participant" = "Whose agreement do you want?";
 "agreement_open" = "View the agreement";
 "label_status" = "Status";
@@ -1702,3 +1713,8 @@
 "settle_up_with_person" = "Settle up with %@";
 "settle_up_with_person_note" = "Covers everything you owe them — in this chat and in any group you share. Each one is confirmed separately.";
 "pay_everything_you_owe" = "Everything you owe";
+
+"ui_state_agreement_document_title" = "Agreement document";
+"ui_state_agreement_document_subtitle" = "The signed document card: authenticity, amount, parties, checksum.";
+"ui_state_agreement_document_unsigned_title" = "Agreement document — unsigned";
+"ui_state_agreement_document_unsigned_subtitle" = "A record nobody has signed. It claims no authenticity.";

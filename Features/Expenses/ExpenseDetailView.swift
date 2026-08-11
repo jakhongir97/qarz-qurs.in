@@ -121,7 +121,16 @@ struct ExpenseDetailView: View {
                             // guess which agreement they mean.
                             participantOptions: (currentExpense.participants ?? [])
                                 .filter { $0.userId != currentExpense.paidByUserId }
-                                .map { AgreementParticipantOption(userId: $0.userId, name: $0.fullName) }
+                                .map { AgreementParticipantOption(userId: $0.userId, name: $0.fullName) },
+                            // Ledger state the agreement payload does not carry.
+                            // The creditor on an expense is whoever paid, and
+                            // falls back to the creator exactly as the server
+                            // resolves it (`BuildAgreementAction::forExpense`).
+                            facts: AgreementDocumentFacts.make(
+                                obligations: currentExpense.obligations,
+                                creditorId: currentExpense.paidByUserId ?? currentExpense.creatorId,
+                                currencyCode: currentExpense.currencyCode
+                            )
                         )
                         .appScreenGutter()
                         .padding(.top, AppSpacing.large)

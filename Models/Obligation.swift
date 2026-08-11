@@ -933,6 +933,23 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     let creditorId: Int?
     let debtorId: Int?
     let summary: [String]?
+    /// The same masked scalars `summary` is composed from, kept keyed by their
+    /// wire key (`title`, `period`, `due_date`, `creditor_name`, `debtor_name`,
+    /// `note`).
+    ///
+    /// A projection of the one masking pass in `decodeSummary`, never a second
+    /// one: `summary` stays the source of truth and every value here has already
+    /// been through `maskedSummaryValue(...)`, so a caller cannot reach around
+    /// the block rules by reading this instead. What it adds is the *key*, which
+    /// the composed "Label: value" line throws away — a document laid out as
+    /// discrete rows needs to put the period in the period row rather than
+    /// reprinting a sentence that already contains its own label.
+    ///
+    /// Nil on a payload whose `summary` arrived pre-composed as a flat list:
+    /// that shape carries no keys to project, and guessing which line is the
+    /// period by parsing the label back out would break the moment a locale
+    /// changed its wording. Callers fall back to `summary`.
+    let summaryValues: [String: String]?
     let amount: String?
     let amountMinor: Int?
     let currencyCode: String?
@@ -1106,7 +1123,7 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
             ]
         ) || Self.EnclosingMask.isContentHidden
         contentHidden = hidden
-        summary = Self.decodeSummary(
+        let decodedSummary = Self.decodeSummary(
             from: container,
             masking: Self.summaryMasking(
                 documentType: documentType,
@@ -1116,6 +1133,8 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
                 anyPartyBlocked: hidden
             )
         )
+        summary = decodedSummary.lines
+        summaryValues = decodedSummary.values
         // handoff §13.8.1 row 4: `acceptance_document.source_items[].title` is
         // one of the four surfaces the server still returns verbatim. The local
         // `hidden` rather than `self.contentHidden` because a closure may not
@@ -1353,13 +1372,16 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         documentType == nil || documentType == "obligation_acceptance"
     }
 
+    /// The composed lines and, where the wire shape allows it, the same masked
+    /// scalars keyed by their wire key. One pass, two views of the same values —
+    /// see `summaryValues`.
     private static func decodeSummary(
         from container: KeyedDecodingContainer<CodingKeys>,
         masking: SummaryMasking
-    ) -> [String]? {
+    ) -> (lines: [String]?, values: [String: String]?) {
         guard container.contains(.summary),
               (try? container.decodeNil(forKey: .summary)) != true else {
-            return nil
+            return (nil, nil)
         }
         if let summary = try? container.decode([String].self, forKey: .summary) {
             // A pre-composed list gives no key to tell an authored line from an
@@ -1379,20 +1401,27 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
             // the same server that has to mask it before sending, exactly as
             // `/me/balances` already does. Rule 13 still holds per line: the
             // wire sentinel is never rendered verbatim.
-            return summary.map { BlockedContentMasking.mask($0, isAuthorBlocked: false) ?? $0 }
+            // No keys to project — see `summaryValues`.
+            return (summary.map { BlockedContentMasking.mask($0, isAuthorBlocked: false) ?? $0 }, nil)
         }
         guard let decoder = try? container.superDecoder(forKey: .summary),
               let object = try? decoder.container(keyedBy: AcceptanceSummaryCodingKey.self) else {
-            return nil
+            return (nil, nil)
         }
 
+        var values: [String: String] = [:]
         let lines = object.allKeys
             .sorted(by: summaryKeyPrecedes)
             .compactMap { key -> String? in
-                guard let value = decodeSummaryScalar(from: object, forKey: key) else { return nil }
-                return summaryLine(forKey: key.stringValue, value: value, masking: masking)
+                guard let raw = decodeSummaryScalar(from: object, forKey: key) else { return nil }
+                // Masked ONCE, here, and both views read the result. Composing
+                // the line from a separately-masked copy would let the two drift
+                // apart, and the row view is the one a reader would quote.
+                let masked = maskedSummaryValue(forKey: key.stringValue, raw, masking: masking)
+                values[key.stringValue] = masked
+                return summaryLine(forKey: key.stringValue, maskedValue: masked)
             }
-        return lines.isEmpty ? nil : lines
+        return (lines.isEmpty ? nil : lines, values.isEmpty ? nil : values)
     }
 
     /// JSON object key order is not guaranteed, so the lines have to be ordered by
@@ -1424,12 +1453,13 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     /// the BARE value rather than being dropped, because `title` and `note` are
     /// user-entered free text carrying the actual meaning of the obligation — a
     /// blank consent document is worse than an unlabelled line.
+    ///
+    /// Takes the value already masked by `decodeSummary` rather than masking it
+    /// again: the composed line and the keyed value must be the same string.
     private static func summaryLine(
         forKey key: String,
-        value rawValue: String,
-        masking: SummaryMasking
+        maskedValue value: String
     ) -> String {
-        let value = maskedSummaryValue(forKey: key, rawValue, masking: masking)
         switch key {
         case "title":
             return labelledSummaryLine("label_title", value)

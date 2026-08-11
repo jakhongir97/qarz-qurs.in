@@ -12,6 +12,9 @@ struct AgreementEntryButton: View {
     /// answers `422 agreement.participant_required` — a creditor with more than
     /// one debtor has to say which of them they mean.
     var participantOptions: [AgreementParticipantOption] = []
+    /// Paid-to-date, per debtor, read off the record this button sits on. The
+    /// agreement payload carries no such figure — see `AgreementDocumentFacts`.
+    var facts: AgreementDocumentFacts = .init()
 
     @State private var isPresenting = false
 
@@ -33,7 +36,11 @@ struct AgreementEntryButton: View {
         .contentShape(Rectangle())
         .accessibilityIdentifier("agreement_open")
         .sheet(isPresented: $isPresenting) {
-            AgreementView(request: request, participantOptions: participantOptions)
+            AgreementView(
+                request: request,
+                participantOptions: participantOptions,
+                facts: facts
+            )
         }
     }
 }
