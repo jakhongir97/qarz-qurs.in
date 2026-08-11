@@ -27,6 +27,9 @@ struct CreatePairExpenseView: View {
     @State private var showDiscardDialog = false
     @State private var showsOptions = false
     @FocusState private var focusedField: Field?
+    /// The §0.0.2b pre-contract review. Owned here rather than by the sheet
+    /// because the minted token has to outlive a dismissal and a failed create.
+    @StateObject private var review = ExpenseReviewFlow()
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -387,9 +390,22 @@ struct CreatePairExpenseView: View {
         }
         // A content refusal names the exact text that was sent; one keystroke
         // later it accuses a field the user has already corrected.
-        .onChange(of: draft.title) { _ in clearContentRefusals() }
-        .onChange(of: draft.period) { _ in clearContentRefusals() }
-        .onChange(of: draft.note) { _ in clearContentRefusals() }
+        .onChange(of: draft.title) { _ in clearContentRefusals(); review.invalidate() }
+        .onChange(of: draft.period) { _ in clearContentRefusals(); review.invalidate() }
+        .onChange(of: draft.note) { _ in clearContentRefusals(); review.invalidate() }
+        // Any change to the terms invalidates the minted token: the document the
+        // server hashed describes the OLD figures, and `accepted_document_hash`
+        // is checked against exactly that text. Same rule, same reason, as the
+        // cash-loan record sheet.
+        .onChange(of: draft.amount) { _ in review.invalidate() }
+        .onChange(of: draft.currencyCode) { _ in review.invalidate() }
+        .onChange(of: draft.dueDate) { _ in review.invalidate() }
+        .onChange(of: draft.splitType) { _ in review.invalidate() }
+        .onChange(of: draft.paidByUserId) { _ in review.invalidate() }
+        .onChange(of: draft.customShareInputs) { _ in review.invalidate() }
+        .sheet(isPresented: $review.isPresentingTerms) {
+            termsSheet
+        }
         .onAppear {
             // errorMessage is shared with the chat-scoped view model, so a
             // failed list fetch must not greet a brand-new form — all the more
@@ -406,61 +422,125 @@ struct CreatePairExpenseView: View {
         .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
     }
 
+    /// The fields both calls of the §0.0.2b round trip are built from — the
+    /// review and the create — so the document that was signed and the body that
+    /// was posted describe the same split by construction.
+    private var submissionFields: ExpenseSubmissionFields? {
+        guard let submission = draft.submission(participantIds: participantIds) else { return nil }
+        return ExpenseSubmissionFields(
+            title: submission.title,
+            amount: submission.amount,
+            splitType: submission.splitType,
+            participants: submission.participants,
+            customSharesByUserId: submission.customSharesByUserId,
+            currencyCode: submission.currencyCode,
+            period: submission.period,
+            dueDate: submission.dueDate,
+            note: submission.note,
+            paidByUserId: submission.paidByUserId
+        )
+    }
+
     private var submitButton: some View {
         Button {
-            Task {
-                guard let submission = draft.submission(participantIds: participantIds) else {
-                    return
-                }
-
-                if await viewModel.createExpense(
-                    title: submission.title,
-                    amount: submission.amount,
-                    splitType: submission.splitType,
-                    participants: submission.participants,
-                    customSharesByUserId: submission.customSharesByUserId,
-                    currencyCode: submission.currencyCode,
-                    period: submission.period,
-                    dueDate: submission.dueDate,
-                    note: submission.note,
-                    paidByUserId: submission.paidByUserId
-                ) {
-                    // The currency is only a lasting preference once it has
-                    // actually been used to create something; mid-edit
-                    // exploration must not rewrite the app-wide default. It used
-                    // to be written from an onChange, so tapping USD to see what
-                    // a figure looked like and then cancelling left every future
-                    // debt, expense and pay sheet denominated in dollars.
-                    preferredPayCurrencyCode = submission.currencyCode
-                    // A confirmed create is the outcome that matters; it earns
-                    // the same success tap the sibling debt sheet already gives.
-                    AppHaptics.success()
-                    dismiss()
-                } else {
-                    // The same tap that succeeds produces a success tap, so a
-                    // failed tap producing nothing reads as "it didn't register"
-                    // and the user re-taps into the same failure.
-                    AppHaptics.error()
-                }
-            }
+            Task { await presentTerms() }
         } label: {
             HStack(spacing: AppSpacing.small) {
-                if viewModel.isLoading {
+                if isBusy {
                     ProgressView()
                     Text("status_creating".localized)
                         .font(.headline.weight(.semibold))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                 } else {
-                    Text("create_expense_button".localized)
+                    // Named for what the tap does now: it opens the terms this
+                    // expense is created under, and the expense is written only
+                    // once they are agreed to.
+                    Text("expense_review_cta".localized)
                         .font(.headline.weight(.semibold))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                 }
             }
         }
-        .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
-        .disabled(!isFormValid || viewModel.isLoading || isLoadingParticipants)
+        .buttonStyle(.appPrimary(isLoading: isBusy))
+        .disabled(!isFormValid || isBusy || isLoadingParticipants)
+    }
+
+    private var isBusy: Bool { viewModel.isLoading || review.isCommitting }
+
+    /// Step 1: put the server's own reading of the split, and the document that
+    /// covers it, in front of the creator before anything is written.
+    private func presentTerms() async {
+        guard let fields = submissionFields else { return }
+
+        switch await review.presentTerms(viewModel: viewModel, fields: fields) {
+        case .presentedTerms:
+            break
+        case .createdWithoutReview:
+            finishCreated(currencyCode: fields.currencyCode)
+        case .failed:
+            AppHaptics.error()
+        }
+    }
+
+    /// Step 2: create against the signed terms.
+    private func commit(acceptedDocumentHash: String) async {
+        // The currency comes off the REVIEWED body, not the form: the flow
+        // creates from what was reviewed, so the preference this writes has to
+        // name the same money.
+        let currencyCode = review.reviewedFields?.currencyCode ?? submissionFields?.currencyCode
+        if await review.commit(
+            viewModel: viewModel,
+            acceptedDocumentHash: acceptedDocumentHash
+        ) {
+            finishCreated(currencyCode: currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults())
+        } else if review.reminted {
+            // A silent re-mint: the token was dead, nothing was written, and
+            // fresh terms are already on screen. Not an error to report.
+            //
+            // Read off the flag the flow sets for exactly this, not off "is the
+            // sheet still up". The two agree today only because every failing
+            // branch now takes the sheet down, and inferring an outcome from a
+            // presentation state is how a future branch that keeps it up gets
+            // its hard failure reported with the gentle haptic.
+            AppHaptics.warning()
+        } else {
+            AppHaptics.error()
+        }
+    }
+
+    private func finishCreated(currencyCode: String) {
+        // The currency is only a lasting preference once it has actually been
+        // used to create something; mid-edit exploration must not rewrite the
+        // app-wide default. It used to be written from an onChange, so tapping
+        // USD to see what a figure looked like and then cancelling left every
+        // future debt, expense and pay sheet denominated in dollars.
+        preferredPayCurrencyCode = currencyCode
+        AppHaptics.success()
+        dismiss()
+    }
+
+    @ViewBuilder
+    private var termsSheet: some View {
+        if let pending = review.pending {
+            ExpenseReviewSheet(
+                document: pending.document,
+                terms: pending.terms,
+                reviewExpiresAt: pending.expiresAt,
+                confirmTitle: "expense_review_confirm_cta".localized,
+                isSubmitting: review.isCommitting,
+                onConfirm: { hash in Task { await commit(acceptedDocumentHash: hash) } },
+                onCancel: { review.isPresentingTerms = false }
+            )
+            // Identity keyed on the hash so a silently re-minted review
+            // (`ExpenseReviewRecovery.remint`) rebuilds the sheet from scratch.
+            // Without it the checkbox is `@State` on a view whose identity never
+            // changed, so it would stay ON for a document the reader has not
+            // seen — an accepted signature on unread terms, which is the one
+            // thing this whole flow exists to prevent.
+            .id(pending.document.contentHash)
+        }
     }
 
     private var disabledReason: String? {

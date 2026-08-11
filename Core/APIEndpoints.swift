@@ -6,6 +6,17 @@ enum BalanceType: String, Codable, Hashable, CaseIterable {
     case receive
 }
 
+/// Which of the two representations `GET /agreements` should return.
+///
+/// `html` is a **self-contained** file with `Content-Disposition: attachment` —
+/// every style inline, nothing fetched from anywhere — so it still renders
+/// offline years from now, which is the entire point of a keepable copy. `json`
+/// is the same agreement as data, for laying out natively.
+enum AgreementFormat: String, Hashable, CaseIterable {
+    case json
+    case html
+}
+
 struct APIEndpoints {
     private static let productionBaseURL = "https://qarz-qurs.uz/api"
 
@@ -176,8 +187,20 @@ struct APIEndpoints {
         /// default of 100 rows. `limit` is therefore the only knob, and omitting it
         /// is never what a caller means — see `queryItems`, which substitutes the
         /// contract maximum rather than letting rows disappear.
+        ///
+        /// The five filters carry the same names and types `POST /pay` gives
+        /// them, on purpose (handoff §0.0.10, §5.2): take the query that
+        /// rendered the figure, change the verb, and you pay that figure. They
+        /// are not cosmetic — because this route has a hard 200-row ceiling and
+        /// **no pages**, narrowing client-side instead of here means filtering a
+        /// list the server may already have truncated, and a payer with more
+        /// open obligations than the cap would be shown fewer debts than
+        /// `POST /pay` is about to settle.
         case meBalances(
             type: BalanceType,
+            scopeType: ScopeType? = nil,
+            scopeId: Int? = nil,
+            counterpartyUserId: Int? = nil,
             sourceType: ObligationSourceType? = nil,
             sourceId: Int? = nil,
             limit: Int? = nil
@@ -231,6 +254,13 @@ struct APIEndpoints {
         case archiveGroup(groupId: Int)
         case listExpenses(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createExpense(groupId: Int)
+        /// The pre-contract review that puts the terms in front of the creator
+        /// *before* the expense exists (handoff §0.0.2b), the way cash loans
+        /// already worked. It persists nothing but a 15-minute `review_token` and
+        /// the hashed document bound to it, so it takes no `Idempotency-Key` — but
+        /// it is throttled at 20/minute per user, which is why it belongs on the
+        /// Create tap and not on a keystroke.
+        case expenseReview(groupId: Int)
         case expense(groupId: Int, expenseId: Int)
         case groupExpensePayments(groupId: Int, expenseId: Int)
         case finalizeExpense(groupId: Int, expenseId: Int)
@@ -242,17 +272,18 @@ struct APIEndpoints {
         case finalizeDebt(groupId: Int, debtId: Int)
         case debtParticipantDecision(groupId: Int, debtId: Int)
         case cancelDebt(groupId: Int, debtId: Int)
+        /// Files a SETTLED debt away (handoff §0.0.12) — the exact counterpart of
+        /// the expense close, and new: a debt everybody had paid used to stay
+        /// SETTLED for ever while the identical expense could be filed. It moves
+        /// no money and is refused on a live debt, so it can never be used to make
+        /// one disappear from a screen.
+        case closeDebt(groupId: Int, debtId: Int)
         case listBundles(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createBundle(groupId: Int)
         case bundle(groupId: Int, bundleId: Int)
         case finalizeBundle(groupId: Int, bundleId: Int)
         case bundleItems(groupId: Int, bundleId: Int)
         case bundleObligations(groupId: Int, bundleId: Int)
-        // The scoped pay routes require `amount` even for mode=all. Keep the current
-        // amount-less flow on the unified cases below; these cases retain full route
-        // parity for callers that do have an explicit amount.
-        case groupPayPreview(groupId: Int)
-        case groupPayExecute(groupId: Int)
         case pairs(page: Int? = nil, perPage: Int? = nil)
         case pair(id: Int)
         case pairWith(userId: Int)
@@ -260,6 +291,9 @@ struct APIEndpoints {
         case pairHistory(pairId: Int, cursor: String? = nil, limit: Int? = nil)
         case listPairExpenses(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createPairExpense(pairId: Int)
+        /// The pair twin of `expenseReview` — same body, same token, same
+        /// document (handoff §0.0.2b).
+        case pairExpenseReview(pairId: Int)
         case pairExpense(pairId: Int, expenseId: Int)
         case pairExpensePayments(pairId: Int, expenseId: Int)
         case finalizePairExpense(pairId: Int, expenseId: Int)
@@ -271,6 +305,7 @@ struct APIEndpoints {
         case finalizePairDebt(pairId: Int, debtId: Int)
         case pairDebtParticipantDecision(pairId: Int, debtId: Int)
         case cancelPairDebt(pairId: Int, debtId: Int)
+        case closePairDebt(pairId: Int, debtId: Int)
         case listBorrowRequests(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createBorrowRequest(pairId: Int)
         case borrowRequest(pairId: Int, borrowRequestId: Int)
@@ -310,10 +345,46 @@ struct APIEndpoints {
         case pairConsolidations(pairId: Int)
         case pairConsolidation(pairId: Int, proposalId: Int)
         case pairConsolidationDecision(pairId: Int, proposalId: Int)
-        case pairPayPreview(pairId: Int)
-        case pairPayExecute(pairId: Int)
+        /// The ONLY two pay routes. `POST /pairs/{pair}/pay`, `/pairs/{pair}/pay/preview`,
+        /// `/groups/{group}/pay` and `/groups/{group}/pay/preview` were deleted
+        /// server-side and all four now 404 (handoff §0.0.10) — they were never a
+        /// different feature, just four wrappers that hardcoded a scope and drifted
+        /// out of step with the validation that mattered. The scope moved out of the
+        /// URL and into the body as `scope_type` + `scope_id`.
         case unifiedPayPreview
         case unifiedPayExecute
+        /// The creditor writes off what is left of an obligation (handoff §0.0.6).
+        ///
+        /// Until this existed an accepted obligation had exactly one exit —
+        /// payment — so a debtor who never paid left the record permanent: it
+        /// could not be closed (close needs SETTLED) and could not be deleted (an
+        /// obligation exists). Creditor only, and it needs no signed document,
+        /// because waiving costs the debtor nothing.
+        case forgiveObligation(obligationId: Int)
+
+        /// The keepable copy of what two people agreed over one debt or one
+        /// expense share (handoff §0.0.13): the terms, both signatures, and the
+        /// hash tying them together.
+        ///
+        /// One route, not four. The record is addressed the way obligations are
+        /// addressed everywhere else — `source_type` + `source_id` — so there is
+        /// no `/pairs/…/agreement` and no `/groups/…/agreement`, the same
+        /// reasoning that collapsed the six pay endpoints into two.
+        ///
+        /// `participantUserId` is only needed when the caller is a creditor with
+        /// more than one debtor; omitting it then is
+        /// `422 agreement.participant_required`, and naming somebody else's is
+        /// `403 agreement.not_a_party`. A debtor always omits it.
+        ///
+        /// Deliberately outside the MyID gate: somebody who has to produce
+        /// evidence of a debt must not be blocked by an unfinished KYC.
+        case agreement(
+            sourceType: ObligationSourceType,
+            sourceId: Int,
+            participantUserId: Int? = nil,
+            format: AgreementFormat = .json
+        )
+
         case confirmCashPaymentRequest(id: Int)
         case cancelCashPaymentRequest(id: Int)
         case disputeCashPaymentRequest(id: Int)
@@ -362,6 +433,7 @@ struct APIEndpoints {
             case .archiveGroup(let groupId): return "/groups/\(groupId)/archive"
             case .listExpenses(let groupId, _, _): return "/groups/\(groupId)/expenses"
             case .createExpense(let groupId): return "/groups/\(groupId)/expenses"
+            case .expenseReview(let groupId): return "/groups/\(groupId)/expenses/review"
             case .expense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)"
             case .groupExpensePayments(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/payments"
             case .finalizeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/finalize"
@@ -373,14 +445,13 @@ struct APIEndpoints {
             case .finalizeDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/finalize"
             case .debtParticipantDecision(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/participant-decision"
             case .cancelDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)"
+            case .closeDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/close"
             case .listBundles(let groupId, _, _): return "/groups/\(groupId)/expense-bundles"
             case .createBundle(let groupId): return "/groups/\(groupId)/expense-bundles"
             case .bundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)"
             case .finalizeBundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/finalize"
             case .bundleItems(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/items"
             case .bundleObligations(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/obligations"
-            case .groupPayPreview(let groupId): return "/groups/\(groupId)/pay/preview"
-            case .groupPayExecute(let groupId): return "/groups/\(groupId)/pay"
             case .pairs(_, _): return "/pairs"
             case .pair(let id): return "/pairs/\(id)"
             case .pairWith(let userId): return "/pairs/with/\(userId)"
@@ -388,6 +459,7 @@ struct APIEndpoints {
             case .pairHistory(let pairId, _, _): return "/pairs/\(pairId)/history"
             case .listPairExpenses(let pairId, _, _): return "/pairs/\(pairId)/expenses"
             case .createPairExpense(let pairId): return "/pairs/\(pairId)/expenses"
+            case .pairExpenseReview(let pairId): return "/pairs/\(pairId)/expenses/review"
             case .pairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)"
             case .pairExpensePayments(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/payments"
             case .finalizePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/finalize"
@@ -399,6 +471,7 @@ struct APIEndpoints {
             case .finalizePairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/finalize"
             case .pairDebtParticipantDecision(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/participant-decision"
             case .cancelPairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)"
+            case .closePairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/close"
             case .listBorrowRequests(let pairId, _, _): return "/pairs/\(pairId)/borrow-requests"
             case .createBorrowRequest(let pairId): return "/pairs/\(pairId)/borrow-requests"
             case .borrowRequest(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)"
@@ -416,10 +489,10 @@ struct APIEndpoints {
             case .pairConsolidations(let pairId): return "/pairs/\(pairId)/obligation-consolidations"
             case .pairConsolidation(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)"
             case .pairConsolidationDecision(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)/decision"
-            case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
-            case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
             case .unifiedPayPreview: return "/pay/preview"
             case .unifiedPayExecute: return "/pay"
+            case .forgiveObligation(let obligationId): return "/obligations/\(obligationId)/forgive"
+            case .agreement: return "/agreements"
             case .confirmCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/confirm"
             case .cancelCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/cancel"
             case .disputeCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/dispute"
@@ -442,8 +515,26 @@ struct APIEndpoints {
             case .legalRequired(let context):
                 let normalized = context.trimmingCharacters(in: .whitespacesAndNewlines)
                 return [URLQueryItem(name: "context", value: normalized.isEmpty ? "auth" : normalized)]
-            case .meBalances(let type, let sourceType, let sourceId, let limit):
+            case .meBalances(
+                let type,
+                let scopeType,
+                let scopeId,
+                let counterpartyUserId,
+                let sourceType,
+                let sourceId,
+                let limit
+            ):
                 var items = [URLQueryItem(name: "type", value: type.rawValue)]
+                // `scope_type` and `scope_id` are both-or-neither on `/pay`, and
+                // half a pair is a 422 there. Held to the same rule here so the
+                // query cannot narrow in a way the payment cannot reproduce.
+                if let scopeType, let scopeId {
+                    items.append(URLQueryItem(name: "scope_type", value: "\(scopeType.rawValue)"))
+                    items.append(URLQueryItem(name: "scope_id", value: "\(scopeId)"))
+                }
+                if let counterpartyUserId {
+                    items.append(URLQueryItem(name: "counterparty_user_id", value: "\(counterpartyUserId)"))
+                }
                 if let sourceType {
                     items.append(URLQueryItem(name: "source_type", value: "\(sourceType.rawValue)"))
                 }
@@ -511,6 +602,24 @@ struct APIEndpoints {
                 return paginationQueryItems(page: page, perPage: perPage)
             case .listBorrowRequests(_, let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
+            case .agreement(let sourceType, let sourceId, let participantUserId, let format):
+                var items = [
+                    URLQueryItem(name: "source_type", value: "\(sourceType.rawValue)"),
+                    URLQueryItem(name: "source_id", value: "\(sourceId)"),
+                    // Always explicit. The route defaults to `html`, and a client
+                    // that means to decode JSON must never let a server-side
+                    // default decide which of the two it gets.
+                    URLQueryItem(name: "format", value: format.rawValue)
+                ]
+                // Sent only when the caller genuinely has to disambiguate. A
+                // debtor asking for their own copy passes nothing, and passing
+                // their own id would still be their own agreement — but a
+                // creditor's is `403 agreement.not_a_party` for anyone else's,
+                // so the id is never guessed here.
+                if let participantUserId {
+                    items.append(URLQueryItem(name: "participant_user_id", value: "\(participantUserId)"))
+                }
+                return items
             default:
                 return []
             }

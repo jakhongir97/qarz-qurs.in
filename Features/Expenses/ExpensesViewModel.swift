@@ -15,6 +15,12 @@ class ExpensesViewModel: ObservableObject {
     /// to say whether it was the title, the period or the note. Settable, like
     /// `errorMessage`, because the sheet clears it as soon as the draft changes.
     @Published var objectionableFields: Set<String> = []
+    /// The last failure, whole. `errorMessage` is the sentence to show; this is
+    /// the status and machine `code` behind it, which is what the review flow
+    /// (§0.0.2b) has to branch on — an expired token is re-minted silently, a
+    /// closed bundle is re-reviewed without it, and a route that is not deployed
+    /// falls back to the plain create.
+    @Published private(set) var errorPayload: APIErrorPayload?
     @Published private(set) var participantOverridesByExpenseId: [Int: [Int]] = [:]
     /// True once a detail payload for this screen has actually been decoded.
     /// A pushed detail screen can be SEEDED with a list row that carries no
@@ -109,7 +115,19 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
-    func decideExpenseParticipant(expenseId: Int, request: ParticipantDecisionRequest) async -> Bool {
+    /// - Parameter documentLocale: the acceptance document's `display_locale` —
+    ///   see `DebtsViewModel.decideDebtParticipant` for why the POST must name the
+    ///   same language the GET rendered.
+    func decideExpenseParticipant(
+        expenseId: Int,
+        request: ParticipantDecisionRequest,
+        documentLocale: String? = nil
+    ) async -> Bool {
+        // Matches the debt twin. §0.0.4 puts a second Accept in front of somebody
+        // who has already tapped Reject on this very screen, so the double-tap
+        // window is real: two POSTs against the same hash, the second answered
+        // `409 obligation_acceptance.document_already_accepted`.
+        guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
 
@@ -117,7 +135,8 @@ class ExpensesViewModel: ObservableObject {
             let response: APIResponse<ExpenseParticipantDecisionResult> = try await apiClient.request(
                 participantDecisionEndpoint(expenseId: expenseId),
                 method: "POST",
-                body: request
+                body: request,
+                headers: documentLocale.map { [APIClientHeaders.locale: $0] } ?? [:]
             )
             guard response.data.expenseId == expenseId else {
                 throw APIError.decodingError
@@ -141,10 +160,11 @@ class ExpensesViewModel: ObservableObject {
             let message = ErrorMessageResolver.visibleMessage(for: error)
             if ObligationAcceptanceStaleness.requiresDocumentRefetch(APIErrorPayload.from(error)) {
                 // The hash this screen signed with is the one the server just
-                // refused, and for a past-due expense it rotates on its own at
-                // server midnight. Re-reading the detail is the only thing that
-                // replaces it; without this every subsequent tap resends the same
-                // stale value and only pull-to-refresh breaks the loop.
+                // refused. Re-reading the detail is the only thing that replaces
+                // it; without this every subsequent tap resends the same stale
+                // value and only pull-to-refresh breaks the loop. §0.0.14 removed
+                // the midnight rotation that used to trigger this, not the code —
+                // see the twin in `DebtsViewModel`.
                 await fetchExpenseDetails(expenseId: expenseId)
             }
             // The fetch clears `errorMessage` on entry, so the sentence that
@@ -201,7 +221,77 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
-    func createExpense(
+    /// Writes off what is LEFT of one obligation (handoff §0.0.6).
+    ///
+    /// The exact twin of `DebtsViewModel.forgiveObligation`, and the reason it
+    /// has to exist on this side too: until this endpoint, an accepted
+    /// obligation had exactly one exit — payment — so an expense whose
+    /// participant never paid could be neither closed (close needs SETTLED) nor
+    /// deleted (an obligation exists). It sat in the timeline for ever.
+    ///
+    /// Creditor only; `403 obligation.only_creditor_allowed` for anyone else.
+    /// The response's `forgiven_amount` is the REMAINING amount — existing
+    /// allocations are untouched — and the obligation moves to CLOSED rather
+    /// than being deleted, so the waived figure survives as evidence.
+    ///
+    /// A block never reaches this: forgiving is settlement, and a block never
+    /// stops settlement.
+    func forgiveObligation(obligationId: Int, expenseId: Int) async -> Bool {
+        isLoading = true
+        errorMessage = nil
+        errorPayload = nil
+
+        do {
+            try await apiClient.requestVoid(.forgiveObligation(obligationId: obligationId), method: "POST")
+            // Refetched rather than patched locally: forgiving may settle the
+            // parent expense outright, which changes the status pill, the
+            // remaining figure and whether Close is offered at all.
+            await fetchExpenseDetails(expenseId: expenseId)
+            await fetchExpenses()
+            isLoading = false
+            Analytics.track("obligation_forgiven")
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
+            Analytics.track("obligation_forgive_failed")
+            return false
+        }
+    }
+
+    /// Drops the last failure without touching anything else.
+    ///
+    /// The §0.0.2b flow recovers from three refusals silently — a dead token, a
+    /// bundle that closed, a route that is not deployed — and in each case
+    /// nothing was written and the user has nothing to fix, so the banner the
+    /// failed call raised has to come down before the retry goes out.
+    func clearReviewError() {
+        errorMessage = nil
+        errorPayload = nil
+        objectionableFields = []
+    }
+
+    /// A refusal this client raised rather than the server: the review came back
+    /// without a document, so there is nothing signable to show.
+    func setReviewError(_ message: String) {
+        errorMessage = message
+        errorPayload = nil
+    }
+
+    /// Puts the terms in front of the creator before anything is written
+    /// (handoff §0.0.2b).
+    ///
+    /// The body is the create body for this scope — same fields, same
+    /// validation — so the split the document describes is the split the create
+    /// will send. Nothing is persisted but a 15-minute token; the endpoint is
+    /// throttled at **20/minute per user**, which is why this belongs on the
+    /// Create tap and never on a keystroke.
+    ///
+    /// - Returns: nil on any failure, with `errorMessage` and
+    ///   `objectionableFields` already set — the review runs the same content
+    ///   filter the create does, so this is where a refused title surfaces now.
+    func reviewExpense(
         title: String,
         amount: String,
         splitType: SplitType,
@@ -213,6 +303,85 @@ class ExpensesViewModel: ObservableObject {
         dueDate: String? = nil,
         note: String? = nil,
         paidByUserId: Int? = nil
+    ) async -> ExpenseReviewResponse? {
+        objectionableFields = []
+
+        let input: ExpenseCreateInput
+        switch ExpenseCreationSupport.validateInput(
+            scope: scope,
+            title: title,
+            amount: amount,
+            splitType: splitType,
+            participants: participants,
+            customSharesByUserId: customSharesByUserId,
+            bundleId: bundleId,
+            currencyCode: currencyCode,
+            period: period,
+            dueDate: dueDate,
+            note: note,
+            paidByUserId: paidByUserId
+        ) {
+        case .success(let resolvedInput):
+            input = resolvedInput
+        case .failure(let error):
+            errorMessage = error.message
+            errorPayload = nil
+            return nil
+        }
+
+        isLoading = true
+        errorMessage = nil
+        errorPayload = nil
+
+        do {
+            let endpoint: APIEndpoints.Path
+            let request: any Encodable
+            switch scope {
+            case .group(let groupId):
+                endpoint = .expenseReview(groupId: groupId)
+                request = ExpenseCreationSupport.buildGroupRequest(from: input)
+            case .pair(let pairId):
+                endpoint = .pairExpenseReview(pairId: pairId)
+                let pairUsers = input.splitType == .custom ? try await fetchPairUsers(pairId: pairId) : []
+                request = try ExpenseCreationSupport.buildPairRequest(from: input, pairUsers: pairUsers)
+            }
+
+            let response: ExpenseReviewResponse = try await apiClient.request(
+                endpoint,
+                method: "POST",
+                body: request
+            )
+            isLoading = false
+            return response
+        } catch {
+            isLoading = false
+            errorMessage = (error as? DomainMessageError)?.message
+                ?? ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
+            return nil
+        }
+    }
+
+    /// - Parameter review: the signed review, when the expense is being created
+    ///   through the §0.0.2b pre-contract flow. Present or absent, the body must
+    ///   still be a valid create body — but when it is present the server builds
+    ///   the expense from the *reviewed* terms and ignores the body's own. That
+    ///   is precisely what makes the signature worth something: otherwise a
+    ///   client could show one split, sign it, and post another.
+    func createExpense(
+        title: String,
+        amount: String,
+        splitType: SplitType,
+        participants: [Int],
+        customSharesByUserId: [Int: String] = [:],
+        bundleId: Int? = nil,
+        currencyCode: String = "UZS",
+        period: String? = nil,
+        dueDate: String? = nil,
+        note: String? = nil,
+        paidByUserId: Int? = nil,
+        review: ExpenseReviewCommitment? = nil
     ) async -> Bool {
         // Cleared before the local validator runs, not just before the request:
         // a client-side refusal must not leave the previous server verdict
@@ -238,11 +407,13 @@ class ExpensesViewModel: ObservableObject {
             input = resolvedInput
         case .failure(let error):
             errorMessage = error.message
+            errorPayload = nil
             return false
         }
 
         isLoading = true
         errorMessage = nil
+        errorPayload = nil
 
         do {
             var createdExpense: Expense?
@@ -252,7 +423,7 @@ class ExpensesViewModel: ObservableObject {
                 let response: ExpensePayloadResponse = try await apiClient.request(
                     .createExpense(groupId: groupId),
                     method: "POST",
-                    body: request
+                    body: review.map { ExpenseCreationSupport.reviewed(request, with: $0) } ?? request
                 )
                 createdExpense = response.data
             case .pair(let pairId):
@@ -265,7 +436,7 @@ class ExpensesViewModel: ObservableObject {
                 let response: ExpensePayloadResponse = try await apiClient.request(
                     .createPairExpense(pairId: pairId),
                     method: "POST",
-                    body: request
+                    body: review.map { ExpenseCreationSupport.reviewed(request, with: $0) } ?? request
                 )
                 createdExpense = response.data
             }
@@ -290,6 +461,7 @@ class ExpensesViewModel: ObservableObject {
             // generic line, because by design it only trusts errors it can type.
             errorMessage = (error as? DomainMessageError)?.message
                 ?? ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return false
         }

@@ -175,6 +175,8 @@ enum DebtDetailAction: Equatable {
     case accept
     case reject
     case pay
+    /// Files a SETTLED debt away (§0.0.12). Not a cancel — the API still has none.
+    case close
 }
 
 struct DebtDetailNextStep: Equatable {
@@ -364,13 +366,10 @@ struct DebtDetailParticipantPresentation: Identifiable {
     /// A nil status (a value this build does not know, e.g. handoff §18's
     /// planned DISPUTED) answers nil — no pill, never a guessed state.
     private static func statusText(for status: ParticipantStatus?) -> String? {
-        switch status {
-        case .pending: return "participant_status_pending".localized
-        case .fulfilled: return "participant_status_fulfilled".localized
-        case .accepted: return "participant_status_accepted".localized
-        case .rejected: return "participant_status_rejected".localized
-        case nil: return nil
-        }
+        // `FULFILLED` used to sit at `2` and is gone (handoff §0.0.8) — `2` is now
+        // ACCEPTED. Its key is retired with it rather than left pointing at a
+        // value the server can no longer send.
+        status?.title
     }
 }
 
@@ -399,6 +398,15 @@ struct DebtDetailObligationPresentation: Identifiable {
     /// listed to every member, not only its participants, so a bystander must not
     /// be told they owe anything.
     let partiesText: String?
+    /// Whether this viewer may write off what is left of this leg (§0.0.6).
+    ///
+    /// Creditor only, and only while the obligation is OPEN — the server answers
+    /// `403 obligation.only_creditor_allowed` and `409 obligation.not_open`
+    /// respectively, so the control is withheld rather than offered into an error.
+    /// A cash-loan leg is refused outright (`422 …forgive_not_supported`), but a
+    /// cash loan never reaches this screen: its source type is BORROW_REQUEST and
+    /// it lives in the pair thread.
+    let canForgive: Bool
 
     init(obligation: ObligationSnapshot, fallbackCurrencyCode: String, currentUserId: Int?) {
         let code = MoneyCodec.normalizedCurrencyCode(obligation.currencyCode) ?? fallbackCurrencyCode
@@ -406,6 +414,12 @@ struct DebtDetailObligationPresentation: Identifiable {
         // Optional chain: an unknown status renders no line, never a guess.
         statusText = obligation.status?.title
         partiesText = Self.partiesText(for: obligation, currentUserId: currentUserId)
+        // `.open` only — not "not settled". An unknown status (§19.1) must never
+        // unlock a write-off, and neither must CLOSED.
+        canForgive = currentUserId != nil
+            && (obligation.creditorId ?? obligation.toUserId) == currentUserId
+            && obligation.status == .open
+            && (obligation.remainingAmount ?? obligation.amount) > 0
         remainingText = MoneyCodec.currencyString(
             fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
             code: code
@@ -452,9 +466,14 @@ struct DebtDetailSnapshot {
     let overdue: ObligationOverduePresentation?
     let acceptanceDocument: ObligationAcceptanceDocument?
     let suggestedPayAmount: Int?
-    /// DELETE is the only removal the backend offers, and it is a draft delete —
-    /// never a reversal of a live debt. See `resolveCanDeleteDraft`.
-    let canDeleteDraft: Bool
+    /// Whether the creator may still remove this record outright. Not a draft-only
+    /// affordance since §0.0.3 — it is the undo window, open until somebody
+    /// accepts. See `resolveCanDelete`.
+    let canDelete: Bool
+    /// Whether the record is still a DRAFT, which is only a matter of what the
+    /// delete control is *called*: removing a draft nobody has seen and removing a
+    /// finalized record the counterparty is looking at deserve different words.
+    let isDraft: Bool
     let informationalMessage: String?
     /// The glyph that goes with `informationalMessage`. A checkmark is right for
     /// "nothing left to pay" and wrong for "waiting to be sent" — the second is a
@@ -523,7 +542,8 @@ struct DebtDetailSnapshot {
             overdue: ObligationOverduePresentation.make(from: debt.overdue),
             acceptanceDocument: resolveAcceptanceDocument(for: debt),
             suggestedPayAmount: suggestedPayAmount,
-            canDeleteDraft: resolveCanDeleteDraft(debt: debt, currentUserId: currentUserId),
+            canDelete: resolveCanDelete(debt: debt, currentUserId: currentUserId),
+            isDraft: debt.status == .draft,
             informationalMessage: informational?.message,
             informationalSymbol: informational?.systemImage ?? "checkmark.circle.fill"
         )
@@ -551,7 +571,7 @@ struct DebtDetailSnapshot {
         guard let document = debt.acceptanceDocument else { return nil }
 
         switch debt.status {
-        case .draft, .settled, .cancelled:
+        case .draft, .settled, .closed:
             return nil
         case .active, .partiallyAccepted, .approvalPending, .rejected:
             return document
@@ -700,10 +720,19 @@ struct DebtDetailSnapshot {
         return MoneyCodec.currencyString(fromMinorUnits: plannedTotal, code: currencyCode)
     }
 
-    /// Sum of the participants' `planned_amount` in storage minor units, or `nil`
-    /// when the payload carries no participant with a readable amount — never
-    /// `0`, which renders as a real debt of nothing.
+    /// The debt's planned total in storage minor units, or `nil` when nothing in
+    /// the payload states one — never `0`, which renders as a real debt of
+    /// nothing.
+    ///
+    /// `planned_amount` is now on every debt payload (§0.0.9) and is the answer
+    /// wherever it arrives, including on list rows, which never carried
+    /// participant shares. Summing the participants stays as the fallback for a
+    /// deployment older than that key; it is the same figure by construction —
+    /// the server computes `planned_amount` as the sum of those shares.
     static func plannedTotalMinor(for debt: Debt) -> Int? {
+        if let stated = debt.plannedAmount.flatMap(MoneyCodec.minorUnits(fromMajorString:)) {
+            return stated
+        }
         let shares = (debt.participants ?? [])
             .compactMap { $0.plannedAmount.flatMap(MoneyCodec.minorUnits(fromMajorString:)) }
         guard !shares.isEmpty else { return nil }
@@ -751,7 +780,24 @@ struct DebtDetailSnapshot {
         case .approvalPending:
             return nil
 
-        case .settled, .cancelled, .rejected:
+        case .settled:
+            // Filing a settled debt away (§0.0.12), the exact counterpart of the
+            // expense close this screen's twin has always offered. Creator only,
+            // matching the server. It moves no money.
+            guard debt.creatorId == currentUserId else { return nil }
+            return DebtDetailNextStep(
+                subtitle: "debt_close_desc".localized,
+                buttonTitle: "debt_close".localized,
+                action: .close
+            )
+
+        // A rejection is no longer terminal (§0.0.4) — but the reversal needs no
+        // entry here. `resolveAcceptanceDocument` already lets `.rejected`
+        // through, and both readers of `nextStep` (the pinned bar and the
+        // in-scroll subtitle) stand down whenever a document resolved, because
+        // the acceptance card carries its own Accept. Adding an arm would put a
+        // second Accept on the same screen.
+        case .closed, .rejected:
             return nil
 
         case nil:
@@ -779,20 +825,32 @@ struct DebtDetailSnapshot {
         return remaining > 0 ? remaining : nil
     }
 
-    /// There is no cancel or void of a live debt anywhere in the API. The only
-    /// removal route is `DELETE /{scope}/debts/{debt}`, and `DeleteDebtCoreAction`
-    /// rejects everything else: 403 `debt.only_creator_allowed` for anyone but
-    /// the creator, 409 `debt.not_draft` once it is finalized, and 409
-    /// `debt.delete_has_obligations` if obligations already exist. Mirror all
-    /// three here so the control is never offered where the call must fail.
-    private static func resolveCanDeleteDraft(
+    /// `DELETE /{scope}/debts/{debt}` is gated on the money truth alone since
+    /// §0.0.3: **whether an obligation exists**, not whether the record is still a
+    /// draft. So the creator now gets a real undo window — a draft, a finalized
+    /// record nobody has decided, and one the counterparty *rejected* are all
+    /// removable, because a rejection creates nothing and nobody owes anything.
+    /// The moment somebody accepts, an obligation exists and the answer is
+    /// `409 debt.delete_has_obligations`. `debt.not_draft` is no longer emitted.
+    ///
+    /// Two client-side guards mirror that, and the second is the important one:
+    ///
+    /// - 403 `debt.only_creator_allowed` — anyone but the creator.
+    /// - An obligation exists, **or any participant has ACCEPTED**. The
+    ///   participant test is the primary one. `obligations` is absent from list
+    ///   and seed payloads rather than empty, so `?? []` reads "not loaded" as
+    ///   "nothing owed" — harmless while a `.draft` guard stood in front of it,
+    ///   and an offer of a delete that must 409 without one.
+    private static func resolveCanDelete(
         debt: Debt,
         currentUserId: Int?
     ) -> Bool {
-        guard debt.status == .draft else { return false }
         guard let currentUserId else { return false }
         guard debt.creatorId == currentUserId else { return false }
-        return (debt.obligations ?? []).isEmpty
+        guard (debt.obligations ?? []).isEmpty else { return false }
+        // ACCEPTED is what creates the obligation, so it is the honest predicate
+        // on a payload whose `obligations` may simply not have been fetched.
+        return !(debt.participants ?? []).contains { $0.status == .accepted }
     }
 
     /// The quiet line a screen with no action to offer still owes the reader.
@@ -829,7 +887,18 @@ struct DebtDetailSnapshot {
             )
         }
 
-        if debt.status == .settled || debt.status == .cancelled || debt.status == .rejected {
+        // A REJECTED debt with a live acceptance document is not inactive — it is
+        // waiting on a reversal this reader can still make (§0.0.4). Saying "this
+        // debt is inactive" under a green checkmark, directly above an Accept
+        // button, would contradict the control beside it.
+        if debt.status == .rejected, resolveAcceptanceDocument(for: debt) != nil {
+            return InformationalNote(
+                message: "debt_rejected_can_accept".localized,
+                systemImage: "arrow.uturn.backward"
+            )
+        }
+
+        if debt.status == .settled || debt.status == .closed || debt.status == .rejected {
             return InformationalNote(
                 message: "debt_inactive".localized,
                 systemImage: "checkmark.circle.fill"

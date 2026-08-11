@@ -7,11 +7,12 @@ import UIKit
 /// the per-command `Idempotency-Key`.
 ///
 /// These are not diagnostics. `X-Locale` decides which language the server
-/// renders a cash-loan acceptance document in, and the document's `content_hash`
-/// — the value the client must echo back to accept — is computed over that one
-/// language (`BuildCashLoanAcceptanceDocumentAction.php:409-431`). Render under
-/// one locale and accept under another and the server answers
-/// `409 cash_loan.document_hash_mismatch`. `X-Device-ID` and `X-App-Version` are
+/// renders an acceptance document in, and the document's `content_hash` — the
+/// value the client must echo back to accept — is computed over that ONE
+/// language. Render under one locale and accept under another and the server
+/// refuses: `409 cash_loan.document_hash_mismatch` on the cash-loan path,
+/// `409 obligation_acceptance.document_hash_mismatch` on debts and expenses,
+/// which since §0.0.7 are localized too. `X-Device-ID` and `X-App-Version` are
 /// written into the permanent acceptance evidence beside the signature
 /// (`AcceptAndHandOverBorrowRequestCashController.php:53-60`).
 enum APIClientHeaders {
@@ -24,33 +25,31 @@ enum APIClientHeaders {
     static let osVersion = "X-OS-Version"
     static let correlationID = "X-Correlation-ID"
 
-    /// The server recognises exactly `uz` and `en`; `normalizeLocale`
-    /// (`BuildCashLoanAcceptanceDocumentAction.php:466-471`) folds everything
-    /// else to `uz` without saying so.
+    /// The server now recognises `uz`, `ru` and `en` on every acceptance document
+    /// (handoff §0.0.7), so the app asks for the language the user actually reads.
     ///
-    /// Russian therefore has no document of its own, and the choice is which of
-    /// the two the app asks for on a Russian reader's behalf. It asks for
-    /// English, matching the fallback order the transport already uses for
-    /// `Accept-Language` (`APIClient.acceptLanguageHeader`), where `ru` degrades
-    /// to `en` before `uz`. This is a legal-consent decision, not a cosmetic
-    /// one: it is the text the user signs. A Russian presentation has been
-    /// raised with the backend.
+    /// It used to fold Russian onto `en`. That was a deliberate choice at the
+    /// time — the obligation document was hardcoded English and the cash-loan
+    /// document had no `ru` variant, so `ru` normalised silently to Uzbek, and
+    /// English was judged the likelier of the two for a Russian reader. It was
+    /// always a bad answer to a legal question: roughly half this market reads
+    /// Russian first, and `content_hash` proved they had agreed to the English.
+    ///
+    /// Note the failure mode this fixes is **silent**. Leaving `ru → "en"` in
+    /// place after the backend ships `ru` costs no error at all: the server
+    /// renders and hashes the English document, the POST matches, everything
+    /// returns 2xx, and Russian users keep signing English forever.
+    ///
+    /// Anything outside the three folds to `uz` server-side, not to English —
+    /// `Language` is exactly these three, so that fallback never fires here.
     static func localeValue(
         for language: LocalizationManager.Language = LocalizationManager.storedLanguage
     ) -> String {
         switch language {
         case .uzbek: return "uz"
-        case .english, .russian: return "en"
+        case .russian: return "ru"
+        case .english: return "en"
         }
-    }
-
-    /// Whether the acceptance document the user is about to sign is rendered in
-    /// a language other than the one they chose. Screens that present a document
-    /// use this to add a note, rather than silently showing foreign legal text.
-    static func documentLanguageDiffersFromApp(
-        language: LocalizationManager.Language = LocalizationManager.storedLanguage
-    ) -> Bool {
-        language == .russian
     }
 
     static var deviceIDValue: String? {

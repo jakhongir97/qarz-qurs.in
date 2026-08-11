@@ -28,6 +28,29 @@ struct DebtDetailView: View {
         return DebtDetailSnapshot.make(debt: debt, currentUserId: appState.currentUser?.id)
     }
 
+    /// Only decides which words the delete confirmation uses — the delete itself
+    /// is gated on `snapshot.canDelete`, which no longer requires a draft.
+    private var isDraftDebt: Bool {
+        snapshot?.isDraft ?? true
+    }
+
+    /// Whether this reader is one of the two people the agreement is between.
+    ///
+    /// A group debt is listed to every member, not only to its participants, so
+    /// a bystander reaches this screen — and `GET /agreements` answers
+    /// `403 agreement.not_a_party` to them (§0.0.13). Withholding the control is
+    /// better than offering one that can only refuse: a 403 is a screen that
+    /// tells a member of the group they did something wrong by tapping.
+    private var isPartyToThisDebt: Bool {
+        guard let debt = viewModel.selectedDebt, let currentUserId else { return false }
+        if debt.isCreditor(currentUserId) { return true }
+        return (debt.participants ?? []).contains { $0.userId == currentUserId }
+    }
+
+    private var currentUserId: Int? {
+        appState.currentUser?.id
+    }
+
     init(scope: ScopeContext, debtId: Int) {
         self.scope = scope
         self.debtId = debtId
@@ -63,8 +86,33 @@ struct DebtDetailView: View {
                             snapshot: snapshot,
                             isLoading: viewModel.isLoading,
                             onNextStep: handleNextStep,
-                            onDeleteDraft: { showDeleteConfirmation = true }
+                            onDeleteDraft: { showDeleteConfirmation = true },
+                            onForgive: { obligationId in
+                                performDebtAction {
+                                    await viewModel.forgiveObligation(
+                                        obligationId: obligationId,
+                                        debtId: debtId
+                                    )
+                                }
+                            }
                         )
+
+                        // The keepable copy of what the two of them agreed
+                        // (§0.0.13). Offered from the moment the terms stop
+                        // being editable, not only once they are signed: an
+                        // unsigned record downloads too and says so in a
+                        // banner, and somebody who needs to produce evidence
+                        // should not have to wait on the other side to act.
+                        if !snapshot.isDraft, isPartyToThisDebt {
+                            AgreementEntryButton(
+                                request: AgreementRequest(sourceType: .debt, sourceId: debtId),
+                                participantOptions: snapshot.participants.map {
+                                    AgreementParticipantOption(userId: $0.id, name: $0.displayName)
+                                }
+                            )
+                            .appScreenGutter()
+                            .padding(.top, AppSpacing.large)
+                        }
 
                         // The visible flag, on the screen a pair-thread tap
                         // actually lands on.
@@ -144,34 +192,38 @@ struct DebtDetailView: View {
             }
         }
         .confirmationDialog(
-            "debt_delete_draft_confirmation".localized,
+            (isDraftDebt ? "debt_delete_draft_confirmation" : "debt_delete_record_confirmation").localized,
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("debt_delete_draft".localized, role: .destructive) {
+            Button((isDraftDebt ? "debt_delete_draft" : "debt_delete_record").localized, role: .destructive) {
                 Task { await deleteDraftDebt() }
             }
             // "Cancel debt" beside "Cancel" made the user parse which cancel
-            // means abort; the safe option names what it keeps instead.
-            Button("debt_keep_as_draft".localized, role: .cancel) {}
+            // means abort; the safe option names what it keeps instead. On a
+            // record that is no longer a draft, "Keep as draft" would be a lie
+            // about the state it is being kept in.
+            Button((isDraftDebt ? "debt_keep_as_draft" : "cancel").localized, role: .cancel) {}
         } message: {
-            // The screen used to promise a cancellation the API does not have.
-            // Say plainly that this is the draft going away and that a
-            // finalized debt has no undo — only repayment.
-            Text("debt_delete_draft_message".localized)
+            Text((isDraftDebt ? "debt_delete_draft_message" : "debt_delete_record_message").localized)
         }
-        // Rejecting is irreversible for this participant, so it gets at least
-        // the friction the far milder draft deletion already has.
+        // Rejecting is reversible (§0.0.4), but it still tells the other side
+        // nobody owes anything, so it keeps the same friction the delete has.
         .confirmationDialog(
             "debt_reject_confirm_title".localized,
             isPresented: $showRejectConfirmation,
             titleVisibility: .visible
         ) {
             Button("button_reject".localized, role: .destructive) {
+                let documentLocale = snapshot?.acceptanceDocument?.displayLocale
                 performDebtAction {
                     await viewModel.decideDebtParticipant(
                         debtId: debtId,
-                        request: .reject()
+                        // A rejection signs nothing, so no hash is echoed and the
+                        // locale cannot be refused — it is carried for evidence
+                        // consistency with the accept beside it.
+                        request: .reject(documentLocale: documentLocale),
+                        documentLocale: documentLocale
                     )
                 }
             }
@@ -226,17 +278,27 @@ struct DebtDetailView: View {
             // Read from the snapshot, not the raw debt: the snapshot has already
             // dropped a document served on a draft, whose decision the server
             // refuses (409 `debt.not_finalized`).
-            guard let documentHash = snapshot?.acceptanceDocument?.contentHash else { return }
+            guard let document = snapshot?.acceptanceDocument else { return }
+            // The document's own language, carried into both the header and the
+            // evidence row, so the signature names the words that were on screen
+            // rather than whatever the app is set to when the POST goes out.
+            let documentLocale = document.displayLocale
             performDebtAction {
                 await viewModel.decideDebtParticipant(
                     debtId: debtId,
-                    request: .accept(documentHash: documentHash)
+                    request: .accept(
+                        documentHash: document.contentHash,
+                        documentLocale: documentLocale
+                    ),
+                    documentLocale: documentLocale
                 )
             }
         case .reject:
             showRejectConfirmation = true
         case .pay:
             showPaymentSheet = true
+        case .close:
+            performDebtAction { await viewModel.closeDebt(debtId: debtId) }
         }
     }
 
@@ -245,7 +307,7 @@ struct DebtDetailView: View {
         // The dialog can still be on screen when a refresh finalizes the debt
         // underneath it; re-check against the current snapshot so a confirmed
         // tap cannot fire a call the backend will reject with `debt.not_draft`.
-        guard snapshot?.canDeleteDraft == true else { return }
+        guard snapshot?.canDelete == true else { return }
         if await viewModel.deleteDraftDebt(debtId: debt.id) {
             AppHaptics.success()
             dismiss()

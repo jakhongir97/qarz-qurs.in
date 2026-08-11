@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct PayFlowView: View {
-    let scope: ScopeContext
+    /// What this sheet settles (§5.7): one scope, one counterparty across every
+    /// scope, or everything the payer owes.
+    let selection: PaySelection
     let allowTargetSelection: Bool
     let defaultAmount: Int?
     let defaultMode: PayMode
@@ -75,7 +77,32 @@ struct PayFlowView: View {
         defaultSourceCurrencyCode: String? = nil,
         debugSeed: PayFlowDebugSeed? = nil
     ) {
-        self.scope = scope
+        self.init(
+            selection: .scope(scope),
+            allowTargetSelection: allowTargetSelection,
+            defaultAmount: defaultAmount,
+            defaultMode: defaultMode,
+            fixedTarget: fixedTarget,
+            defaultPayCurrencyCode: defaultPayCurrencyCode,
+            defaultSourceCurrencyCode: defaultSourceCurrencyCode,
+            debugSeed: debugSeed
+        )
+    }
+
+    /// The scopeless forms of §5.7: "settle up with Bekzod", which spans every
+    /// scope the two share, and "pay everything you owe", which names no filter
+    /// at all.
+    init(
+        selection: PaySelection,
+        allowTargetSelection: Bool = true,
+        defaultAmount: Int? = nil,
+        defaultMode: PayMode = .all,
+        fixedTarget: PayTarget? = nil,
+        defaultPayCurrencyCode: String? = nil,
+        defaultSourceCurrencyCode: String? = nil,
+        debugSeed: PayFlowDebugSeed? = nil
+    ) {
+        self.selection = selection
         self.allowTargetSelection = allowTargetSelection
         self.defaultAmount = defaultAmount
         self.defaultMode = defaultMode
@@ -83,7 +110,7 @@ struct PayFlowView: View {
         self.defaultPayCurrencyCode = defaultPayCurrencyCode
         self.defaultSourceCurrencyCode = defaultSourceCurrencyCode
         self.debugSeed = debugSeed
-        _viewModel = StateObject(wrappedValue: PayViewModel(scope: scope))
+        _viewModel = StateObject(wrappedValue: PayViewModel(selection: selection))
         _form = State(initialValue: PayFlowFormState(defaultMode: defaultMode, fixedTarget: fixedTarget))
     }
 
@@ -346,7 +373,7 @@ struct PayFlowView: View {
         ) {
         case .value(let amount):
             return PayOperationInput(
-                scope: scope,
+                selection: selection,
                 amount: amount,
                 mode: form.mode,
                 target: target,

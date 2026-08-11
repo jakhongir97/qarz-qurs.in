@@ -827,3 +827,138 @@ final class ObligationAcceptanceDocumentMaskingTests: XCTestCase {
         )
     }
 }
+
+/// `masked_fields[]` — the per-key answer that replaced the row-level
+/// `content_hidden` (handoff §13.8), and the workaround it let us retire.
+final class MaskedFieldsTests: XCTestCase {
+
+    override func tearDown() {
+        BlockedContentMasking.Registry.replace(with: [])
+        super.tearDown()
+    }
+
+    private func decodeDebt(_ json: String) throws -> Debt {
+        try JSONDecoder().decode(Debt.self, from: Data(json.utf8))
+    }
+
+    private func decodeHistoryItem(_ json: String) throws -> PairHistoryItem {
+        try JSONDecoder().decode(PairHistoryItem.self, from: Data(json.utf8))
+    }
+
+    /// The defect §13.8 records: the flag used to rise whenever the AUTHOR was
+    /// blocked even when every listed key was null, so a row that hid nothing
+    /// still told the client to hide. A null field is absent content, not
+    /// withheld content.
+    func testAnEmptyMaskedFieldsListMeansNothingWasHidden() throws {
+        let debt = try decodeDebt(
+            #"{"id":1,"creator_id":44,"title":"Lunch","note":null,"content_hidden":true,"masked_fields":[],"status":2}"#
+        )
+        XCTAssertFalse(debt.contentHidden, "masked_fields is authoritative when present")
+        XCTAssertEqual(debt.title, "Lunch")
+    }
+
+    /// Per key, not per row: a sibling key being masked must not take the others
+    /// with it.
+    func testOnlyTheKeysNamedInMaskedFieldsAreReplaced() throws {
+        let debt = try decodeDebt(
+            #"{"id":1,"creator_id":44,"title":"[content_hidden_blocked]","note":"kept","period":"August","content_hidden":true,"masked_fields":["title"],"status":2}"#
+        )
+        XCTAssertTrue(debt.contentHidden)
+        XCTAssertNotEqual(debt.title, "[content_hidden_blocked]", "the sentinel is never printed")
+        XCTAssertEqual(debt.note, "kept")
+        XCTAssertEqual(debt.period, "August")
+    }
+
+    /// A server too old to send `masked_fields` must behave exactly as before.
+    func testAbsentMaskedFieldsFallsBackToTheRowFlag() throws {
+        let debt = try decodeDebt(
+            #"{"id":1,"creator_id":44,"title":"Lunch","note":"kept","content_hidden":true,"status":2}"#
+        )
+        XCTAssertTrue(debt.contentHidden)
+        XCTAssertNotEqual(debt.title, "Lunch")
+        XCTAssertNotEqual(debt.note, "kept")
+    }
+
+    /// THE WORKAROUND §13.8 says can come out. `content_hidden` folds two authors
+    /// into one bool on a consolidation row — requester (title) OR reviewer
+    /// (rejection_reason) — so a genuinely masked `rejection_reason` used to flag
+    /// a row whose title belongs to the READER. The timeline had to force
+    /// `serverFlagged: false` on that row type to stop hiding the requester's own
+    /// words from them. `masked_fields` answers per key, so the exception is gone.
+    func testConsolidationRowsAreTrustedOncePerKeyMaskingArrives() throws {
+        let row = try decodeHistoryItem(
+            #"{"type":"obligation_consolidation","id":7,"requester_id":44,"title":"Merge our debts","content_hidden":true,"masked_fields":["rejection_reason"]}"#
+        )
+        XCTAssertEqual(
+            row.title,
+            "Merge our debts",
+            "only rejection_reason was masked — the requester's own title must survive"
+        )
+        XCTAssertEqual(PairTimelineBlockedText.title(of: row), "Merge our debts")
+
+        // And it still masks when the title really is the masked key.
+        let masked = try decodeHistoryItem(
+            #"{"type":"obligation_consolidation","id":8,"requester_id":44,"title":"[content_hidden_blocked]","content_hidden":true,"masked_fields":["title"]}"#
+        )
+        XCTAssertNotEqual(masked.title, "[content_hidden_blocked]")
+        XCTAssertTrue(masked.contentHidden)
+    }
+
+    /// The local blocked-id set stays the defence for the four §13.8.1 surfaces
+    /// the server still does not mask at all — `masked_fields` only sharpens the
+    /// server arm, it does not replace the client one.
+    func testTheLocalBlockedSetStillMasksWhenTheServerSaysNothing() throws {
+        BlockedContentMasking.Registry.replace(with: [44])
+        let debt = try decodeDebt(
+            #"{"id":1,"creator_id":44,"title":"Lunch","period":"August","masked_fields":[],"status":2}"#
+        )
+        XCTAssertNotEqual(debt.title, "Lunch")
+        XCTAssertNotEqual(debt.period, "August", "§13.8.1 row 3: period is unmasked on list and show")
+    }
+}
+
+/// §0.0.14 took three keys out of the HASHED acceptance document, and §0.0.7
+/// localized the prose that is left.
+final class AcceptanceDocumentContractTests: XCTestCase {
+    func testTheDocumentPinsItsOwnLanguageAndRendersServerProseVerbatim() throws {
+        let document = try JSONDecoder().decode(
+            ObligationAcceptanceDocument.self,
+            from: Data(#"""
+            {"content_hash":"abc","version":"2026-08-10","document_type":"obligation_acceptance",
+             "display_locale":"ru","acceptance_text":"Я подтверждаю","checkbox_label":"Принимаю",
+             "legal_note":"Это обычная запись."}
+            """#.utf8)
+        )
+
+        // The locale the POST must pin `X-Locale` to: each language hashes
+        // differently, so this is what `content_hash` identifies.
+        XCTAssertEqual(document.displayLocale, "ru")
+
+        // Verbatim (contract rule 6). The client used to substitute its own
+        // catalogue here because the server built the prose in English only.
+        XCTAssertEqual(document.acceptanceText, "Я подтверждаю")
+        XCTAssertEqual(document.legalNote, "Это обычная запись.")
+        XCTAssertEqual(document.checkboxLabelOrDefault, "Принимаю")
+
+        // And the evidence row records the language actually read, not whatever
+        // the app happened to be set to when the POST went out.
+        let request = ParticipantDecisionRequest.accept(documentHash: "abc", documentLocale: "ru")
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+        )
+        XCTAssertEqual(object["locale"] as? String, "ru")
+        XCTAssertEqual(object["accepted_obligation_document_hash"] as? String, "abc")
+        // §0.0.8: validated nowhere, read nowhere — stop sending it.
+        XCTAssertNil(object["accepted_obligation_terms"])
+    }
+
+    /// The ru→en downgrade §0.0.7 tells us to drop. Its failure mode is SILENT:
+    /// leaving it in place after the backend ships `ru` costs no error at all —
+    /// the server renders and hashes the English document, the POST matches, and
+    /// Russian users keep signing English forever.
+    func testRussianAsksForRussian() {
+        XCTAssertEqual(APIClientHeaders.localeValue(for: .russian), "ru")
+        XCTAssertEqual(APIClientHeaders.localeValue(for: .uzbek), "uz")
+        XCTAssertEqual(APIClientHeaders.localeValue(for: .english), "en")
+    }
+}

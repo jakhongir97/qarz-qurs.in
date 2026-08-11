@@ -977,9 +977,15 @@ struct PairChatView: View {
             return viewModel.historyItems.filter(Self.isOpenHistoryItem).count
         }
 
+        // Borrow requests are counted here too, and that is the point of the
+        // parameter: the timeline branch above counts them, so a pair whose
+        // history call has not answered used to report a smaller number for the
+        // same money — a funded cash loan simply vanished from the hero the
+        // moment the client fell back to the entity lists.
         return MoneyChatContextMetricsSupport.openItemCount(
             openExpenses: MoneyChatContextMetricsSupport.openExpenseCount(viewModel.expenses),
-            openDebts: MoneyChatContextMetricsSupport.openDebtCount(viewModel.debts)
+            openDebts: MoneyChatContextMetricsSupport.openDebtCount(viewModel.debts),
+            openBorrowRequests: MoneyChatContextMetricsSupport.openBorrowRequestCount(viewModel.borrowRequests)
         )
     }
 
@@ -1010,13 +1016,27 @@ struct PairChatView: View {
             guard let status = item.status.flatMap(DebtStatus.init(rawValue:)) else { return false }
             return status == .draft || status == .active
         case "borrow_request":
-            // The same split `PairBorrowRequestCard.availableActions` uses:
-            // 2/6/7/8/9 are terminal and 1/3/4/5 are the states that still offer
-            // the lender or borrower something to do. Listed positively rather
-            // than as "not terminal" so a status this build has never seen is not
-            // silently counted as an unpaid obligation.
+            // Listed positively so a status this build has never seen is not
+            // silently counted as an unpaid obligation — but from the values the
+            // enum actually defines (handoff §15.2):
+            //
+            //   1 PENDING · 4 AWAITING_BORROWER_RECEIPT · 6 FUNDED
+            //   9 DISPUTED · 10 EXPIRED_UNCONFIRMED
+            //
+            // This set used to read `[1, 3, 4, 5]`, which is wrong twice over:
+            // `borrow_requests.status` defines no 3 and no 5, and it omitted the
+            // three states where money is most visibly outstanding. **6 FUNDED
+            // is a live loan** — the borrower has the cash and owes it — so the
+            // hero counted a funded loan as settled. 9 and 10 are explicitly
+            // still unresolved (§11.7): the borrower can confirm and the lender
+            // can withdraw, and filing either away leaves handed-over cash off
+            // the ledger with no visible way back.
+            //
+            // It agrees with `PairBorrowRequestStatusRules.terminalStatuses`
+            // (2/7/8/11), which is the same rule stated from the other side and
+            // is what the cards already obey.
             guard let status = item.borrowRequest?.status ?? item.status else { return false }
-            return [1, 3, 4, 5].contains(status)
+            return PairBorrowRequestStatusRules.isOpen(status)
         case "cash_payment_request":
             // Pending is the only state where money is still expected to move;
             // confirmed/cancelled/disputed/expired are all done with.

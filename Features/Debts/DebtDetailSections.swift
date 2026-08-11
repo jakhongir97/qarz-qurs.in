@@ -5,6 +5,8 @@ struct DebtDetailContent: View {
     let isLoading: Bool
     let onNextStep: (DebtDetailAction) -> Void
     let onDeleteDraft: () -> Void
+    /// Writes off what is left of one obligation (§0.0.6), by its id.
+    let onForgive: (Int) -> Void
 
     var body: some View {
         VStack(spacing: AppSpacing.xxLarge) {
@@ -24,7 +26,11 @@ struct DebtDetailContent: View {
             }
 
             if !snapshot.obligations.isEmpty {
-                DebtDetailObligationsSection(obligations: snapshot.obligations)
+                DebtDetailObligationsSection(
+                    obligations: snapshot.obligations,
+                    isLoading: isLoading,
+                    onForgive: onForgive
+                )
             }
 
             if let document = snapshot.acceptanceDocument {
@@ -44,12 +50,15 @@ struct DebtDetailContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // Not "Cancel debt": the API has no cancel or void of an active
-            // debt, only a delete of an un-finalized draft you created. The
-            // control now names what it actually does.
-            if snapshot.canDeleteDraft {
+            // Not "Cancel debt": there is still no cancel of an ACTIVE debt. What
+            // this removes is a record nobody has agreed to yet — a draft, a
+            // finalized record still awaiting a decision, or one the counterparty
+            // rejected (§0.0.3). The label names which of those it is, because
+            // discarding a draft nobody has seen and withdrawing a record the
+            // counterparty is looking at are not the same act.
+            if snapshot.canDelete {
                 Button(role: .destructive, action: onDeleteDraft) {
-                    Text("debt_delete_draft".localized)
+                    Text((snapshot.isDraft ? "debt_delete_draft" : "debt_delete_record").localized)
                         .font(.headline.weight(.semibold))
                         // `.buttonStyle(.plain)` opts out of SwiftUI's role
                         // tinting, so `role: .destructive` alone leaves this
@@ -179,10 +188,12 @@ private struct DebtAcceptanceDocumentCard: View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             AppSectionHeader(title: "obligation_terms".localized)
 
-            // The document's prose arrives from the server in English only, so this
-            // card reads the localized equivalents instead — see the display*
-            // properties on ObligationAcceptanceDocument.
-            if let acceptanceText = document.displayAcceptanceText {
+            // Verbatim, in the server's own words (contract rule 6). The prose is
+            // localized server-side since §0.0.7 and collapsed onto one language
+            // before it is hashed, so `content_hash` proves agreement to exactly
+            // these bytes — substituting app copy would put one set of words on
+            // screen and sign another.
+            if let acceptanceText = document.acceptanceText {
                 Text(acceptanceText)
                     .font(.body)
                     .foregroundStyle(AppColors.textSecondary)
@@ -198,21 +209,20 @@ private struct DebtAcceptanceDocumentCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    // The summary lists Title/Period/Due date/Creditor/Debtor/Note
-                    // and stops there, so the settlement rule — the one thing that
-                    // decides whether the money ever comes back — was absent from
-                    // the artifact being signed. It rides with the summary because
-                    // it is a term of the obligation, not commentary on it.
-                    if let settlementModeText = document.displaySettlementModeText {
-                        Label(settlementModeText, systemImage: "checkmark")
-                            .font(.subheadline)
-                            .foregroundStyle(AppColors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    // The client-composed settlement-mode line that used to ride
+                    // with the summary is gone. It was defensible while the server
+                    // built this document in English only and the whole card was
+                    // already app copy. §0.0.7 ended that: the document is now
+                    // rendered in ONE language and hashed over those exact bytes,
+                    // so a line resolved against whatever the app is set to would
+                    // put an Uzbek sentence inside a Russian agreement and present
+                    // unsigned text as part of the signed artifact (contract rule
+                    // 6). The fact itself is unchanged and still on screen — the
+                    // Facts card above states the settlement mode.
                 }
             }
 
-            if let legalNote = document.displayLegalNote {
+            if let legalNote = document.legalNote {
                 Text(legalNote)
                     .font(.footnote)
                     .foregroundStyle(AppColors.textSecondary)
@@ -224,7 +234,7 @@ private struct DebtAcceptanceDocumentCard: View {
                     if isLoading {
                         ProgressView()
                     }
-                    Text(document.displayCheckboxLabel)
+                    Text(document.checkboxLabelOrDefault)
                         .font(.headline.weight(.semibold))
                 }
             }
@@ -356,7 +366,10 @@ private struct DebtDetailSummaryCard: View {
         case .draft: return "pencil"
         case .active, .partiallyAccepted, .approvalPending: return "clock.fill"
         case .settled: return "checkmark"
-        case .cancelled: return "xmark"
+        // CLOSED is a settled debt the creator filed away (§0.0.12), not a
+        // cancelled one — the padlock the expense screen already uses for the
+        // same state, never the `xmark` the old `CANCELLED(4)` carried.
+        case .closed: return "lock.fill"
         case .rejected: return "exclamationmark"
         // Unreachable in practice — the pill is hidden when the status is one
         // this build does not know — but the honest glyph is a question mark.
@@ -575,6 +588,8 @@ private struct DebtDetailParticipantRow: View {
 
 private struct DebtDetailObligationsSection: View {
     let obligations: [DebtDetailObligationPresentation]
+    let isLoading: Bool
+    let onForgive: (Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -583,7 +598,12 @@ private struct DebtDetailObligationsSection: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(obligations.enumerated()), id: \.element.id) { index, obligation in
-                    DebtDetailObligationRow(sequence: index + 1, obligation: obligation)
+                    DebtDetailObligationRow(
+                        sequence: index + 1,
+                        obligation: obligation,
+                        isLoading: isLoading,
+                        onForgive: { onForgive(obligation.id) }
+                    )
                     if index < obligations.count - 1 {
                         AppRowSeparator(
                             leadingInset: AppRowSeparator.textColumnInset(
@@ -602,6 +622,9 @@ private struct DebtDetailObligationsSection: View {
 private struct DebtDetailObligationRow: View {
     let sequence: Int
     let obligation: DebtDetailObligationPresentation
+    let isLoading: Bool
+    let onForgive: () -> Void
+    @State private var showsForgiveConfirmation = false
 
     var body: some View {
         // Two money lines beside a title and a status is the arrangement that
@@ -671,5 +694,36 @@ private struct DebtDetailObligationRow: View {
         }
         .padding(.vertical, AppSpacing.medium)
         .appMoneyContextMenu(copyAmount: obligation.remainingText)
+        // Payment used to be an accepted obligation's only exit (§0.0.6): if the
+        // debtor never paid, the record was permanent — the debt could not be
+        // closed (close needs SETTLED) and could not be deleted (an obligation
+        // exists). Only the creditor sees this, and only on an open leg.
+        .overlay(alignment: .bottomLeading) {
+            if obligation.canForgive {
+                Button(role: .destructive) {
+                    showsForgiveConfirmation = true
+                } label: {
+                    Text("obligation_forgive".localized)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppColors.error)
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+                .padding(.bottom, AppSpacing.xSmall)
+            }
+        }
+        .confirmationDialog(
+            "obligation_forgive_confirm_title".localized,
+            isPresented: $showsForgiveConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("obligation_forgive".localized, role: .destructive, action: onForgive)
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            // States the amount, because forgiving waives the REMAINDER — a
+            // part-paid obligation keeps its existing allocations — and "write off
+            // this debt" without a figure invites the creditor to guess.
+            Text(String(format: "obligation_forgive_confirm_message".localized, obligation.remainingText))
+        }
     }
 }

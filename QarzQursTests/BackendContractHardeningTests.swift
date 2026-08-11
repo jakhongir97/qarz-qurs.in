@@ -141,16 +141,26 @@ final class WireEnumHardeningTests: XCTestCase {
         XCTAssertNil(fromString.status)
     }
 
-    func testDebtWithUnknownParticipantStatusStillDecodesWhole() throws {
+    /// Also pins the §0.0.11 renumbering, which is the single most dangerous
+    /// change in that release: a debt participant used to be
+    /// `1 PENDING / 2 FULFILLED / 3 ACCEPTED / 4 REJECTED` while an expense
+    /// participant was `1 PENDING / 2 ACCEPTED / 3 REJECTED`. So `3` meant
+    /// *accepted* on a debt and *rejected* on an expense — the two opposite
+    /// answers to the question that decides whether anybody owes anything — and a
+    /// client sharing one decoder across both read a refusal as a consent. There
+    /// is one enum now, on the expense numbering.
+    func testDebtParticipantStatusUsesTheSharedNumberingAndSurvivesUnknownValues() throws {
         let response = try JSONDecoder().decode(
             DebtResponse.self,
-            from: Data(#"{"data":{"id":9,"title":"Lunch","status":2,"participants":[{"user_id":1,"status":3},{"user_id":2,"status":"DISPUTED"}]}}"#.utf8)
+            from: Data(#"{"data":{"id":9,"title":"Lunch","status":2,"participants":[{"user_id":1,"status":2},{"user_id":2,"status":"DISPUTED"},{"user_id":3,"status":3}]}}"#.utf8)
         )
 
         let participants = try XCTUnwrap(response.data.participants)
-        XCTAssertEqual(participants.count, 2)
-        XCTAssertEqual(participants[0].status, .accepted)
+        XCTAssertEqual(participants.count, 3)
+        XCTAssertEqual(participants[0].status, .accepted, "2 is ACCEPTED on both records now")
         XCTAssertNil(participants[1].status)
+        XCTAssertEqual(participants[2].status, .rejected, "3 was ACCEPTED on a debt before §0.0.11")
+        XCTAssertEqual(ExpenseParticipantStatus.accepted, ParticipantStatus.accepted, "one decoder, per contract rule 15")
     }
 
     // MARK: - Expense (strict detail context: ExpenseResponse)

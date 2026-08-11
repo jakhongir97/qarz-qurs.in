@@ -318,6 +318,13 @@ enum AuthServerErrorCode: String, CaseIterable {
     /// would spend another face scan on a state no scan can change.
     case existingPinflMissing = "identity.profile.existing_pinfl_missing"
     case codeAlreadyUsed = "identity.verification.code_already_used"
+    /// 403 from any route once the account row stops being ACTIVE (§2.2, §2.5).
+    ///
+    /// Reachable from MyID completion, not just from sign-in: an account can be
+    /// blocked, suspended or deleted between `verify-otp` and the scan, and the
+    /// answer then is the same one — no number of retries changes a status only
+    /// an operator can set.
+    case userInactive = "auth.user_inactive"
 
     /// Reads the code straight off the transport's typed payload.
     ///
@@ -385,6 +392,24 @@ enum MyIDTerminalFailure: String {
         case .pinflConflict: self = .pinflConflict
         case .pinflAlreadyLinked: self = .pinflAlreadyLinked
         case .existingPinflMissing: self = .existingPinflMissing
+        // §2.5 lists `auth.user_inactive` as terminal, and it used to fall
+        // through to the generic "try again" branch: MyID completion answered
+        // 403 on a blocked account, the step offered a retry, and each retry
+        // spent another face scan on a status no scan can change.
+        //
+        // Mapped to `.accountRestricted` rather than to a sign-out, though the
+        // contract's one-word action for the code is "Sign out". That word is
+        // written for the sign-in path; here the session already exists and
+        // §2.2 is explicit that a SUSPENDED account **can** stay signed in
+        // precisely so it can retrieve its signed cash-loan evidence, which
+        // §3's narrower `identity.session` gate keeps reachable. Signing that
+        // user out would take away the one thing the contract deliberately
+        // leaves them. `.accountRestricted` is the same refusal without that
+        // cost: `startMyIDSession` already consults it, so the step stops
+        // offering a scan, and the copy already says "not active" rather than
+        // naming one status — honest for a check covering BLOCKED, SUSPENDED
+        // and DELETED alike.
+        case .userInactive: self = .accountRestricted
         default: return nil
         }
     }

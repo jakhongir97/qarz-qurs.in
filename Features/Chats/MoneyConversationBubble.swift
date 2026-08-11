@@ -18,6 +18,9 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     /// call in a computed property declares no dependency, so the bubble would
     /// go on offering Block for the person it just hid.
     @ObservedObject private var moderation = ModerationStore.shared
+    /// Published by the thread this bubble is rendered inside, so a report
+    /// raised from a group conversation is tagged `group` and not `pair`.
+    @Environment(\.moneyChatReportContext) private var reportContext
     @State private var blockCandidateId: Int?
     @State private var blockErrorMessage: String?
 
@@ -29,7 +32,14 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     private var reportContentTarget: ReportContentTarget? {
         ReportContentTarget(
             moneyChatItemID: presentation.id,
-            subject: presentation.title
+            // The MASKED title, like every other verb on this card. It used to
+            // be the raw one, and the failure had a script: block the author,
+            // then long-press the same not-yet-refetched bubble and tap Report
+            // — and the sheet reprinted the blocked author's words back at the
+            // person who had just asked never to see them. Decode-time masking
+            // cannot reach a presentation built before the tap; this can.
+            context: reportContext,
+            subject: maskedPresentation.title
         )
     }
 
@@ -173,6 +183,8 @@ struct MoneyChatNavigationBubble<Destination: View>: View {
     @EnvironmentObject private var appState: AppState
     /// Observed for the same reason as on the interactive bubble above.
     @ObservedObject private var moderation = ModerationStore.shared
+    /// Same source as the interactive bubble's — see there.
+    @Environment(\.moneyChatReportContext) private var reportContext
     @State private var reportTarget: ReportContentTarget?
     @State private var blockCandidateId: Int?
     @State private var blockErrorMessage: String?
@@ -187,6 +199,10 @@ struct MoneyChatNavigationBubble<Destination: View>: View {
             moneyChatItemID: presentation.id,
             // Masked, not raw — the report sheet must not reprint a hidden
             // sentence back at the reader.
+            // Bundles only exist in groups, so this is always `.group` in
+            // practice — but it is read from the thread rather than asserted,
+            // for the same reason the interactive bubble reads it.
+            context: reportContext,
             subject: maskedPresentation.title
         )
     }

@@ -214,6 +214,14 @@
 		FC7CC1B23218C63D322DA700 /* BalanceLoadingCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D38D5C46C28113841351400 /* BalanceLoadingCard.swift */; };
 		FE1E4138F32D0E3AE6796D8F /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D79259438281AC696C2008A4 /* ActivityView.swift */; };
 		FE3119AF89B8DA0B45FC9902 /* PairDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105D572EE0529C06B4FCFE33 /* PairDetailViewModel.swift */; };
+		08FECF6E3157885DDA511226 /* ExpenseReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C09A0C7A5105E2FF20A9C5 /* ExpenseReview.swift */; };
+		4077CD09C35940B9959D10C7 /* ExpenseReviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECE096226970C6F50CDC6DA2 /* ExpenseReviewSheet.swift */; };
+		4F5709C485278A16CB2C2F20 /* ExpenseReviewFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39508DC31C73C50907FA3785 /* ExpenseReviewFlow.swift */; };
+		1CD397A1CC99225410556606 /* Agreement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98FC33CB3F4BE25FE9AF4555 /* Agreement.swift */; };
+		9FF7F341EDAD295CB6D13AC1 /* AgreementViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6412EFAC96569F240AA6CF3B /* AgreementViewModel.swift */; };
+		5FDD0FBAB10E0810026F34A4 /* AgreementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CEFCD4E845E476CB6C01E3E /* AgreementView.swift */; };
+		BD9951C043DAEF7E295AB2E3 /* AgreementEntryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */; };
+		F7E7D1280573706F58D126BB /* HandoffCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986F6B694608585E91E0812F /* HandoffCompletionTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -442,6 +450,14 @@
 		FC4318B0BCB6B99DD31F692A /* GroupDetailChatSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailChatSections.swift; sourceTree = "<group>"; };
 		FD4F1877CD191E1D37F505FD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FE3E7C0BF44C26D8197357A5 /* BalanceListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceListView.swift; sourceTree = "<group>"; };
+		A2C09A0C7A5105E2FF20A9C5 /* ExpenseReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseReview.swift; sourceTree = "<group>"; };
+		ECE096226970C6F50CDC6DA2 /* ExpenseReviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseReviewSheet.swift; sourceTree = "<group>"; };
+		39508DC31C73C50907FA3785 /* ExpenseReviewFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseReviewFlow.swift; sourceTree = "<group>"; };
+		98FC33CB3F4BE25FE9AF4555 /* Agreement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agreement.swift; sourceTree = "<group>"; };
+		6412EFAC96569F240AA6CF3B /* AgreementViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementViewModel.swift; sourceTree = "<group>"; };
+		0CEFCD4E845E476CB6C01E3E /* AgreementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementView.swift; sourceTree = "<group>"; };
+		A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementEntryButton.swift; sourceTree = "<group>"; };
+		986F6B694608585E91E0812F /* HandoffCompletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoffCompletionTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -494,6 +510,8 @@
 				CAE979205DD95C040F1EACE3 /* ExpenseDomainSupport.swift */,
 				30141525426FCC1CE6577871 /* ExpenseRow.swift */,
 				D70DF402C2F35F7C4757CAF5 /* ExpensesViewModel.swift */,
+				ECE096226970C6F50CDC6DA2 /* ExpenseReviewSheet.swift */,
+				39508DC31C73C50907FA3785 /* ExpenseReviewFlow.swift */,
 			);
 			path = Expenses;
 			sourceTree = "<group>";
@@ -519,6 +537,8 @@
 				9244D0490F80840F8DBC4053 /* PayRequests.swift */,
 				0B5DCE84190B0C0C4F5861D2 /* ScopeContext.swift */,
 				9DB9171974E74B4C455ECA56 /* User.swift */,
+				A2C09A0C7A5105E2FF20A9C5 /* ExpenseReview.swift */,
+				98FC33CB3F4BE25FE9AF4555 /* Agreement.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -677,6 +697,16 @@
 			path = Moderation;
 			sourceTree = "<group>";
 		};
+		A9AAC2299FA145AE3E88A730 /* Agreements */ = {
+			isa = PBXGroup;
+			children = (
+				6412EFAC96569F240AA6CF3B /* AgreementViewModel.swift */,
+				0CEFCD4E845E476CB6C01E3E /* AgreementView.swift */,
+				A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */,
+			);
+			path = Agreements;
+			sourceTree = "<group>";
+		};
 		81CAAC2920A8980C9318A8F5 /* Features */ = {
 			isa = PBXGroup;
 			children = (
@@ -684,6 +714,7 @@
 				B85D74A73321E02EE820B9DD /* ContactPhoneNormalization.swift */,
 				B99F1392697D044CAA71FB5E /* ContactsViewModel.swift */,
 				7F37C364E847A2F89351F110 /* UsersViewModel.swift */,
+				A9AAC2299FA145AE3E88A730 /* Agreements */,
 				A9AAC2299FA145AE3E88A727 /* Activity */,
 				FB3F6B0DA3D2AF6DFB2FC9AF /* Auth */,
 				1B4DA615CD73F66AF53E22FC /* Bundles */,
@@ -726,6 +757,7 @@
 				AFA6EF0E573C4459BE42D444 /* ContractRemainderTests.swift */,
 				A30000000000000000000002 /* AuditFixesTests.swift */,
 				B50000000000000000000002 /* BackendContractHardeningTests.swift */,
+				986F6B694608585E91E0812F /* HandoffCompletionTests.swift */,
 			);
 			path = QarzQursTests;
 			sourceTree = "<group>";
@@ -986,6 +1018,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BD9951C043DAEF7E295AB2E3 /* AgreementEntryButton.swift in Sources */,
+				5FDD0FBAB10E0810026F34A4 /* AgreementView.swift in Sources */,
+				9FF7F341EDAD295CB6D13AC1 /* AgreementViewModel.swift in Sources */,
+				1CD397A1CC99225410556606 /* Agreement.swift in Sources */,
+				4F5709C485278A16CB2C2F20 /* ExpenseReviewFlow.swift in Sources */,
+				4077CD09C35940B9959D10C7 /* ExpenseReviewSheet.swift in Sources */,
+				08FECF6E3157885DDA511226 /* ExpenseReview.swift in Sources */,
 				9D4DC170E6AC9B1D2A434F74 /* PushPermissionPrimer.swift in Sources */,
 				1598BE4591AAE3BBC2E4DE34 /* ReportContentSheet.swift in Sources */,
 				18F0115CF762295101426B53 /* BlockedUserSupport.swift in Sources */,
@@ -1185,6 +1224,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F7E7D1280573706F58D126BB /* HandoffCompletionTests.swift in Sources */,
 				072BD2E8027354E640CA0372 /* PairThreadModerationTests.swift in Sources */,
 				EAA92912FBCF555499B64BE3 /* ModerationTests.swift in Sources */,
 				A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */,

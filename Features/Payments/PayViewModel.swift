@@ -34,7 +34,13 @@ class PayViewModel: ObservableObject {
     /// failure would therefore flash an error banner for one frame on every open.
     @Published private(set) var didAttemptTargetLoad = false
 
-    let scope: ScopeContext
+    /// What this sheet is settling: one scope, one counterparty across every
+    /// scope, or everything the payer owes (§5.7). It used to be a non-optional
+    /// `ScopeContext`, which made two of the four §5.7 screens unreachable.
+    let selection: PaySelection
+    /// The scope this sheet is bound to, when it is bound to one. Nil for the
+    /// two scopeless selections — and nil is meaningful there, not missing.
+    var scope: ScopeContext? { selection.scope }
     private let apiClient: APIClient
     /// Shared and persisted, NOT per-view-model: this object is recreated on every
     /// `.sheet` presentation, and an idempotency key that dies with the sheet cannot
@@ -62,13 +68,21 @@ class PayViewModel: ObservableObject {
     }
 
     init(
+        selection: PaySelection,
+        apiClient: APIClient = .shared,
+        inboxStore: CashPaymentRequestInboxStore? = nil
+    ) {
+        self.selection = selection
+        self.apiClient = apiClient
+        self.inboxStore = inboxStore
+    }
+
+    convenience init(
         scope: ScopeContext,
         apiClient: APIClient = .shared,
         inboxStore: CashPaymentRequestInboxStore? = nil
     ) {
-        self.scope = scope
-        self.apiClient = apiClient
-        self.inboxStore = inboxStore
+        self.init(selection: .scope(scope), apiClient: apiClient, inboxStore: inboxStore)
     }
 
     /// Binds this sheet to the app-wide adopted set. The presenting view calls it
@@ -123,8 +137,26 @@ class PayViewModel: ObservableObject {
         targetLoadError = nil
 
         do {
-            let response: APIResponse<MeBalancesData> = try await apiClient.request(.meBalances(type: .pay))
-            targetOptions = PayTargetOptionsSupport.build(from: response.data.items, scope: scope)
+            // Narrowed SERVER-side by whatever the selection names, not just
+            // filtered on arrival. `/me/balances` stops at 200 rows and has no
+            // second page, so an unfiltered fetch hands the client a list the
+            // server may already have truncated — and "Settle up with Bekzod"
+            // would then list fewer debts than `POST /pay
+            // {counterparty_user_id: …}` is about to settle, which is exactly
+            // the agreement between query and body that §0.0.10 gives these
+            // five filters their shared names for.
+            let response: APIResponse<MeBalancesData> = try await apiClient.request(
+                .meBalances(
+                    type: .pay,
+                    scopeType: selection.scope?.scopeType,
+                    scopeId: selection.scope?.id,
+                    counterpartyUserId: selection.counterpartyUserId
+                )
+            )
+            // Still filtered again here. The server filter is authoritative, but
+            // this one is free and keeps the picker honest against a backend
+            // that ignores a parameter it does not know.
+            targetOptions = PayTargetOptionsSupport.build(from: response.data.items, selection: selection)
             isLoadingTargets = false
             didAttemptTargetLoad = true
             Analytics.track("pay_targets_loaded", properties: ["count": "\(targetOptions.count)"])
@@ -145,7 +177,7 @@ class PayViewModel: ObservableObject {
     ) async -> Bool {
         await previewPay(
             input: PayOperationInput(
-                scope: scope,
+                selection: selection,
                 amount: amount,
                 mode: mode,
                 target: target,
@@ -162,20 +194,21 @@ class PayViewModel: ObservableObject {
         errorMessage = nil
         errorCode = nil
         do {
-            let response: APIResponse<PayPreviewResult> = try await apiClient.request(
-                .unifiedPayPreview,
-                method: "POST",
-                body: input.makePreviewRequest()
-            )
+            let (preview, effectiveInput) = try await requestPreview(input)
             isLoading = false
-            guard reviewState.accept(response.data, for: requestRevision) != nil else {
+            guard reviewState.accept(
+                preview,
+                for: requestRevision,
+                effectiveInput: effectiveInput
+            ) != nil else {
                 return false
             }
+            verifySelection(preview.selection, against: effectiveInput, stage: "preview")
             Analytics.track(
                 "pay_preview_success",
                 properties: PayAnalyticsSupport.previewSuccessProperties(
-                    input: input,
-                    preview: response.data
+                    input: effectiveInput,
+                    preview: preview
                 )
             )
             return true
@@ -191,6 +224,80 @@ class PayViewModel: ObservableObject {
         }
     }
 
+    /// Previews `input`, and re-asks without the scope if the server says the
+    /// payer is not in it.
+    ///
+    /// Naming a scope is an assertion that you are in it, and since §0.0.10 the
+    /// group policy requires ACTIVE membership — so a member who has left or been
+    /// removed is refused for a group whose debts they still owe. Omitting the
+    /// scope asserts nothing and the selection still cannot reach past their own
+    /// debts, so the unscoped call settles it.
+    ///
+    /// The retry only happens when `droppingScope` supplies one, which is only
+    /// when a source target still names what to pay — see that property for why an
+    /// unnarrowed retry would be an overpayment rather than a fallback.
+    private func requestPreview(
+        _ input: PayOperationInput
+    ) async throws -> (PayPreviewResult, PayOperationInput) {
+        do {
+            let response: APIResponse<PayPreviewResult> = try await apiClient.request(
+                .unifiedPayPreview,
+                method: "POST",
+                body: input.makePreviewRequest()
+            )
+            return (response.data, input)
+        } catch {
+            guard Self.isScopeMembershipRefusal(error),
+                  let unscoped = input.droppingScope else {
+                throw error
+            }
+            Analytics.track("pay_preview_scope_dropped")
+            let response: APIResponse<PayPreviewResult> = try await apiClient.request(
+                .unifiedPayPreview,
+                method: "POST",
+                body: unscoped.makePreviewRequest()
+            )
+            return (response.data, unscoped)
+        }
+    }
+
+    /// A 403 that means "you are not in that scope", as opposed to any other
+    /// refusal. Matched on the machine `code`, never the sentence beside it.
+    private static func isScopeMembershipRefusal(_ error: Error) -> Bool {
+        guard case .serverError(let payload)? = error as? APIError,
+              payload.status == 403,
+              let code = payload.code else {
+            return false
+        }
+        // `group.not_member` is what the group policy answers for a payer who has
+        // LEFT or been REMOVED — the case §0.0.10 describes, since that policy
+        // requires ACTIVE membership. Deliberately NOT `group.member_not_active`:
+        // that is a 409 from `POST /groups/{group}/leave` ("only active members
+        // can leave"), not a scope refusal, and it could never reach a predicate
+        // that has already required a 403.
+        return code == "pair.not_member"
+            || code == "group.not_member"
+            || code == "pair.access_denied"
+    }
+
+    /// Checks `data.selection` — the filters the server actually applied — against
+    /// the ones this call sent (handoff §0.0.10).
+    ///
+    /// Recorded, not enforced. A disagreement is not by itself a money error:
+    /// `POST /pay` writes no ledger entry, and refusing to show the payer a
+    /// preview because an echo looked unfamiliar would break the screen on the
+    /// next field the server adds. But the payer is the only person who can see
+    /// both the figure and the request behind it, so a mismatch is worth a
+    /// breadcrumb in the logs that named the correlation id.
+    private func verifySelection(
+        _ selection: PaySelectionEcho?,
+        against input: PayOperationInput,
+        stage: String
+    ) {
+        guard let selection, !selection.matches(input.filters) else { return }
+        Analytics.track("pay_selection_mismatch", properties: ["stage": stage])
+    }
+
     func executeReviewedPay(
         matching input: PayOperationInput,
         paymentChannel: PaymentChannel
@@ -201,7 +308,11 @@ class PayViewModel: ObservableObject {
             errorMessage = "error_try_again".localized
             return false
         }
-        let reviewedInput = reviewedSnapshot.input
+        // The call that produced the figures on screen, not the one the screen
+        // asked for: when the scoped preview was refused and the unscoped retry
+        // answered, executing the scoped form again would fail the same 403 —
+        // after the payer had already been shown a plan.
+        let reviewedInput = reviewedSnapshot.effectiveInput
         isLoading = true
         errorMessage = nil
         errorCode = nil
@@ -218,6 +329,7 @@ class PayViewModel: ObservableObject {
             )
             execution = response.data
             isLoading = false
+            verifySelection(response.data.selection, against: reviewedInput, stage: "execute")
             // Terminal answer: this request will never be replayed again, so the
             // next payment of the same shape must mint its own key rather than
             // resolve to this settled one.
@@ -351,7 +463,7 @@ extension PayViewModel {
     ) -> String {
         let fingerprint = ExecuteRequestFingerprint(
             input: PayOperationInput(
-                scope: scope,
+                selection: selection,
                 amount: amount,
                 mode: mode,
                 target: target,

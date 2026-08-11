@@ -2,6 +2,15 @@ import Foundation
 
 struct PayAllocation: Codable, Identifiable, Hashable {
     let obligationId: Int
+    /// Which pair or group this line came from (handoff §0.0.10, §10.1).
+    ///
+    /// New, and it exists because a settle can now span scopes: `{"counterparty_user_id": 45}`
+    /// covers a pair *and* a group in one call, and without these two the payer
+    /// could not tell which of the resulting cash requests a line belonged to.
+    /// Both stay optional — a scoped call has always been able to omit what the
+    /// URL already said.
+    let scopeType: ScopeType?
+    let scopeId: Int?
     /// Optional (handoff §19.1): an unknown source type must cost this
     /// allocation its type label, not the whole pay preview — the amounts are
     /// what the payer is confirming, and they decode untouched.
@@ -14,10 +23,21 @@ struct PayAllocation: Codable, Identifiable, Hashable {
     let allocateAmount: Int
     let remainingAfter: Int
 
-    var id: Int { obligationId }
+    /// `obligation_id` alone stopped being unique the moment one response could
+    /// carry lines from two scopes; the scope is what disambiguates them in a
+    /// `ForEach`.
+    var id: String {
+        [
+            String(obligationId),
+            scopeType.map { String($0.rawValue) } ?? "-",
+            scopeId.map(String.init) ?? "-"
+        ].joined(separator: ":")
+    }
 
     enum CodingKeys: String, CodingKey {
         case obligationId = "obligation_id"
+        case scopeType = "scope_type"
+        case scopeId = "scope_id"
         case sourceType = "source_type"
         case sourceId = "source_id"
         case sourceTitle = "source_title"
@@ -32,9 +52,24 @@ struct PayAllocation: Codable, Identifiable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         obligationId = try container.decode(Int.self, forKey: .obligationId)
         // Lenient: unknown costs the field, never the preview (handoff §19.1).
+        scopeType = try? container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
+        scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
         sourceType = try? container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
         sourceId = try container.decode(Int.self, forKey: .sourceId)
-        sourceTitle = try container.decodeIfPresent(String.self, forKey: .sourceTitle)
+        // The debt or expense title the creditor typed, printed on every line of
+        // the settle-review sheet. It is the only authored string in this payload,
+        // and `/pay/preview` runs no `maskPayload` over it — so the local
+        // blocked-id set and the sentinel are the whole defence, exactly as
+        // `MeBalanceItem.sourceTitle` already does it.
+        //
+        // `authorId: nil` because the payload names no author for the title: the
+        // creditor is the likeliest writer but a group expense can be entered by
+        // someone else, and guessing wrong would either leak or over-mask. The
+        // sentinel arm still catches anything the server did replace.
+        sourceTitle = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .sourceTitle),
+            authorId: nil
+        )
         creditorId = try container.decode(Int.self, forKey: .creditorId)
         currencyCode = MoneyCodec.normalizedCurrencyCode(
             try container.decodeIfPresent(String.self, forKey: .currencyCode)
@@ -46,6 +81,10 @@ struct PayAllocation: Codable, Identifiable, Hashable {
 }
 
 struct PayPreviewResult: Codable, Hashable {
+    /// The filters the server actually applied, `null` for each one omitted
+    /// (handoff §0.0.10). Optional because a server older than that deploy sends
+    /// no such key.
+    let selection: PaySelectionEcho?
     let allocations: [PayAllocation]
     let totalAllocated: Int
     let amountLeft: Int
@@ -62,7 +101,7 @@ struct PayPreviewResult: Codable, Hashable {
     // nothing else. It never issued a review token, so hard-decoding one turned
     // every 200 into a keyNotFound and every settle attempt into a generic error.
     enum CodingKeys: String, CodingKey {
-        case allocations
+        case allocations, selection
         case totalAllocated = "total_allocated"
         case amountLeft = "amount_left"
         case requestedAmount = "requested_amount"
@@ -77,6 +116,9 @@ struct PayPreviewResult: Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // `try?`: an unreadable echo is worth losing, the allocation plan the
+        // payer is about to confirm is not.
+        selection = try? container.decodeIfPresent(PaySelectionEcho.self, forKey: .selection)
         allocations = try container.decodeIfPresent([PayAllocation].self, forKey: .allocations) ?? []
         totalAllocated = try container.decodeMinorUnits(forKey: .totalAllocated)
         amountLeft = try container.decodeMinorUnits(forKey: .amountLeft)
@@ -169,10 +211,16 @@ struct PayExecutionResult: Codable, Hashable {
     let fxRate: String?
     let allocations: [PayAllocation]?
     let executed: [PaymentExecution]?
+    /// **One per receiver, per scope** since §0.0.10 — so a settle-up that spans a
+    /// pair and a group with the same person yields two, each carrying its own
+    /// `scope_type` / `scope_id` and each confirmed separately. Nothing here may
+    /// assume a single element.
     let cashPaymentRequests: [CashPaymentRequest]?
+    /// The filters the server applied, echoed back (§0.0.10).
+    let selection: PaySelectionEcho?
 
     enum CodingKeys: String, CodingKey {
-        case success, status, message, allocations, executed
+        case success, status, message, allocations, executed, selection
         case paymentMethod = "payment_method"
         case settlementType = "settlement_type"
         case ledgerStatus = "ledger_status"
@@ -214,7 +262,8 @@ struct PayExecutionResult: Codable, Hashable {
         moneyMovementStatus: String? = nil,
         qarzQursInitiatedMoneyMovement: Bool? = nil,
         idempotentReplay: Bool? = nil,
-        sourceCurrencyCodeFilter: String? = nil
+        sourceCurrencyCodeFilter: String? = nil,
+        selection: PaySelectionEcho? = nil
     ) {
         self.success = success
         self.status = status
@@ -238,6 +287,7 @@ struct PayExecutionResult: Codable, Hashable {
         self.allocations = allocations
         self.executed = executed
         self.cashPaymentRequests = cashPaymentRequests
+        self.selection = selection
     }
 
     init(from decoder: Decoder) throws {
@@ -256,6 +306,8 @@ struct PayExecutionResult: Codable, Hashable {
             forKey: .qarzQursInitiatedMoneyMovement
         )
         idempotentReplay = try container.decodeIfPresent(Bool.self, forKey: .idempotentReplay)
+        // `try?`: an unreadable echo is worth losing, the receipt is not.
+        selection = try? container.decodeIfPresent(PaySelectionEcho.self, forKey: .selection)
         requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
         totalAllocated = try container.decodeMinorUnitsIfPresent(forKey: .totalAllocated)
         amountLeft = try container.decodeMinorUnitsIfPresent(forKey: .amountLeft)
@@ -303,7 +355,8 @@ struct PayExecutionResult: Codable, Hashable {
             moneyMovementStatus: moneyMovementStatus,
             qarzQursInitiatedMoneyMovement: qarzQursInitiatedMoneyMovement,
             idempotentReplay: idempotentReplay,
-            sourceCurrencyCodeFilter: sourceCurrencyCodeFilter
+            sourceCurrencyCodeFilter: sourceCurrencyCodeFilter,
+            selection: selection
         )
     }
 }

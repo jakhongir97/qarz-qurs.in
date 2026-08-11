@@ -81,10 +81,19 @@ struct ChatItemSummaryValueSection: View {
 /// to a reviewer following a script. This is the control they will film.
 struct ChatItemSummaryReportSection: View {
     let summary: ChatSummaryItem
-    /// `pair` unless the sheet was raised from a group thread. It only tags the
-    /// report for the moderator (`StoreContentReportController.php:28`); the
-    /// server defaults it to `pair` when absent.
-    var context: ReportContext = .pair
+    /// An explicit override for a host that is not inside a money-chat thread.
+    ///
+    /// Left nil — which is every call site today — the context comes from the
+    /// thread through the environment. It used to default to `.pair` outright,
+    /// and since this sheet is shared between the pair and group timelines,
+    /// every report raised from a group conversation reached the moderator
+    /// tagged as a 1:1. Nothing failed: `pair` is a legal value, so the
+    /// provenance was simply wrong and silent.
+    var context: ReportContext? = nil
+    /// Published by the surrounding thread (`moneyChatCommonSheets`). Sheets
+    /// inherit the environment of the view that presents them, and that view is
+    /// the same modifier that sets this.
+    @Environment(\.moneyChatReportContext) private var threadReportContext
     /// Set by a host that already holds the numeric record id. Left nil, the id
     /// is recovered from `summary.id`, which is minted as `"debt-18"` /
     /// `"expense-18"` / `"bundle-18"` by the three factories in
@@ -96,7 +105,7 @@ struct ChatItemSummaryReportSection: View {
     private var resolvedTarget: ReportContentTarget? {
         target ?? ReportContentTarget(
             moneyChatItemID: summary.id,
-            context: context,
+            context: context ?? threadReportContext,
             subject: summary.title
         )
     }

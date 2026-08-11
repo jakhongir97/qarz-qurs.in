@@ -3,7 +3,10 @@ import SwiftUI
 
 struct BalanceQuickPayRequest: Identifiable {
     let id = UUID()
-    let scope: ScopeContext
+    /// What this sheet settles. `.everything` is the §5.7 body `POST /pay {}` —
+    /// unreachable from this screen until now, because every request named a
+    /// scope and a payer owing in three scopes had to run three pay flows.
+    let selection: PaySelection
     let target: PayTarget?
     let allowTargetSelection: Bool
     let defaultAmount: Int?
@@ -17,10 +20,29 @@ struct BalanceQuickPayRequest: Identifiable {
     /// sending `pay_currency_code: nil`; PayFlowView's `?? "UZS"` fallback is a display
     /// default and must never be what reaches the wire.
     static func payAll(scope: ScopeContext, currencyCode: String? = nil) -> BalanceQuickPayRequest {
+        payAll(selection: .scope(scope), currencyCode: currencyCode)
+    }
+
+    /// Everything the payer owes anybody, in one call (§5.7).
+    ///
+    /// `currencyCode` stays nil unless every pay-eligible row across the whole
+    /// account shares one — which is rarer than within a single scope, and the
+    /// reason the caller computes it rather than this factory: a selection
+    /// spanning two currencies is refused with
+    /// `409 payment.multi_currency_not_supported`, and the sheet's own picker is
+    /// what narrows it.
+    static func payEverything(currencyCode: String? = nil) -> BalanceQuickPayRequest {
+        payAll(selection: .everything, currencyCode: currencyCode)
+    }
+
+    private static func payAll(selection: PaySelection, currencyCode: String?) -> BalanceQuickPayRequest {
         BalanceQuickPayRequest(
-            scope: scope,
+            selection: selection,
             target: nil,
-            allowTargetSelection: false,
+            // A "pay everything" sheet still lists what it is about to settle:
+            // the picker is the only place the payer can see which debts a
+            // filterless body actually selects.
+            allowTargetSelection: selection == .everything,
             defaultAmount: nil,
             defaultMode: .all,
             defaultPayCurrencyCode: currencyCode,
@@ -216,7 +238,7 @@ enum BalanceListSupport {
         let defaultAmount = outstandingAmount(for: item)
 
         return BalanceQuickPayRequest(
-            scope: scope,
+            selection: .scope(scope),
             target: PayTarget(sourceType: sourceType, sourceId: sourceId),
             allowTargetSelection: false,
             defaultAmount: defaultAmount > 0 ? defaultAmount : nil,

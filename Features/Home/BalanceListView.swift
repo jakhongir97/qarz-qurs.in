@@ -273,7 +273,7 @@ struct BalanceListView: View {
             Task { await viewModel.load(forceRefresh: true) }
         }) { request in
             PayFlowView(
-                scope: request.scope,
+                selection: request.selection,
                 allowTargetSelection: request.allowTargetSelection,
                 defaultAmount: request.defaultAmount,
                 defaultMode: request.defaultMode,
@@ -287,6 +287,9 @@ struct BalanceListView: View {
             isPresented: $showPayAllScopePicker,
             titleVisibility: .visible
         ) {
+            Button("pay_everything_you_owe".localized) {
+                openPayEverything()
+            }
             ForEach(payAllScopeOptions) { option in
                 Button(option.title) {
                     openPayAll(for: option)
@@ -355,7 +358,26 @@ struct BalanceListView: View {
             return
         }
 
+        // More than one scope. The dialog now leads with the whole account
+        // (§5.7's `POST /pay {}`) rather than only offering the scopes one at a
+        // time: a payer owing in three groups had to run three pay flows, which
+        // is exactly the round-trip §0.0.10 removed. The per-scope options stay
+        // beneath it, because settling one group is still a thing people mean.
         showPayAllScopePicker = true
+    }
+
+    /// Settles everything the payer owes anybody, in one call.
+    ///
+    /// The currency is only forwarded when the entire account is denominated in
+    /// one — a selection spanning two currencies is refused with
+    /// `409 payment.multi_currency_not_supported`, and pre-filling one of them
+    /// would put a figure on screen the call cannot honour.
+    private func openPayEverything() {
+        let codes = Set(payAllScopeOptions.compactMap(\.currencyCode))
+        let mixed = payAllScopeOptions.contains { $0.currencyCode == nil } || codes.count > 1
+        quickPayRequest = BalanceQuickPayRequest.payEverything(
+            currencyCode: mixed ? nil : codes.first
+        )
     }
 
     /// The option already knows the scope's single currency (nil when the scope mixes

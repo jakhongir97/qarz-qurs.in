@@ -253,7 +253,19 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    func decideDebtParticipant(debtId: Int, request: ParticipantDecisionRequest) async -> Bool {
+    /// - Parameter documentLocale: the acceptance document's `display_locale`.
+    ///   Since §0.0.7 the obligation document exists in uz/ru/en and is collapsed
+    ///   onto ONE of them before it is hashed, so the POST has to name the same
+    ///   language the GET rendered or the server answers
+    ///   `409 obligation_acceptance.document_hash_mismatch`. Pinning it here is
+    ///   what makes switching app language between opening the debt and tapping
+    ///   Accept harmless; the standing header alone is read fresh at send time and
+    ///   would describe the language the user just switched TO.
+    func decideDebtParticipant(
+        debtId: Int,
+        request: ParticipantDecisionRequest,
+        documentLocale: String? = nil
+    ) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
@@ -262,7 +274,8 @@ class DebtsViewModel: ObservableObject {
             let response: APIResponse<DebtParticipantDecisionResult> = try await apiClient.request(
                 participantDecisionEndpoint(debtId: debtId),
                 method: "POST",
-                body: request
+                body: request,
+                headers: documentLocale.map { [APIClientHeaders.locale: $0] } ?? [:]
             )
             guard response.data.debtId == debtId else {
                 throw APIError.decodingError
@@ -283,11 +296,13 @@ class DebtsViewModel: ObservableObject {
             let message = ErrorMessageResolver.visibleMessage(for: error)
             let payload = APIErrorPayload.from(error)
             if ObligationAcceptanceStaleness.requiresDocumentRefetch(payload) {
-                // The refused hash is the one this screen is still holding, and
-                // for an overdue obligation it rotates on its own at server
-                // midnight. Re-reading the detail is the only thing that replaces
-                // it; without this the next tap resends the value that just 409'd,
-                // and the sole escape was pull-to-refresh.
+                // The refused hash is the one this screen is still holding.
+                // Re-reading the detail is the only thing that replaces it;
+                // without this the next tap resends the value that just 409'd, and
+                // the sole escape was pull-to-refresh. §0.0.14 removed the reason
+                // this used to fire on a timer — `overdue` left the hashed
+                // document — but not the code itself: §7.3 still names refetch as
+                // the recovery, and every hash changed with that deploy.
                 await fetchDebtDetails(debtId: debtId)
             }
             // `fetchDebtDetails` clears the failure on entry, so the sentence that
@@ -363,6 +378,74 @@ class DebtsViewModel: ObservableObject {
             return .debtParticipantDecision(groupId: groupId, debtId: debtId)
         case .pair(let pairId):
             return .pairDebtParticipantDecision(pairId: pairId, debtId: debtId)
+        }
+    }
+
+    /// Files a SETTLED debt away (handoff §0.0.12). Creator only, and refused on
+    /// a live debt with `409 debt.not_settled` — it is filing, not a cancel, and
+    /// there is still no cancel of an active debt anywhere in the API. Calling it
+    /// on an already-closed debt answers 200, so a double tap is harmless.
+    func closeDebt(debtId: Int) async -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        errorMessage = nil
+        errorPayload = nil
+
+        do {
+            try await apiClient.requestVoid(closeEndpoint(debtId: debtId), method: "POST")
+            await fetchDebtDetails(debtId: debtId)
+            debts = (try? await fetchAllDebts()) ?? debts
+            isLoading = false
+            Analytics.track("debt_closed")
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
+            Analytics.track("debt_close_failed")
+            return false
+        }
+    }
+
+    /// Writes off what is LEFT of one obligation (handoff §0.0.6).
+    ///
+    /// Creditor only — the debtor gets `403 obligation.only_creditor_allowed`,
+    /// because writing off someone else's money is not theirs to do. A part-paid
+    /// obligation forgives only its remainder and existing allocations are
+    /// untouched; the obligation moves to CLOSED and `settled_at` stays null,
+    /// because no money moved. Its parent debt then settles if nothing else about
+    /// it is open, which is what finally lets the creator close it.
+    ///
+    /// Not offered on a cash loan: `422 obligation.forgive_not_supported`, since
+    /// those have their own signed lifecycle.
+    func forgiveObligation(obligationId: Int, debtId: Int) async -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        errorMessage = nil
+        errorPayload = nil
+
+        do {
+            try await apiClient.requestVoid(.forgiveObligation(obligationId: obligationId), method: "POST")
+            await fetchDebtDetails(debtId: debtId)
+            debts = (try? await fetchAllDebts()) ?? debts
+            isLoading = false
+            Analytics.track("obligation_forgiven")
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
+            Analytics.track("obligation_forgive_failed")
+            return false
+        }
+    }
+
+    private func closeEndpoint(debtId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .closeDebt(groupId: groupId, debtId: debtId)
+        case .pair(let pairId):
+            return .closePairDebt(pairId: pairId, debtId: debtId)
         }
     }
 

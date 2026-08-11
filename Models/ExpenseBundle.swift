@@ -47,17 +47,32 @@ struct Expense: Codable, Identifiable, Hashable {
     let plannedAmount: Int
     let totalPaid: Int
     let remainingAmount: Int?
+    /// The share a participant REJECTED, and who is carrying it (handoff §0.0.5).
+    ///
+    /// A rejected share is not redistributed — raising what the other
+    /// participants already signed for would invalidate their acceptance — so it
+    /// falls on whoever paid. Until these two arrived nothing said so, and the
+    /// payer was quietly further out of pocket than the screen showed.
+    ///
+    /// SHOW-only: both stay nil on list rows.
+    let rejectedAmount: Int?
+    let absorbedByUserId: Int?
     let finalizedAt: String?
     let settledAt: String?
     let createdAt: String?
     let participants: [ExpenseParticipant]?
     let obligations: [ObligationSnapshot]?
+    /// `masked_fields[]` (handoff §13.8). Nil when the server states none.
+    let maskedFields: Set<String>?
 
     var groupId: Int { scopeId }
 
     enum CodingKeys: String, CodingKey {
         case id, title, note, period, status, participants, obligations, overdue
         case contentHidden = "content_hidden"
+        case maskedFields = "masked_fields"
+        case rejectedAmount = "rejected_amount"
+        case absorbedByUserId = "absorbed_by_user_id"
         case dueDate = "due_date"
         case acceptanceDocument = "acceptance_document"
         case legalizationRequested = "legalization_requested"
@@ -91,7 +106,24 @@ struct Expense: Codable, Identifiable, Hashable {
         creatorId = try container.decodeIfPresent(Int.self, forKey: .creatorId) ?? 0
         paidByUserId = try container.decodeIfPresent(Int.self, forKey: .paidByUserId)
         bundleId = try container.decodeIfPresent(Int.self, forKey: .bundleId)
-        contentHidden = Self.decodeFlag(from: container, forKey: .contentHidden) ?? false
+        // `masked_fields` names exactly which keys the server replaced (§13.8);
+        // `content_hidden` is derived from it when present — true iff something
+        // really was replaced — and read off the payload otherwise.
+        let maskedKeys = BlockedContentMasking.maskedFields(
+            try? container.decodeIfPresent([String].self, forKey: .maskedFields)
+        )
+        maskedFields = maskedKeys
+        // Bound to a local before `serverMasked` closes over it: a nested function
+        // inside `init` may not touch `self` until every stored property is
+        // assigned, and this one runs while `title` and its two siblings are
+        // still being decoded.
+        let hidden = maskedKeys.map { !$0.isEmpty }
+            ?? Self.decodeFlag(from: container, forKey: .contentHidden)
+            ?? false
+        contentHidden = hidden
+        func serverMasked(_ key: String) -> Bool {
+            BlockedContentMasking.isFieldMasked(key, maskedFields: maskedKeys, serverFlagged: hidden)
+        }
         // Every word on an expense is the creator's: `creator_id` is the only
         // author id the server ever masks these three against
         // (ListGroupExpensesAction.php:93, ShowExpenseCoreAction.php:118).
@@ -99,10 +131,10 @@ struct Expense: Codable, Identifiable, Hashable {
         // fronted the money did not necessarily type the title, and masking on
         // their block would hide a third party's words.
         //
-        // `period` is masked here even though the server does not: handoff
-        // §13.8.1 leak (c) says it is user-authored free text that is masked only
-        // on `/pairs/{pair}/history`, so on every list and show endpoint the
-        // client's own blocked-id set is the only thing standing in front of it.
+        // `period` joined the server-masked set in §0.0.5 — it is user-authored
+        // free text screened by the same rule and was rendering verbatim — but
+        // §13.8.1 leak (c) still lists it as unmasked on list and show, so the
+        // client's own blocked-id set stays the thing standing in front of it.
         let author = creatorId > 0 ? creatorId : nil
         let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         title = rawTitle.isEmpty
@@ -111,18 +143,18 @@ struct Expense: Codable, Identifiable, Hashable {
                 BlockedContentMasking.maskAuthored(
                     rawTitle,
                     authorId: author,
-                    serverFlagged: contentHidden
+                    serverFlagged: serverMasked("title")
                 ) ?? rawTitle
             )
         note = BlockedContentMasking.maskAuthored(
             try container.decodeIfPresent(String.self, forKey: .note),
             authorId: author,
-            serverFlagged: contentHidden
+            serverFlagged: serverMasked("note")
         )
         period = BlockedContentMasking.maskAuthored(
             try container.decodeIfPresent(String.self, forKey: .period),
             authorId: author,
-            serverFlagged: contentHidden
+            serverFlagged: serverMasked("period")
         )
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
@@ -144,6 +176,8 @@ struct Expense: Codable, Identifiable, Hashable {
         plannedAmount = try container.decodeMinorUnitsIfPresent(forKey: .plannedAmount) ?? 0
         totalPaid = try container.decodeMinorUnitsIfPresent(forKey: .totalPaid) ?? 0
         remainingAmount = try container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)
+        rejectedAmount = try container.decodeMinorUnitsIfPresent(forKey: .rejectedAmount)
+        absorbedByUserId = try container.decodeIfPresent(Int.self, forKey: .absorbedByUserId)
         finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
         settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
@@ -167,6 +201,7 @@ struct Expense: Codable, Identifiable, Hashable {
         // time they get here — re-decoding them re-masks idempotently, and the
         // authoritative copy is the next fetch, not the cache.
         try container.encode(contentHidden, forKey: .contentHidden)
+        try container.encodeIfPresent(maskedFields.map { Array($0).sorted() }, forKey: .maskedFields)
         try container.encodeIfPresent(dueDate, forKey: .dueDate)
         try container.encodeIfPresent(overdue, forKey: .overdue)
         try container.encodeIfPresent(acceptanceDocument, forKey: .acceptanceDocument)
@@ -184,6 +219,8 @@ struct Expense: Codable, Identifiable, Hashable {
         try container.encodeMinorUnits(plannedAmount, forKey: .plannedAmount)
         try container.encodeMinorUnits(totalPaid, forKey: .totalPaid)
         try container.encodeMinorUnitsIfPresent(remainingAmount, forKey: .remainingAmount)
+        try container.encodeMinorUnitsIfPresent(rejectedAmount, forKey: .rejectedAmount)
+        try container.encodeIfPresent(absorbedByUserId, forKey: .absorbedByUserId)
         try container.encodeIfPresent(finalizedAt, forKey: .finalizedAt)
         try container.encodeIfPresent(settledAt, forKey: .settledAt)
         try container.encodeIfPresent(createdAt, forKey: .createdAt)
@@ -346,45 +383,18 @@ private struct ExpenseObligationMaterialization: Decodable {
     }
 }
 
-/// Acceptance state of an expense participant. Mirrors the backend
-/// ExpenseParticipantStatusEnum (pending=1, accepted=2, rejected=3). Intentionally
-/// distinct from the debt `ParticipantStatus` enum, whose raw values differ.
-enum ExpenseParticipantStatus: Int, Codable, Hashable {
-    case pending = 1
-    case accepted = 2
-    case rejected = 3
-
-    init(from decoder: Decoder) throws {
-        let raw = try decodeEnumRawValue(from: decoder)
-        if let intValue = raw.intValue, let mapped = ExpenseParticipantStatus(rawValue: intValue) {
-            self = mapped
-            return
-        }
-        if let stringValue = raw.stringValue {
-            switch normalizedEnumKey(stringValue) {
-            case "PENDING": self = .pending; return
-            case "ACCEPTED": self = .accepted; return
-            case "REJECTED": self = .rejected; return
-            default: break
-            }
-        }
-        throw DecodingError.typeMismatch(
-            ExpenseParticipantStatus.self,
-            DecodingError.Context(
-                codingPath: decoder.codingPath,
-                debugDescription: "Unsupported expense participant status."
-            )
-        )
-    }
-
-    var title: String {
-        switch self {
-        case .pending: return "participant_status_pending".localized
-        case .accepted: return "participant_status_accepted".localized
-        case .rejected: return "participant_status_rejected".localized
-        }
-    }
-}
+/// Acceptance state of an expense participant.
+///
+/// Was its own enum, deliberately kept "distinct from the debt `ParticipantStatus`
+/// enum, whose raw values differ". Those raw values no longer differ: the backend
+/// collapsed both onto one `shared.participant_status` on the expense numbering
+/// (handoff §0.0.11), and contract rule 15 now asks for **one decoder for debts and
+/// expenses**. Keeping two would re-create exactly the drift that made `3` mean
+/// *accepted* on a debt and *rejected* on an expense.
+///
+/// The name survives as an alias so the ~20 expense call sites keep reading in the
+/// vocabulary of their own screen.
+typealias ExpenseParticipantStatus = ParticipantStatus
 
 struct ExpenseParticipant: Codable, Identifiable, Hashable {
     let userId: Int

@@ -416,6 +416,24 @@ enum PairBorrowRequestStatusRules {
     /// 6 FUNDED is an *active* loan and is not in this set.
     static let terminalStatuses: Set<Int> = [2, 7, 8, 11]
 
+    /// The states where a cash loan still has money outstanding, stated
+    /// positively rather than as `!isTerminal` (handoff §15.2, §11.7):
+    ///
+    ///   1 PENDING · 4 AWAITING_BORROWER_RECEIPT · 6 FUNDED
+    ///   9 DISPUTED · 10 EXPIRED_UNCONFIRMED
+    ///
+    /// Positive because the two sets are not complements in the only case that
+    /// matters: a status this build has never seen belongs to neither, and
+    /// counting it as an open obligation would put a number on the hero that
+    /// nothing on the screen can explain. 9 and 10 are deliberately here —
+    /// §11.7 is explicit that both are still unresolved, since the borrower can
+    /// still confirm and the lender can still withdraw.
+    static let openStatuses: Set<Int> = [1, 4, 6, 9, 10]
+
+    static func isOpen(_ status: Int) -> Bool {
+        openStatuses.contains(status)
+    }
+
     static func isTerminal(_ status: Int) -> Bool {
         terminalStatuses.contains(status)
     }
@@ -620,12 +638,12 @@ enum PairTimelineBlockedText {
     /// both are asked again here. Idempotent — a title the decoder already
     /// replaced is a placeholder no rule matches, so it survives unchanged.
     ///
-    /// Consolidation rows ask WITHOUT the row flag, for the reason the decoder
-    /// gives: the server ORs the requester's and the reviewer's authorship into
-    /// one `content_hidden`, so trusting it here would hide the requester's own
-    /// title from them whenever any block exists in the pair. The local set plus
-    /// the sentinel already baked into a server-masked title is the complete
-    /// signal for that row type.
+    /// `masked_fields` answers for THIS key, so consolidation rows are trusted
+    /// like every other type. They used to ask without the row flag at all: the
+    /// server ORs the requester's and the reviewer's authorship into one
+    /// `content_hidden`, so trusting it here hid the requester's own title from
+    /// them whenever any block existed in the pair. That exception survives only
+    /// as the fallback for a server that states no `masked_fields`.
     ///
     /// An EMPTY title stays empty, for the reason the decoder gives: the card
     /// draws a type-based headline for a titleless cash row, and a redaction
@@ -635,9 +653,13 @@ enum PairTimelineBlockedText {
         return BlockedContentMasking.maskAuthored(
             item.title,
             authorId: item.authorId,
-            serverFlagged: item.normalizedType == "obligation_consolidation"
-                ? false
-                : item.contentHidden
+            serverFlagged: BlockedContentMasking.isFieldMasked(
+                "title",
+                maskedFields: item.maskedFields,
+                serverFlagged: item.normalizedType == "obligation_consolidation"
+                    ? false
+                    : item.contentHidden
+            )
         ) ?? item.title
     }
 

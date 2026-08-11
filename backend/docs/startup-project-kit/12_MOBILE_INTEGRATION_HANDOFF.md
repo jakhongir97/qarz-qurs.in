@@ -1,8 +1,24 @@
 # Mobile Integration Handoff (iOS)
 
-**Backend:** `dev` @ `c78933b` · **Written against the code as of 2026-08-06**,
-including the App Store Review 1.2 content-safety work (§0.3, §13.7, §13.8) and
-the contract fixes answering the 2026-08-05 backend-asks note (§0.0).
+**Backend:** `dev` · **Written against the code as of 2026-08-10**, including the
+App Store Review 1.2 content-safety work (§0.3, §13.7, §13.8) and the contract
+fixes answering the 2026-08-05 backend-asks note (§0.0).
+
+**Read §0.0.10 – §0.0.14 before you write any code against this build.** Between
+them they delete four endpoints, remove three request fields, renumber a
+participant enum whose old numbers meant the *opposite* thing on the sibling
+record, and change every `content_hash`. Two of them let you delete a workaround:
+
+| | |
+|---|---|
+| §0.0.10 | Six pay endpoints became two. `counterparty_user_id` settles up with one person across every scope you share. |
+| §0.0.11 | **`3` meant *accepted* on a debt and *rejected* on an expense.** One enum now. Fix your mapping first. |
+| §0.0.12 | A settled debt can finally be closed. |
+| §0.0.13 | `GET /agreements` — download the signed agreement between two people. |
+| §0.0.14 | **Your ask #2 is fixed.** The acceptance hash no longer moves at midnight. Delete the refetch-and-retry. |
+| §0.0.2b | **New.** Terms before the record on expenses: `POST …/expenses/review` → sign → create. |
+| §0.0.2c | **Behaviour change.** Accepting after a bundle was finalized now creates the obligation it used to swallow. |
+| §0.0.13 | **Updated.** `GET /agreements` now returns `verification` — the public code and URL for the QR. |
 
 This replaces every earlier version of this file and every earlier handoff note.
 Where this document and any older doc, Postman export or Slack message disagree,
@@ -63,11 +79,40 @@ you delete a workaround.
 | **3** | `auth-otp` limiter dropped `Retry-After` | **Fixed.** Both that limiter and `moderation-reports` now return `Retry-After` and a `retry_after` body field. | The assumed 60-second cooldown. Read the value. |
 | **4** | `/enums` published no `features` node | **Fixed.** New top-level `features` node — §15.1. | Inferring consolidation from a 404. |
 | **6** | `/me/devices/register` behind `identity.verified` | **Fixed**, and further than asked: it is now plain phone-authenticated, not `identity.session`. `identity.session` would not have helped — it still requires a MyID-minted token. | Deferring push setup to the end of onboarding — §2.6. |
-| **2** | Acceptance hash rotates at UTC midnight for overdue items | **Not yet fixed.** Keep the refetch-and-retry on `409 obligation_acceptance.document_hash_mismatch`. | — |
+| **2** | Acceptance hash rotates at UTC midnight for overdue items | **Fixed** — §0.0.14. You diagnosed it exactly: `overdue` was inside the hashed payload and is computed against `now()`. It is out. | The refetch-and-retry on `409 obligation_acceptance.document_hash_mismatch`. |
 | **1** | No `ru` acceptance document | **Open — product decision.** Keep sending `X-Locale: en` for Russian users and keep the disclosure line. | — |
 | **5** | `cash_payment_requests.expires_at` never written | **Confirmed: indefinite is the current behaviour.** Nothing writes it and nothing sweeps it. Your fix — treat PENDING as valid until acted on, honour `expires_at` only if populated — is correct. Keep it. | — |
 | **7a** | `idempotent_replay` placement asymmetric | **Confirmed, not changed.** Top-level on the cash-loan commands, inside `data` on `/pay`. Keep handling both. | — |
 | **8** | Are `session_binding_missing` / `existing_pinfl_missing` reachable? | **Partly.** Two of the three throw sites are unreachable defensive guards. The reachable one is in the MyID gateway and fires on a **malformed upstream response**, not a token-binding problem. Keep the copy but treat it as an upstream fault — "try again", not "start a new session". | — |
+
+### 0.0.1 Gating moved off the MyID boundary (2026-08-07)
+
+Three route groups no longer require a verified identity. All are now plain
+phone-authenticated, so a session that has only passed OTP can reach them.
+
+| Route | Was | Now |
+|---|---|---|
+| `POST /legal/acceptances` | `identity.verified` | **phone-authenticated** |
+| `GET /reports/reasons` · `POST /reports` | `identity.verified` | **phone-authenticated** |
+| `GET /me/blocks` · `POST /me/blocks` · `DELETE /me/blocks/{user}` | `identity.verified` | **phone-authenticated** |
+
+You accept terms in order to proceed *towards* MyID, not after it — the auth
+flow already collects acceptances pre-MyID inside `POST /auth/myid/session`, so
+gating the standalone route left a phone-only session looking at a terms screen
+whose only control returned 403.
+
+Reporting and blocking are the same shape of mistake, and worse: a phone-only
+session already receives pushes carrying user-authored text, so it can be
+harassed before it can verify. It follows that **the P1-3 push concern is
+resolved** — an unverified session that receives UGC in a push can now act on
+it, so there is no need to strip authored text from pushes.
+
+Note this is *phone-authenticated*, not `identity.session`. `identity.session`
+would not have helped: it still requires a token minted by a successful MyID
+completion. Same correction as ask 6.
+
+**Everything else stays gated.** UGC reads, money writes and `GET /users` still
+require a verified identity, so a phone-only session sees an empty app.
 
 **MyID completion was failing with `400 identity.myid.request_failed` on dev** — every attempt, within 9–15 seconds of the session being created, so not expiry. Cause: completion called `GET /api/v1/sdk/sessions/{id}` before exchanging the code, but MyID documents that endpoint as **session recovery** — for when the code is lost in transit — not as a step in the flow. Completion now goes straight from the SDK code to `GET /api/v1/sdk/data?code=`, which is the documented path.
 
@@ -82,6 +127,638 @@ Two error codes disappear as a result — see §2.5. The binding that call provi
 - The terms document's `code` is **`qarz_qurs_terms`** and its type is
   `public_offer` — not `terms_of_use` / `terms`. Key off what `/legal/required`
   returns, never off the names in the remediation spec.
+
+### 0.0.2 New — `finalize: true` collapses create + finalize (2026-08-07)
+
+`POST` on debts and expenses, in both scopes, now accepts an optional
+`"finalize": true`. When set, the record is created **and** finalized in the
+one request, and the counterparty can sign it immediately.
+
+```
+POST /pairs/{pair}/expenses   { "title": "...", "amount": "30000.00", "finalize": true }
+POST /pairs/{pair}/debts      { ..., "mode": 1, "direction": "they_owe_me", "finalize": true }
+POST /groups/{group}/expenses { ..., "finalize": true }
+POST /groups/{group}/debts    { ..., "finalize": true }
+```
+
+The response keeps the same shape either way — only `status`, `finalized_at`
+and `finalized_amount` differ. Omit the flag and you get today's behaviour
+exactly, so nothing you already ship changes.
+
+**Why it exists.** The draft step was never a build-up phase: there is no
+update endpoint on a debt or an expense, so the record arrives fully formed and
+`finalize` only moves `DRAFT → APPROVAL_PENDING`. For a pair — two
+participants, one split, all supplied at create — the second round trip bought
+nothing.
+
+**When to keep the two-step form.** A draft is the only undo in the system:
+`DELETE` works on a draft and returns `409` on anything finalized, and there is
+still no cancel for an active record. So if your UI has a review-before-send
+step, keep creating drafts. If the user has already confirmed, send
+`finalize: true`.
+
+Expense **bundles** are unchanged — `expense-bundles/{bundle}/items` genuinely
+accumulates over time, so the draft state earns its place there.
+
+### 0.0.2b New — terms before the record on expenses (2026-08-10)
+
+Expenses can now show the agreement **before** anything is written, the way
+cash loans do (§11.4). Two calls:
+
+```
+POST /groups/{group}/expenses/review   → review_token (15 min) + acceptance_document
+POST /pairs/{pair}/expenses/review     → same
+POST …/expenses  { …, "review_token": "<uuid>",
+                       "accepted_terms": true,
+                       "accepted_document_hash": "<acceptance_document.content_hash>" }
+```
+
+The review body is the create body for that scope — same fields, same
+validation — minus `finalize` and minus the three review fields themselves.
+Nothing is persisted. Send it when the user taps **Create**, not on every
+keystroke (it is throttled; see below).
+
+```json
+{ "data": {
+  "review_token": "…", "review_expires_at": "…",
+  "normalized_terms": {
+    "planned_amount": "300.00", "currency_code": "UZS", "split_type": 1,
+    "paid_by_user_id": 1, "due_date": null, "title": "…", "note": null, "period": null,
+    "participants": [
+      { "user_id": 1, "full_name": "…", "share_amount": "100.00",
+        "share_amount_minor": 10000, "is_payer": true }, … ] },
+  "acceptance_document": { …, "content_hash": "…" } } }
+```
+
+**Render `acceptance_document` verbatim and keep its `content_hash`** — same
+rule as everywhere else. Send `X-Locale: uz|ru|en` on the **review** call; the
+document is collapsed onto that one language before it is hashed, so each
+language hashes differently and the hash proves the words that were on screen.
+`X-Locale` on the *create* call does not affect the check — the hash was fixed
+at review time. If the user switches language on the terms screen, call review
+again and use the new token.
+
+`acceptance_document` in full:
+
+```
+document_type      "expense_creation_review"
+version            "2026-08-11"   (do not pin; render whatever arrives)
+review_token       the token this document is bound to
+scope_type         1 = group, 2 = pair          scope_id
+creator_id         paid_by_user_id
+planned_amount     "300000.00"                  planned_amount_minor  30000000
+currency_code      "UZS"                        split_type  1 = equal, 2 = custom
+due_date           "2026-09-01" | null          bundle_id   int | null
+participants[]     { user_id, full_name, share_amount, share_amount_minor, is_payer }
+summary            { title, note, period, payer_name }
+display_locale     "uz" | "ru" | "en"
+title              acceptance_text   checkbox_label   legal_note
+content_hash
+```
+
+⚠️ **`title` is the DOCUMENT title** — "Xarajatni tasdiqlash" — not the expense
+title. The expense title the user typed is `summary.title`. Same shape as the
+participant document in §7.3; the trap is easy to fall into on a screen that
+shows both.
+
+Render `title` as the sheet heading, `acceptance_text` as the body, the split
+table from `participants`, `checkbox_label` next to the checkbox, and
+`legal_note` as the footnote. Do not reword, reorder or localise any of it
+yourself — the hash covers those exact bytes.
+
+`bundle_id` is signed along with the rest, because a bundled expense settles
+through the bundle's netted obligations instead of its own. If it is non-null,
+say so on the terms screen — the prose does not mention bundling, so that line
+is yours to write.
+
+**Show `normalized_terms.participants`.** This is the first point the user can
+see that **the payer is in the split**: create appends `paid_by_user_id` to the
+participants when it was not listed, so "300.00 with two friends" is 100.00 each
+and not 150.00. Previously that only became visible after the record existed.
+
+**On create, the review wins.** The body still has to be a valid create body,
+but when `review_token` is present the expense is built from the *reviewed*
+terms and the body's own terms are ignored. That is what makes the signature
+worth anything — otherwise a client could be shown one split, sign it, and post
+a different one.
+
+Combines with `finalize: true`. Both optional: omit all three review fields and
+you get today's behaviour exactly, so nothing you already ship changes.
+`"review_token": null` is treated as absent, so a client that always sends the
+key is fine.
+
+Optional evidence fields on the create call, recorded against the signature:
+`device_id` (≤255), `app_version` (≤50), `locale` (≤12). Same three the
+participant-decision endpoints take (§7.3).
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `expense.review_not_found` | 404 | Bad token, or not yours, or wrong scope |
+| `expense.review_expired` | 409 | Older than 15 min → redo the review call |
+| `expense.review_already_used` | 409 | Token already redeemed |
+| `expense.review_document_hash_mismatch` | 409 | `accepted_document_hash` is not the reviewed document |
+| `expense.review_integrity_failed` | 409 | Stored review evidence failed its own check |
+| `expense_bundle.not_editable` | 409 | The bundle was finalized while you were reading — redo the review without it |
+| `expense.review_rate_limited` | 429 | More than 20 review calls a minute |
+
+The review endpoint is throttled at **20/minute per user**. Do not call it on
+every keystroke — call it when the user hits Create, and show the returned
+terms. An abandoned review is dropped 24h after it expires; a redeemed one is
+kept, because it holds the signature.
+
+**What to do on each error.** `review_expired` and `review_already_used` mean
+the token is dead: silently re-POST `/review` with the same body and show the
+fresh document — do not retry create with the old token. `not_editable` means
+the bundle closed underneath you; drop `bundle_id` and re-review.
+`review_document_hash_mismatch` means you sent a hash that is not the one you
+were given — a client bug, not a user-recoverable state. Nothing is written on
+any of these, and the token survives everything except a successful create.
+
+Debts are unchanged — they still show the document to each **participant** at
+accept time (§7.3), and the creator signs nothing.
+
+### 0.0.2c Fixed — accepting after the bundle was finalized now charges you (2026-08-11)
+
+A participant who was still `PENDING` when an expense bundle was finalized, and
+accepted afterwards, used to get `200 OK`, a recorded signature, and **no
+obligation**. Their share was silently absorbed by whoever paid. Nothing told
+either side.
+
+Bundle finalize nets only the participants who have accepted, and a bundled
+expense never mints its own per-expense obligations — the share fell between the
+two rules. It now creates the missing obligation against the **bundle**
+(`source_type: 3`), for that participant's share alone.
+
+What changes for you: `POST …/participant-decision` on a bundled expense whose
+bundle is already finalized returns a **non-empty** `obligations` block where it
+previously returned `created_count: 0`. If you rendered "nothing owed" from that
+response, re-check it. Everywhere else is unaffected.
+
+The existing rows are not regenerated — they may already carry payments, and the
+other participants signed for the amounts they show. The late acceptance adds its
+own row rather than rewriting anyone else's, so a bundle can hold more than one
+obligation between the same two people.
+
+### 0.0.3 Fixed — a rejected record is no longer a dead end (2026-08-07)
+
+Finalizing has never bound the other side: they can still **reject**, and when
+they do no obligation is created and nobody owes anything. But `DELETE` required
+`DRAFT` and `close` requires `SETTLED`, so a rejected debt or expense could be
+neither — it sat in the timeline forever, owed by nobody and removable by no one.
+
+`DELETE` is now gated on the money truth alone: **whether an obligation exists**.
+
+| Situation | `DELETE` |
+|---|---|
+| Draft, nobody has decided | ✅ allowed |
+| Finalized, counterparty has not decided yet | ✅ allowed |
+| Counterparty **rejected** — no obligation created | ✅ allowed |
+| Counterparty **accepted** — obligation exists | ❌ `409 <debt\|expense>.delete_has_obligations` |
+
+So the creator gets a real undo window, and nothing anyone agreed to can be
+erased — acceptance is precisely what creates the obligation.
+
+Debts and expenses behave identically here, in both scopes.
+
+`<debt|expense>.not_draft` is **no longer emitted**; the 409 you may still get is
+`delete_has_obligations`. If your UI only offers delete on a draft, you can widen
+it — offer it until the counterparty accepts.
+
+### 0.0.4 Fixed — a rejection can be taken back (2026-08-07)
+
+Rejecting a debt or expense used to be permanent. There was no way back for the
+participant, and once anybody else had accepted the creator could not delete the
+record either — so one mistaken tap stranded it for everyone.
+
+**`REJECTED → ACCEPTED` is now allowed. `ACCEPTED → anything` is still refused**
+with `409 <debt|expense>.participant_decision_locked`. Accepting is a signature
+on a hashed document and creates an obligation the other side relies on;
+rejecting signs nothing and creates nothing.
+
+`acceptance_document` is therefore now returned to a **REJECTED** participant as
+well as a PENDING one — they need the `content_hash` to accept. Previously it was
+`null` for them, which would have made the reversal impossible.
+
+**Client change:** if your UI hides the accept control once a participant has
+rejected, show it again. A rejected participant with a non-null
+`acceptance_document` can still accept.
+
+### 0.0.5 Fixed — `period` masking, and the absorbed rejected share (2026-08-07)
+
+**`period` is now masked** for a blocked user, alongside `title` and `note`, on
+every debt and expense list and show in both scopes. It is user-authored free
+text screened by the same rule as the other two, and it was rendering verbatim.
+It also appears in `masked_fields` when it is replaced.
+
+**Expense show now carries `rejected_amount` and `absorbed_by_user_id`.** When a
+participant rejects, their share is *not* redistributed — redistributing would
+raise what the other participants already signed for, invalidating their
+acceptance — so it falls on whoever paid. Until now nothing said so.
+
+```json
+{ "planned_amount": "90.00", "rejected_amount": "30.00",
+  "absorbed_by_user_id": 12, "remaining_amount": "30.00" }
+```
+
+Render it: *"Bobur declined 30 000 — you are covering it."* Otherwise the payer
+is quietly 60 000 down instead of 30 000 and finds out never.
+
+### 0.0.6 New — the creditor can forgive an obligation (2026-08-07)
+
+```
+POST /obligations/{obligation}/forgive
+```
+
+Until now an accepted obligation had exactly one exit: payment. If the debtor
+never paid, the record was permanent — the expense or debt could not be closed
+(close needs SETTLED) and could not be deleted (an obligation exists).
+
+**Creditor only.** The debtor gets `403 obligation.only_creditor_allowed` —
+writing off someone else's money is not theirs to do. Waiving is unilateral and
+needs no signed document, because it costs the debtor nothing.
+
+| | |
+|---|---|
+| Not the creditor | `403 obligation.only_creditor_allowed` |
+| Already settled or closed | `409 obligation.not_open` |
+| A cash-loan obligation | `422 obligation.forgive_not_supported` — cash loans have their own signed lifecycle |
+
+Response carries `forgiven_amount`, which is the **remaining** amount: a
+part-paid obligation forgives only its remainder and existing allocations are
+untouched.
+
+The obligation moves to `CLOSED(3)`, not deleted — the amount stays as evidence
+of what was waived — and `settled_at` stays `null`, because no money moved. Its
+parent expense or debt then settles if nothing else about it is open, so the
+creator can finally close it.
+
+Realtime: `obligation.forgiven`, carrying `forgiven_amount` and `currency_code`.
+
+A block does not prevent this. Forgiving is settlement, and a block never stops
+settlement.
+
+### 0.0.7 Legal — acceptance documents are now localized (2026-08-07)
+
+**Obligation documents were English-only, for every user.** Every debt and
+expense in the app was signed in hard-coded English prose — in a market where
+roughly half read Russian first and the storefront is Uzbek. People agreed to
+text they may not have understood, and the hash proved they had agreed to the
+English.
+
+Debt and expense acceptance documents now carry **`uz`, `ru` and `en`**, and the
+cash-loan document gains the **`ru`** variant it was missing (`X-Locale: ru` used
+to fold silently onto Uzbek).
+
+The document is collapsed onto ONE language *before* it is hashed, exactly as
+cash loans already worked:
+
+- The response carries `display_locale` and no `presentation` key. The unseen
+  languages never travel with it — a hash covering all three would prove only
+  that the server held three.
+- **Each language hashes differently.** That is the point: `content_hash`
+  identifies which words were in front of the signer.
+- **You must send the same `X-Locale` on the GET and on the
+  participant-decision POST.** Different locales produce different hashes and
+  the acceptance is refused. Pin one locale per signing round-trip, the same
+  rule §11 already states for cash loans.
+- Locale comes from `X-Locale`, falling back to a `locale` body field.
+- Anything outside `uz`/`ru`/`en` falls back to **`uz`**, not English — falling
+  back to the language a user is least likely to read would recreate the bug.
+
+`version` on the obligation document moves to **`2026-08-07`**.
+
+This closes the open legal item in the standing list. iOS can drop the
+workaround of sending `en` for Russian users.
+
+### 0.0.8 Removed — five things you no longer have to send or model (2026-08-07)
+
+Each of these was a field or value that carried no information. Breaking, but in
+the direction of less work: delete the handling, do not replace it.
+
+| Gone | Was |
+|---|---|
+| `borrower_id` on every debt payload | A duplicate of `creditor_id`, emitted in **9 places**. Use `creditor_id`. |
+| `borrower_id` as a create **input** | An alias for `creditor_id`. Send `creditor_id`. |
+| `DebtStatusEnum::CANCELLED (4)` | A status no code path could ever set. `4` is now unused; do not map it. |
+| `DebtParticipantStatusEnum::FULFILLED (2)` | Never assigned, and its one reader treated it as a synonym for `ACCEPTED`. `2` is now unused. |
+| `payment_method` being **required** | Now optional and defaults to `cash` — the only method this product has. An unknown value is still refused, so this is optional, not unvalidated. |
+
+Note the remaining debt status and participant-status numbers are **unchanged**.
+Only the two dead values are gone, leaving gaps at `4` and `2`. Renumbering would
+have changed values already on the wire for no gain.
+
+**Also, and this costs you nothing:** `accepted_obligation_terms` is validated
+nowhere and read nowhere. It has never done anything. Stop sending it.
+`accepted_obligation_document_hash` is the field that matters.
+
+### 0.0.9 Fixed — three ways debts and expenses disagreed about money (2026-08-07)
+
+They are siblings and you model them together, so every difference between them
+was either a bug or something you had to remember. These three were bugs.
+
+**1. A draft debt had no amount.** A debt's amount lived only in its
+participants' shares until finalize wrote `finalized_amount`, so a freshly
+created debt carried no money field at all and you needed a second call to
+render it. Every debt payload now also carries **`planned_amount`** — the sum of
+the participant shares, same decimal-string shape as `finalized_amount`.
+
+In the pair timeline, a debt row's `amount` now falls back to that planned total
+instead of being `null`, so **`amount` means the same thing on a debt row as it
+already did on an expense row**.
+
+**2. Expenses accepted UZS sub-units.** `"60000.55"` was rejected by the debt
+endpoints with `422 amount.sub_unit_not_allowed` and silently stored by both
+expense endpoints — while §1.2 told you it was rejected everywhere. Both expense
+create paths now pass the currency into the conversion, so the rule is the same
+on all four. A currency that genuinely has sub-units (USD) is unaffected.
+
+**3. `total_paid` could disagree with itself.** The list and show paths compute
+it from the allocation ledger; five write and close responses read a
+denormalized column that nothing syncs on close. A close response could report a
+stale total for the expense a `GET` rendered correctly a second later. All five
+now read the ledger.
+
+### 0.0.10 Breaking — six pay endpoints became two, and you can settle up with a person (2026-08-10)
+
+**Read this one before you ship.** It deletes four endpoints you may be calling
+and removes two request fields. Full detail in §10.
+
+**Gone — these four now 404:**
+
+```
+POST /pairs/{pair}/pay            POST /pairs/{pair}/pay/preview
+POST /groups/{group}/pay          POST /groups/{group}/pay/preview
+```
+
+They were never a different feature. Each was a wrapper that hardcoded one scope
+and called the same core as `POST /pay`, which meant four extra validation lists
+drifting out of step with the one that mattered. **`POST /pay` and
+`POST /pay/preview` are now the only way to pay.** Move the scope out of the URL
+and into the body.
+
+**Gone — two request fields:**
+
+| Field | Replacement |
+|---|---|
+| `mode` (`"all"` \| `"target"`) | Nothing. It only said whether `target` was meant to be read, which the presence of `source_type` now says by itself. |
+| `target: {source_type, source_id}` | Top-level `source_type` + `source_id`. |
+
+Both are **rejected with a 422**, not ignored. That is deliberate: `mode: "all"`
+sent alongside a `target` used to drop the target silently and pay *everything*
+the user owed in that scope. A loud failure is better than an overpayment.
+
+**Changed — `scope_type` is now the integer, not the string.** It was `"pair"` /
+`"group"` on the old unified endpoint and is now `2` / `1`, matching
+`ScopeTypeEnum` and matching `GET /me/balances`.
+
+**New — `counterparty_user_id`, and everything is optional.**
+
+The body is now a set of filters over one fixed set: the open obligations *you*
+owe. Send none of them and you settle everything you owe anybody. Send
+`counterparty_user_id` and you settle up with one person — **including across a
+pair and a group at once**, which previously took two calls because the only way
+to say "pay" was to name a scope in the URL.
+
+| Field | Meaning |
+|---|---|
+| `scope_type` + `scope_id` | Only debts in this pair/group. Both or neither (422). |
+| `counterparty_user_id` | Only debts owed to this person. |
+| `source_type` + `source_id` | Only this one debt/expense/bundle. Both or neither (422). |
+| `amount` | **Now optional.** Omit it to settle all of what the filters selected. |
+
+The five filters — `scope_type`, `scope_id`, `counterparty_user_id`,
+`source_type`, `source_id` — carry the same names and the same types `GET
+/me/balances` already gives them, so
+**the parameters that produced a figure on screen are the parameters that pay
+it**:
+
+```
+GET  /me/balances?type=pay&counterparty_user_id=45   →  "you owe Bekzod 80 000"
+POST /pay  { "counterparty_user_id": 45 }            →  pays exactly that
+```
+
+Two things to model:
+
+1. **A cross-scope settle produces one cash request per scope.** Owing the same
+   person in a pair and a group gives you two entries in
+   `cash_payment_requests[]`, and the receiver confirms each one. Each scope's
+   ledger records its own settlement; there is no single cross-scope receipt.
+2. **A response now echoes `data.selection`** — the filters that were applied,
+   with `null` for each one you omitted. Use it to confirm the call did what the
+   screen said it would.
+
+**Also:** `/pay` now rejects a sub-unit amount in a currency that has none
+(`"1000.55"` in UZS → `422 amount.sub_unit_not_allowed`), which is what the debt
+and expense endpoints already did — see §0.0.9. And `payments.mode` is gone from
+`GET /enums`.
+
+**Authorization, precisely:** naming a scope is an assertion that you are in it,
+and an outsider naming a pair still gets `403 pair.not_member`. Omitting the
+scope asserts nothing — the selection cannot reach past your own debts — so an
+outsider with no scope simply selects nothing and gets
+`409 payment.no_open_obligations`.
+
+One consequence you can use: **a user who has left or been removed from a group
+still owes what they owed**, and a scoped call for that group now 403s on the
+group policy (it requires ACTIVE membership). Dropping `scope_type`/`scope_id`
+and paying by `counterparty_user_id` still settles it, because your own debts
+never stop being yours. Fall back to the unscoped call rather than showing a
+dead end.
+
+### 0.0.11 Breaking — `3` meant *accepted* on a debt and *rejected* on an expense (2026-08-10)
+
+**Fix your participant-status mapping before anything else in this release.**
+
+Debts and expenses ask their participants the same question and accept the same
+three answers. They stored them under different numbers:
+
+| | PENDING | ACCEPTED | REJECTED |
+|---|---|---|---|
+| debt participant (**was**) | 1 | **3** | **4** |
+| expense participant (was, and still is) | 1 | **2** | **3** |
+
+So `3` was *accepted* on a debt and *rejected* on an expense — the two opposite
+answers to the question that decides whether anybody owes anything. A client
+sharing one decoder across the two, which is how the app models them, read a
+refusal as a consent.
+
+**There is now one enum for both**, on the expense numbers:
+
+```
+PENDING = 1   ACCEPTED = 2   REJECTED = 3
+```
+
+In `GET /enums` it is published at **`shared.participant_status`**.
+`debts.participant_status` and `expenses.participant_status` are gone — they were
+two names for one thing, and having two is what let them drift.
+
+**Record status is also one enum now**, at **`shared.record_status`**
+(`debts.status` and `expenses.status` are gone). The values are unchanged from
+the old expense numbering, and debts gain the one value they were missing:
+
+```
+1 DRAFT   2 ACTIVE   3 SETTLED   4 CLOSED
+5 PARTIALLY_ACCEPTED   6 APPROVAL_PENDING   7 REJECTED
+```
+
+A debt could not previously be `CLOSED`, so a debt everybody had paid stayed
+`SETTLED` for ever while the identical expense could be filed away. That was not
+a rule, it was a missing endpoint — see §0.0.12.
+
+### 0.0.12 New — a settled debt can be closed (2026-08-10)
+
+```
+POST /pairs/{pair}/debts/{debt}/close
+POST /groups/{group}/debts/{debt}/close
+```
+
+Additive. The exact counterpart of the expense close you already call, with the
+same rules: **creator only**, and only once the debt is `SETTLED`. It moves no
+money and settles nothing — it is filing, and it is refused on a live debt so it
+can never be used to make one disappear from a screen.
+
+Calling it on an already-closed debt is a 200, not an error. Errors:
+`403 debt.only_creator_allowed` · `409 debt.not_settled` · `404 debt.not_in_scope`.
+
+The response is the debt in the shape §7 documents, with
+`status: 4` (`CLOSED`).
+
+### 0.0.13 New — download the agreement between two people (2026-08-10)
+
+```
+GET /agreements?source_type={1 debt | 2 expense}&source_id={id}
+                [&participant_user_id={id}][&format=html|json]
+```
+
+Additive. Gives either side a **file they can keep** of what the two of them
+agreed over one debt or one expense share — the terms, both signatures, and the
+content hash that ties the two together.
+
+**One endpoint, not four.** The record is addressed the way obligations are
+addressed everywhere else, by `source_type` + `source_id`, so there is no
+`/pairs/…/agreement` and no `/groups/…/agreement`. Same reasoning as `/pay`.
+
+**Who may call it.** Only the two people the agreement is between. A debtor gets
+their own copy without passing `participant_user_id`, and passing somebody else's
+is `403 agreement.not_a_party`. A creditor with more than one debtor must say
+which agreement they mean, or it is `422 agreement.participant_required`.
+
+**What you get back.** `format=html` (the default) returns a **self-contained
+HTML file** with `Content-Disposition: attachment` — every style inline, nothing
+fetched from anywhere, so it renders offline years from now. On iOS, load it into
+a `WKWebView` and print to PDF for the share sheet. `format=json` returns the
+same agreement as data if you would rather lay it out natively.
+
+**It is the document that was signed, not a fresh one.** Where a signature
+exists, the text comes back from the acceptance snapshot verbatim. Rebuilding the
+prose would produce a document that no longer matched its own hash the moment
+anything about the record or the wording changed — so what you download is what
+the signer actually read.
+
+**Language.** The whole page follows the signed document's language, labels and
+status included, so a Russian signer never gets a Russian agreement inside an
+English form. `X-Locale` selects it for an unsigned draft; a signed one keeps
+whatever the signer read.
+
+**Unsigned records are downloadable too**, and say so in a banner: `signed:
+false`, and the debtor signature block is empty. Do not present that as an
+agreement.
+
+The JSON shape:
+
+```json
+{ "data": {
+  "source_type": 1, "source_type_label": "Debt", "source_id": 27,
+  "verification": { "code": "8FQ2K7M4XV",
+                    "url": "https://qarz-qurs.uz/v/8FQ2K7M4XV",
+                    "revoked": false },
+  "creditor_id": 11, "debtor_id": 12,
+  "signed": true,
+  "record_status": 3, "record_status_label": "Settled",
+  "agreed_at": "…", "settled_at": "…",
+  "content_hash": "a0266a7b…",
+  "document": { …the signed acceptance document… },
+  "signatures": {
+    "creditor": { "user_id": 11, "name": "…", "agreed_at": "…",
+                  "method": "finalized_the_record",
+                  "document_version": null, "document_hash": null, "locale": null },
+    "debtor":   { "user_id": 12, "name": "…", "agreed_at": "…",
+                  "method": "accepted_the_document",
+                  "document_version": "2026-08-07", "locale": "uz" } } } }
+```
+
+**Read `signatures.creditor.method`; do not assume it.** It has two values:
+
+| `method` | Meaning | Extra fields |
+|---|---|---|
+| `finalized_the_record` | The creditor consented by finalizing — the moment the terms stopped being editable and were put to the other side. There is no document they signed. | `document_version`, `document_hash`, `locale` are all `null` |
+| `signed_the_terms` | **New (2026-08-11).** An expense created through the pre-create review (§0.0.2b): the creditor signed a hashed document, in a language on record, before the expense existed. | all three populated; `agreed_at` is when they signed, not when the record was finalized |
+
+The three extra fields are always present on the creditor object now, null in the
+first case. Render the second case as a real signature — it is one.
+
+The downloadable HTML says the same: *shartlarni imzoladi* / *подписал условия* /
+*signed the terms*, instead of *hujjat yakunladi* / *finalized the record*.
+
+**`verification` — new (2026-08-11).** The public handle for this agreement: a
+stable, opaque code and the URL it resolves to. It rides on this response rather
+than a separate endpoint because you already fetch this to render or print the
+document, and the QR belongs on the same paper.
+
+- **Render the QR yourself** from `verification.url`, or print `verification.code`
+  as text beside it. The code is deliberately readable aloud and typeable — the
+  alphabet leaves out I, L, O, U, 0 and 1 — for when a camera will not focus.
+- **The code is stable.** Re-fetch the agreement and you get the same one. Do not
+  cache it as if it might rotate, and do not generate your own.
+- **`revoked: true` means the paper is stale** — the record was deleted or
+  disputed after the copy was printed. Do not print a QR for a revoked link.
+- **The `/v/{code}` page is not live yet.** The value is real and stable, so you
+  can store and display it, but do not ship a scannable QR to users until that
+  route exists — it will 404 today.
+
+Errors: `403 agreement.not_a_party` · `404 agreement.not_found` ·
+`404 agreement.participant_not_found` · `422 agreement.participant_required`.
+
+Deliberately **not** behind the MyID gate: somebody who has to produce evidence of
+a debt should not be blocked by an unfinished KYC.
+
+### 0.0.14 Fixed — the acceptance hash no longer changes with the calendar (2026-08-10)
+
+**This is your ask #2, and you had the diagnosis right.**
+
+The acceptance document carried `overdue`, which is computed against `now()`.
+Its `days_overdue` ticked over at UTC midnight, so **the `content_hash` of every
+past-due debt and expense changed overnight** — and that hash is the whole
+mechanism, the thing a signer echoes back to prove they saw this text.
+
+Two live consequences, both of which you were working around:
+
+- fetch the document one evening, accept the next morning →
+  `409 obligation_acceptance.document_hash_mismatch`
+- re-send an identical acceptance on a later day →
+  `409 obligation_acceptance.document_already_accepted`, defeating the
+  re-decision no-op that is supposed to make a repeated ACCEPT harmless
+
+Both were the document moving, not the user. **You can delete the
+refetch-and-retry.**
+
+**Three keys have left the acceptance document:**
+
+| Gone from `acceptance_document` | Why |
+|---|---|
+| `overdue` | Time-derived. `due_date` is still there; compute it client-side if you show it. |
+| `legalization_requested` | Always `true` — it stopped being a choice when the DB default flipped. |
+| `legal_evidence_eligible` | A verbatim copy of the field above. Nothing ever read it. |
+
+`overdue` is **unchanged** everywhere else — debt and expense payloads, the pair
+timeline, balances. It only left the *hashed* document. `legalization_requested`
+also stays on the debt and expense payloads themselves; it is only the copy
+inside the document that is gone.
+
+**`version` is now `2026-08-10`,** and **every `content_hash` changes.** Nothing
+in flight survives: a document fetched before this deploy will be rejected after
+it. Refetch before signing, once, on first launch against the new build — which
+is what the retry you are deleting already did.
 
 ### 0.1 Breaking — cash loans (the big one)
 
@@ -713,6 +1390,38 @@ in the standard length-aware paginator envelope with `CashPaymentRequestFormatte
 rows (§10.3). Elapsed-but-PENDING rows stay visible — nothing sweeps expiry yet,
 and hiding one would remove the only confirm/cancel/dispute path.
 
+### 5.7 Settle up
+`POST /pay/preview` → show → `POST /pay` (§10).
+
+Two endpoints, whatever the screen. The scoped `/pairs/…/pay` and `/groups/…/pay`
+routes were deleted (§0.0.10).
+
+| Screen | Body |
+|---|---|
+| "Settle up with Bekzod" | `{ "counterparty_user_id": 45 }` — **every scope you share, one call** |
+| Settle one group | `{ "scope_type": 1, "scope_id": 7 }` |
+| Pay one debt/expense | `{ "source_type": 1, "source_id": 27 }` |
+| Pay everything you owe | `{}` |
+
+Add `"amount"` to pay part of it; omit it to settle all of the selection. The
+filter names are `GET /me/balances`'s, so the query behind the figure on screen
+is the body that pays it.
+
+### 5.8 Record detail — the agreement
+`GET /agreements?source_type=1|2&source_id={id}` (§0.0.13).
+
+A file either side can keep of what the two of them agreed: the terms, both
+signatures, and the hash tying them together. HTML by default — load it into a
+`WKWebView` and print to PDF for the share sheet — or `format=json` to lay it out
+natively. Offer it on any finalized debt or expense; it downloads for unsigned
+ones too and says so.
+
+### 5.9 Filing a finished record away
+`POST …/debts/{debt}/close` (§0.0.12) · `POST …/expenses/{expense}/close`
+
+Creator only, and only once the record is `SETTLED(3)`. Debts could not be closed
+at all before 2026-08-10.
+
 ---
 
 ## 6. Pairs and the merged history timeline
@@ -800,24 +1509,36 @@ Invalid value → 422.
 
 ```json
 { "data": { "id": 18, "scope_type": 2, "scope_id": 9,
-    "creator_id": 44, "borrower_id": 44,
+    "creator_id": 44,
     "creditor_id": 44, "debtor_id": 45, "direction": "they_owe_me",
     "title": "Doc sample", "note": null, "period": null,
-    "due_date": "2026-09-01", "legalization_requested": true,
-    "mode": 1, "currency_code": "UZS", "split_type": 2, "status": 1,
-    "finalized_amount": null, "finalized_at": null, "created_at": "…" } }
+    "due_date": "2026-09-01", "overdue": { … }, "legalization_requested": true,
+    "mode": 1, "currency_code": "UZS", "split_type": 2,
+    "status": 1, "status_label": "Draft",
+    "planned_amount": "50000.00",
+    "finalized_amount": null, "finalized_at": null,
+    "settled_at": null, "created_at": "…", "updated_at": "…",
+    "participants": [ { "user_id": 45, "full_name": "…",
+        "planned_amount": "50000.00", "status": 1, "status_label": "Pending" } ] } }
 ```
 
 - **`creditor_id` / `debtor_id` are absolute.** `direction` is **viewer-relative** —
   the same debt reads `they_owe_me` for one user and `i_owe_them` for the other.
   **Render from `direction`; never from `creator_id`.**
-- **`borrower_id` is deprecated.** It never meant a borrower; it equals
-  `creditor_id`. Stop reading it.
+- **`debtor_id` and `direction` are `null` when there is no single answer.** A
+  group debt with three participants has no one debtor, and a group member
+  reading a debt between two *others* is a bystander — `i_owe_them` would be a
+  lie. Read `participants` in that case. On a pair debt both are always present.
+- **`planned_amount` is the sum of the participant shares** and exists from
+  creation; `finalized_amount` is the agreed figure and is `null` until finalize.
+  Both keys are always present — see §0.0.9.
 - `legalization_requested` is ignored on input and always `true` on output.
+- **`borrower_id` is gone** (§0.0.8) — it was a duplicate of `creditor_id`, on
+  both input and output. It still exists on *borrow requests* (§11.8), where it
+  means what it says.
 
 **Group debts** use `creditor_id` (the user the participants owe) plus
-`split_type` and `participants` instead of `direction`. The legacy field name
-`borrower_id` is still accepted as an alias for `creditor_id`.
+`split_type` and `participants` instead of `direction`.
 `split_type: 1` EQUAL needs `per_member_amount` + `participants: [ids]`;
 `split_type: 2` CUSTOM needs `participants: [{user_id, planned_amount}]`.
 Mixing the two shapes is a 422 (`prohibited` rules).
@@ -1007,22 +1728,73 @@ If `PAYMENTS_DIRECT_ENABLED` is off, both preview and execute return
 `payments.direct.disabled`. `GET /enums` → `payments.features.direct_enabled`
 tells you up front — hide the button rather than failing on tap.
 
-### 10.1 Preview
+### 10.0 Choosing what to pay
 
-`POST /pairs/{pair}/pay/preview` (or `/groups/{group}/pay/preview`)
+There are **two** pay endpoints — `POST /pay/preview` and `POST /pay` — and they
+take the same body. The scoped `/pairs/{pair}/pay` and `/groups/{group}/pay`
+routes were deleted (§0.0.10); they now 404.
 
-```json
-{ "amount": "50000.00", "mode": "all" }
+Every field is a filter over one fixed set: **the open obligations you owe**.
+Each one narrows; none can widen. Send nothing and you settle everything you owe
+anyone.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `scope_type` | `1` group / `2` pair | Only debts in this scope. Requires `scope_id`. |
+| `scope_id` | int | Requires `scope_type`. |
+| `counterparty_user_id` | int | Only debts owed **to this person**. |
+| `source_type` | int (`ObligationSourceTypeEnum`) | Only this one source. Requires `source_id`. |
+| `source_id` | int | Requires `source_type`. |
+| `amount` | decimal string | Optional — **omit to settle all of the above**. |
+| `pay_currency_code` | string | What the payer is handing over. |
+| `source_currency_code` | string | Narrow to obligations held in this currency. |
+
+Half of a pair — `scope_id` without `scope_type`, `source_id` without
+`source_type` — is a 422 rather than a half-applied filter.
+
+The five filters above — `scope_type`, `scope_id`, `counterparty_user_id`,
+`source_type`, `source_id` — are named and typed exactly as `GET /me/balances`
+names and types them, on purpose: take the query that rendered the figure, change
+the verb, and you pay that figure. The rest of each body differs — balances also
+takes `type` and `limit`, `/pay` also takes the two currency fields and
+`payment_method` — so carry the five across, not the whole query string.
+
+One caveat on "that exact figure": a **pending cash request already reserves**
+part of what you owe, and a reserved amount is not selectable again. So if a
+previous settle is still awaiting the receiver's confirmation, `/pay` will
+allocate less than `/me/balances` displays. Preview first and show
+`total_allocated`, which is always the truth.
+
+```
+GET  /me/balances?type=pay&counterparty_user_id=45   →  "you owe Bekzod 80 000"
+POST /pay  { "counterparty_user_id": 45 }            →  pays exactly that
 ```
 
-`mode`: `"all"` or `"target"` (then also send
-`target.source_type` + `target.source_id`).
-Optional: `pay_currency_code`, `source_currency_code` (filter).
+**Settling up with one person can span scopes.** If you owe Bekzod in a pair
+*and* in a group, `{ "counterparty_user_id": 45 }` covers both in one call — and
+returns **one cash payment request per scope**, because each scope's ledger
+records its own settlement. Expect `cash_payment_requests[]` to have more than
+one entry and the receiver to confirm each.
+
+If the selection spans two currencies, the call is refused with
+`409 payment.multi_currency_not_supported` — narrow it with
+`source_currency_code`.
+
+### 10.1 Preview
+
+`POST /pay/preview`
+
+```json
+{ "counterparty_user_id": 45 }
+```
 
 ```json
 { "data": {
-  "allocations": [ { "obligation_id": 26, "source_type": 1, "source_id": 20,
-      "creditor_id": 48, "currency_code": "UZS",
+  "selection": { "scope_type": null, "scope_id": null,
+      "counterparty_user_id": 45, "source_type": null, "source_id": null },
+  "allocations": [ { "obligation_id": 26,
+      "scope_type": 2, "scope_id": 12, "source_type": 1, "source_id": 20,
+      "creditor_id": 45, "currency_code": "UZS",
       "remaining_before": "50000.00", "allocate_amount": "50000.00",
       "remaining_after": "0.00" } ],
   "total_allocated": "50000.00",
@@ -1037,36 +1809,52 @@ Optional: `pay_currency_code`, `source_currency_code` (filter).
   "fx_rate": null } }
 ```
 
+- **`selection` echoes the filters that were applied**, `null` for each one you
+  omitted. Check it against what the screen promised.
+- Each allocation row now carries **`scope_type` and `scope_id`**, so you can tell
+  which pair or group a line came from in a cross-scope settle.
 - `fx_rate` is non-null only when pay currency ≠ obligation currency.
 - **`amount_left` is the part of what the user typed that could not be allocated**
   (i.e. overpayment) — *not* the remaining balance of the debt. Do not label both
-  "Left".
+  "Left". It is `"0.00"` whenever `amount` was omitted.
 - **Cash loans must be repaid in their original currency.** A cross-currency
   attempt → `422 cash_loan.cross_currency_payment_not_allowed`.
 - Too small after conversion → `422 payment.amount_too_small_after_conversion`.
-
-**The unified `POST /pay/preview` and `POST /pay` additionally require
-`scope_type` (`"group"`/`"pair"`) and `scope_id`. Prefer the scoped endpoints.**
+- A sub-unit amount in a currency without sub-units (`"1000.55"` UZS) →
+  `422 amount.sub_unit_not_allowed`, as on debts and expenses.
 
 ### 10.2 Execute
 
-`POST /pairs/{pair}/pay`
+`POST /pay`
 
 ```json
-{ "payment_method": "cash", "amount": "50000.00", "mode": "all",
+{ "payment_method": "cash", "counterparty_user_id": 45,
   "idempotency_key": "<uuid>" }
 ```
 
-`idempotency_key` is optional here but **must be a UUID** if sent
-(`payment.idempotency_key_invalid` / 422). Always send one.
-`payment_method` currently accepts only `"cash"`.
+Same filters as the preview, plus:
+
+`idempotency_key` is optional but **must be a UUID** if sent
+(`payment.idempotency_key_invalid` / 422). Always send one. **The key is now
+looked up per payer, not per scope** — necessary, because one call can create
+requests in several scopes and a retry that searched only one would have found
+half its own earlier attempt and duplicated the other half.
+
+The consequence: a key now identifies a *request*, globally, for that payer.
+Reusing one for a **different** selection replays the original instead of
+creating anything — it will not pay the new selection, and the response says
+`idempotent_replay: true`. Generate a fresh UUID per user action, not per screen.
+
+`payment_method` currently accepts only `"cash"`, and defaults to it.
+
+Nothing selected → `409 payment.no_open_obligations`.
 
 `data` carries:
 
 ```
 success · status · message · payment_method · settlement_type
 ledger_status · money_movement_status · qarz_qurs_initiated_money_movement
-requested_amount · total_allocated · amount_left
+selection · requested_amount · total_allocated · amount_left
 source_currency_code · allocations · executed · cash_payment_requests[]
 idempotent_replay (only present when true)
 ```
@@ -1081,7 +1869,9 @@ For a fresh cash request: `status: "pending_receiver_confirmation"`,
 
 ### 10.3 The cash payment request
 
-One is created **per receiver**:
+One is created **per receiver, per scope** — so a settle that spans a pair and a
+group with the same person yields two, each carrying its own `scope_type` /
+`scope_id`, each confirmed separately:
 
 ```json
 {
@@ -1548,7 +2338,10 @@ POST /me/devices/unregister  { "device_token": "…" }
 
 `device_token` 16–255 chars. `platform` currently only `ios`.
 `app_env` ∈ `production` | `sandbox` (default `production`).
-Register **after** MyID — this endpoint is behind the gate.
+Register **whenever suits your permission prompt** — this endpoint is *not*
+behind the MyID gate. It is plain phone-authenticated (§0.0 ask 6, §2.6). An
+earlier revision of this line said the opposite; the line was wrong, the other
+three sections were right.
 
 ### 13.5 Legal acceptance
 
@@ -1662,10 +2455,28 @@ that matters: blocking someone you owe money to does not erase the debt.
 
 **Masking is per-author, not per-row.** A row can carry text from both parties —
 a consolidation's `title` is the requester's and its `rejection_reason` is the
-reviewer's — and each field is masked against whoever wrote it. So
-`content_hidden: true` means *something* on this row is hidden, not that
-everything is. `acceptance_text`, `checkbox_label` and `legal_note` are
-server-generated boilerplate and are never masked.
+reviewer's — and each field is masked against whoever wrote it.
+`acceptance_text`, `checkbox_label` and `legal_note` are server-generated
+boilerplate and are never masked.
+
+**Every masked payload now carries `masked_fields`**, listing exactly which keys
+were replaced with the sentinel:
+
+```json
+{ "title": "[content_hidden_blocked]", "note": null,
+  "masked_fields": ["title"], "content_hidden": true }
+```
+
+`content_hidden` is derived from it — true if and only if `masked_fields` is
+non-empty. **Prefer `masked_fields`**; it is the shape that stays correct on
+rows mixing two authors, and `content_hidden` is retained for older clients.
+
+This corrects a real defect: the flag used to rise whenever the author was
+blocked *even when every listed key was null*, so a blocked reviewer with no
+`rejection_reason` still flagged the row — which told the client to hide the
+requester's own title from the requester. If build 48 works around that by
+ignoring the row flag on consolidation rows, that workaround can come out.
+A null field is absent content, not withheld content, and is never masked.
 
 - **Render `content_hidden` when you see it**; treat `"[content_hidden_blocked]"`
   as a fallback sentinel for clients that do not know the flag. Localize it —
@@ -1829,23 +2640,19 @@ borrow_requests.cash_handover_status
                                 7=EXPIRED_UNCONFIRMED 8=WITHDRAWN_BY_LENDER
 
 debts.mode                      1=COLLECT_ONLY 2=REPAY_EXACT
-debts.status                    1=DRAFT 2=ACTIVE 3=SETTLED 4=CANCELLED
-                                5=PARTIALLY_ACCEPTED 6=APPROVAL_PENDING 7=REJECTED
-debts.participant_status        1=PENDING 2=FULFILLED 3=ACCEPTED 4=REJECTED
-
-expenses.status                 1=DRAFT 2=ACTIVE 3=SETTLED 4=CLOSED
-                                5=PARTIALLY_ACCEPTED 6=APPROVAL_PENDING 7=REJECTED
-expenses.participant_status     1=PENDING 2=ACCEPTED 3=REJECTED
 expense_bundles.status          1=DRAFT 2=ACTIVE 3=SETTLED
 
 shared.split_type               1=EQUAL 2=CUSTOM
+                                ↓ one enum for debts AND expenses (§0.0.11)
+shared.record_status            1=DRAFT 2=ACTIVE 3=SETTLED 4=CLOSED
+                                5=PARTIALLY_ACCEPTED 6=APPROVAL_PENDING 7=REJECTED
+shared.participant_status       1=PENDING 2=ACCEPTED 3=REJECTED
 shared.obligations.source_type  1=DEBT 2=EXPENSE 3=EXPENSE_BUNDLE
                                 4=BORROW_REQUEST 5=CONSOLIDATION
 shared.obligations.status       1=OPEN 2=SETTLED 3=CLOSED
 shared.obligation_consolidations.status
                                 1=PENDING 2=ACCEPTED 3=REJECTED 4=CANCELLED 5=EXPIRED
 
-payments.mode                   all | target
 payments.method                 cash
 payments.cash_request_status    1=PENDING 2=CONFIRMED 3=CANCELLED 4=DISPUTED 5=EXPIRED
 payments.features.direct_enabled  bool   ← deprecated alias; see `features` below
@@ -1954,13 +2761,25 @@ Localize off these. Grouped by prefix; statuses are the common case.
 **payment / obligation** — `payments.direct.disabled` ·
 `payment.amount_invalid` · `payment.amount_too_small_after_conversion` ·
 `payment.currency_not_supported` · `payment.multi_currency_not_supported` ·
-`payment.method_required` · `payment.method_unsupported` ·
+`payment.method_unsupported` ·
 `payment.idempotency_key_invalid` · `payment.no_open_obligations` ·
-`payment.nothing_to_pay` ·
+`amount.sub_unit_not_allowed` ·
 `obligation.already_settled` · `obligation.not_payable` · `obligation.not_in_scope` ·
 `obligation.idempotency_key_reused` · `obligation.payment_amount_invalid` ·
 `obligation.payment_exceeds_remaining` · `obligation.payment_allocation_exceeds_payment` ·
 `obligation.payment_not_in_scope`
+
+**agreement** — `agreement.not_a_party` · `agreement.not_found` ·
+`agreement.participant_not_found` · `agreement.participant_required`
+
+**debt (close)** — `debt.only_creator_allowed` · `debt.not_settled` ·
+`debt.not_in_scope`
+
+**agreement** — `agreement.not_a_party` · `agreement.not_found` ·
+`agreement.participant_not_found` · `agreement.participant_required`
+
+**debt (close)** — `debt.only_creator_allowed` · `debt.not_settled` ·
+`debt.not_in_scope`
 
 **cash_payment** — `confirm.forbidden` · `confirm.invalid_state` ·
 `confirm.no_allocations` · `cancel.forbidden` · `cancel.invalid_state` ·
@@ -2035,15 +2854,20 @@ who starts a money fact never finishes it.**
 |---|---|
 | `GET /me/cash-payment-requests` | ✅ Implemented |
 | `GET /activity/export.csv` | ❌ Still missing — the export button cannot work |
+| Downloadable proof of one agreement | ✅ **New** — `GET /agreements`, §0.0.13. Not a CSV export; it is the signed document for one debt or expense share. |
 | Report / block (App Review 1.2) | ✅ Implemented — §13.7, §13.8 |
 | **Blocked-text masking — four known leaks** | ❌ See §13.8.1. Until those rows clear, **do not assume a payload that lacks `content_hidden` is clean.** |
 | Retry hints on 429 (`auth.rate_limited`, `moderation.report_rate_limited`) | ✅ Fixed — §1.4 |
 | Runtime feature flags on `/enums` | ✅ Fixed — §15.1 |
 | `POST /me/devices/register` behind the MyID gate | ✅ Fixed — now phone-authenticated, §2.6 |
-| Overdue acceptance hash rotating at UTC midnight | ❌ Still rotates. Keep refetch-and-retry on `409 obligation_acceptance.document_hash_mismatch`. |
-| `ru` cash-loan acceptance document | ❌ `uz` and `en` only; anything else silently normalises to `uz`. Send `X-Locale: en` for Russian users and disclose it. |
-| Localized **obligation** acceptance document | ❌ Not localized at all — every debt/expense is signed in English, for every user. |
-| Cancel/void an **active** debt | ❌ `CANCELLED(4)` exists in the enum but is never set. Delete only works on an un-finalized draft you created. |
+| `POST /legal/acceptances`, `/reports*`, `/me/blocks*` behind the MyID gate | ✅ Fixed — all phone-authenticated, §0.0.1 |
+| `content_hidden` raised on rows where nothing was masked | ✅ Fixed — `masked_fields` added, §13.8 |
+| Push carries UGC to sessions that cannot report it | ✅ Resolved by §0.0.1 — an unverified session can now report and block |
+| A reviewer with no Uzbek passport cannot reach any UGC surface | ❌ Open — the 1.2 controls are reachable now, but UGC reads still require MyID, so a reviewer sees an empty app. Needs a review-scoped identity bypass; **not shipped, it is your call** |
+| Overdue acceptance hash rotating at UTC midnight | ✅ **Fixed** — §0.0.14. `overdue` is out of the hashed document. Delete the refetch-and-retry. |
+| `ru` cash-loan acceptance document | ✅ **Fixed** — `uz`, `ru` and `en`. Anything else still normalises to `uz`. |
+| Localized **obligation** acceptance document | ✅ **Fixed** — §0.0.7. `uz`, `ru`, `en`, selected by `X-Locale`. The signature covers the language actually shown. |
+| Cancel/void an **active** debt | ❌ Still no cancel. `CANCELLED(4)` is gone from the enum (§0.0.8) — `4` is now `CLOSED`, which files a **settled** debt away and is not a cancel. Delete still only works on an un-finalized draft you created. A creditor who wants to release a live debt has `POST /obligations/{obligation}/forgive` (§0.0.6). |
 | A `DISPUTED` participant state on debts/expenses | ❌ Not modelled |
 | Creditor-side "record received" | ❌ Only the debtor can initiate a payment |
 | Name-only / offline participants | ❌ Every counterparty must be a registered, MyID-verified user |
@@ -2059,11 +2883,17 @@ who starts a money fact never finishes it.**
 1. **Never hardcode enum values.** Read `GET /enums`.
 2. **Localize off `code`, never off `message`.**
 3. **Money is always a decimal string with 2 places.** UZS is whole som.
-4. **Render debt direction from `direction`**, never from `creator_id`.
+4. **Render debt direction from `direction`**, never from `creator_id` — and
+   handle `direction: null`, which means the debt has no single counterparty
+   from where you are standing. Read `participants` then.
 5. **Send the acceptance hash from the response you actually displayed** — never
    a cached one, and never one rendered under a different `X-Locale`.
 6. **Render acceptance document text verbatim.** Do not translate it yourself.
 7. **`POST /pay` is not a payment.** It requests a confirmation. Label the button so.
+   Its filters are `GET /me/balances`'s five, so build the body from the query
+   that produced the figure on screen rather than assembling it by hand — and
+   show `total_allocated` from the preview, not the balance, because a pending
+   cash request may already have reserved part of it.
 8. **Every cash-loan command needs a fresh `Idempotency-Key` UUID** — and a retry
    of the *same* logical action must reuse the *same* key.
 9. **Drive cash-loan UI from `available_actions` / `action_document` / `state`**,
@@ -2077,3 +2907,6 @@ who starts a money fact never finishes it.**
     `is_blocked` through a localized string.
 14. **A block hides words, never money.** Keep blocked pair rows reachable so
     outstanding obligations can still be settled.
+15. **One decoder for debts and expenses.** They share `shared.record_status` and
+    `shared.participant_status` now. They did not always — see §0.0.11 for the
+    number that meant *accepted* on one and *rejected* on the other.

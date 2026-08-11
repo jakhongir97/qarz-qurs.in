@@ -779,14 +779,61 @@ class AppState: ObservableObject {
         }
     }
 
-    /// Activity refreshes the server-backed inbox; this projects its receiver-side
-    /// action count for the tab badge.
+    /// Fetches the cash-confirmation inbox and projects its receiver-side action
+    /// count for Home's "Needs action" section and the Activity tab badge.
+    ///
+    /// This used to count `adoptedCashPaymentRequests` alone — a set seeded by
+    /// **this session's own `POST /pay` responses**, i.e. by requests the user
+    /// *sent*. A receiver has never sent one, so on a fresh launch or a new
+    /// install the count was 0 no matter how much cash was waiting on them, and
+    /// it stayed 0 until they happened to open Activity, the one screen that
+    /// actually called the route. Only the receiver confirming writes the ledger
+    /// (§10.4), so the whole two-phase settlement stalled on a person who was
+    /// never told. §5.1 lists `GET /me/cash-payment-requests` among Home's five
+    /// calls for exactly this reason.
+    ///
+    /// One page is enough for a count: the route is newest-first and the badge
+    /// is an "attention needed" signal, not a total. Activity still walks every
+    /// page for the list itself.
     private func refreshPendingCashPaymentRequestCountNow() async {
         guard sessionState.isLoggedIn, capabilities.cashPaymentRecoveryEnabled else {
             pendingCashPaymentRequestCount = 0
             return
         }
+
+        // The local projection first, so the badge is right on the frame the
+        // screen appears rather than a network round trip later — and so a
+        // failed fetch below leaves the last known truth standing instead of
+        // blanking a real action item.
         pendingCashPaymentRequestCount = locallyKnownPendingCashPaymentRequests.count
+
+        // Gated on the same identity check the route is: `/me/cash-payment-requests`
+        // is behind the verified gate, and a phone-only session would spend a
+        // guaranteed 403 on every Home refresh.
+        guard identityAccessState == .verified else { return }
+
+        do {
+            let payload: FlexibleListPayload<CashPaymentRequest> = try await apiClient.request(
+                .meCashPaymentRequests(page: 1, perPage: 100)
+            )
+            // Merged rather than replacing: this is one capped page, and the
+            // adopted set also holds the payer's own outgoing GROUP requests,
+            // which `POST /pay` is the sole source of. Replacing would drop any
+            // of those that fell past the page.
+            //
+            // The cost of merging is that a row resolved on another device stays
+            // until its status turns terminal, since the inbox lists only PENDING
+            // rows and a resolved one simply stops appearing. Activity walks
+            // every page and re-reads statuses, so it corrects that; this is a
+            // badge, and over-reporting one waiting confirmation is the safer
+            // side of that trade.
+            mergeCashPaymentRequests(payload.items)
+            pendingCashPaymentRequestCount = locallyKnownPendingCashPaymentRequests.count
+        } catch {
+            // Deliberately silent. This is a badge refresh behind a screen that
+            // already reports its own load failures; surfacing a second error
+            // here would blame Home for a count nobody asked for.
+        }
     }
 
     /// Requests this session saw created and that still await *this* user's confirmation.
@@ -829,6 +876,17 @@ class AppState: ObservableObject {
 
     func adoptCashPaymentRequests(_ requests: [CashPaymentRequest]) {
         guard !requests.isEmpty else { return }
+        mergeCashPaymentRequests(requests)
+        refreshPendingCashPaymentRequestCount()
+    }
+
+    /// The merge alone, without the count refresh that follows it.
+    ///
+    /// Split out because the refresh now *fetches* the inbox and adopts what it
+    /// finds: routing that back through `adoptCashPaymentRequests` would
+    /// re-enter the refresh, which would fetch again, for ever.
+    private func mergeCashPaymentRequests(_ requests: [CashPaymentRequest]) {
+        guard !requests.isEmpty else { return }
         var merged = adoptedCashPaymentRequests
         for request in requests {
             if let index = merged.firstIndex(where: { $0.id == request.id }) {
@@ -838,7 +896,6 @@ class AppState: ObservableObject {
             }
         }
         adoptedCashPaymentRequests = Self.prunedCashPaymentRequests(merged, now: Date())
-        refreshPendingCashPaymentRequestCount()
     }
 
     /// Drops one row after the server has confirmed it reached a terminal state.

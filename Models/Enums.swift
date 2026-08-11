@@ -289,6 +289,17 @@ enum SplitType: Int, Codable, CaseIterable {
     }
 }
 
+/// One half of `shared.record_status` — the enum debts and expenses now share
+/// (handoff §0.0.11, §15.2). `debts.status` and `expenses.status` are gone from
+/// `GET /enums`; the values below are the surviving numbering and `DebtStatus`
+/// carries the identical set under its own case names.
+///
+/// The two types stay separate only because their case names differ where the
+/// products' vocabularies do (`finalized` here, `active` there) and renaming
+/// either would churn ~40 call sites for no wire gain. **Their raw values are
+/// one enum on the server and must move together** — that is the whole lesson of
+/// §0.0.11, where the same number meant *accepted* on one record and *rejected*
+/// on its sibling.
 enum ExpenseStatus: Int, Codable {
     case draft = 1
     case finalized = 2
@@ -362,11 +373,20 @@ enum DebtFundingMode: Int, Codable, CaseIterable {
     }
 }
 
+/// The debt half of `shared.record_status` (handoff §0.0.11, §15.2). Same seven
+/// numbers as `ExpenseStatus`, which is now a fact of the contract rather than a
+/// coincidence — see the note there.
+///
+/// `4` used to be `CANCELLED`, a status no server code path could ever set
+/// (§0.0.8). It is now `CLOSED`, and it means the exact opposite of what the old
+/// name implied: a debt reaches it only *after* it is SETTLED, by the creator
+/// filing it away through `POST …/debts/{debt}/close` (§0.0.12). Rendering it as
+/// "Cancelled" would tell a creditor their paid-up debt had been called off.
 enum DebtStatus: Int, Codable {
     case draft = 1
     case active = 2
     case settled = 3
-    case cancelled = 4
+    case closed = 4
     case partiallyAccepted = 5
     case approvalPending = 6
     case rejected = 7
@@ -388,8 +408,8 @@ enum DebtStatus: Int, Codable {
             case "SETTLED":
                 self = .settled
                 return
-            case "CANCELLED", "CANCELED":
-                self = .cancelled
+            case "CLOSED":
+                self = .closed
                 return
             case "PARTIALLY_ACCEPTED", "PARTIALLYACCEPTED":
                 self = .partiallyAccepted
@@ -415,7 +435,7 @@ enum DebtStatus: Int, Codable {
         case .draft: return "debt_draft".localized
         case .active: return "debt_active".localized
         case .settled: return "debt_settled".localized
-        case .cancelled: return "debt_cancelled".localized
+        case .closed: return "debt_closed".localized
         case .partiallyAccepted: return "debt_partially_accepted".localized
         case .approvalPending: return "debt_approval_pending".localized
         case .rejected: return "debt_rejected".localized

@@ -22,6 +22,7 @@ struct PairUserInfoView: View {
     /// between Block and Unblock on the same frame the command lands, and so a
     /// block made from anywhere else in the app is reflected here.
     @ObservedObject private var moderation = ModerationStore.shared
+    @State private var isSettlingUp = false
     @State private var isConfirmingBlock = false
     @State private var isSubmittingBlock = false
     @State private var moderationErrorMessage: String?
@@ -286,6 +287,36 @@ struct PairUserInfoView: View {
                     .frame(maxWidth: .infinity)
                     .chatCardStyle(cornerRadius: AppRadius.medium)
 
+                    // Settling up with a PERSON — the one §5.7 screen this app
+                    // could not express (§0.0.10).
+                    //
+                    // `counterparty_user_id` is the only filter that spans
+                    // scopes: owing the same person in a pair and in a group
+                    // used to cost two flows, because the only way to say "pay"
+                    // was to name a scope in the URL. It belongs here rather
+                    // than on the thread's own Pay button, which is honestly
+                    // scoped to this pair and must stay that way — this screen
+                    // is the one that is *about the person*.
+                    //
+                    // The call returns one cash request per scope, each
+                    // confirmed separately; there is no single cross-scope
+                    // receipt, so nothing here promises one.
+                    //
+                    // Deliberately NOT gated on `owesMinor`: that figure is
+                    // `current_user_owes_sum` off `GET /pairs/{id}` — this pair
+                    // alone — and the case §0.0.10 exists for is owing the same
+                    // person somewhere else. A settled 1:1 with an open group
+                    // debt reads as `owesMinor == 0`, which is exactly when
+                    // hiding the control costs the most: a scoped call for a
+                    // group the payer has left 403s, and this unscoped one is
+                    // the documented way through.
+                    //
+                    // Nor gated on a block. A block hides words, never money
+                    // (§13.8, rule 14) — settlement must stay reachable.
+                    if let otherUserId {
+                        settleUpCard(otherUserId: otherUserId)
+                    }
+
                     // App Store Review guideline 1.2 requires a way to flag
                     // content and a way to block its author, both reachable from
                     // the person the content is about. This screen is the only
@@ -305,6 +336,45 @@ struct PairUserInfoView: View {
         // internal "Direct Profile" entity label never reaches the user.
         .navigationTitle(otherUserName)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - Settling up with this person (§5.7)
+
+    @ViewBuilder
+    private func settleUpCard(otherUserId: Int) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Button {
+                isSettlingUp = true
+            } label: {
+                Text(String(format: "settle_up_with_person".localized, otherUserName))
+                    .font(.headline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            .buttonStyle(.appPrimary())
+            .accessibilityIdentifier("settle_up_with_person")
+
+            // The scope-spanning part is the whole point and is not visible from
+            // the button's own words, so it is stated rather than implied.
+            Text("settle_up_with_person_note".localized)
+                .font(.footnote)
+                .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(AppSpacing.large)
+        .frame(maxWidth: .infinity)
+        .chatCardStyle(cornerRadius: AppRadius.medium)
+        .sheet(isPresented: $isSettlingUp) {
+            PayFlowView(
+                selection: .counterparty(userId: otherUserId),
+                // The picker lists every debt owed to this person, in every
+                // scope — matching what the unscoped selection actually pays.
+                allowTargetSelection: true,
+                defaultMode: .all,
+                defaultPayCurrencyCode: displayCurrencyCode
+            )
+        }
     }
 
     // MARK: - Safety controls (App Store Review 1.2)

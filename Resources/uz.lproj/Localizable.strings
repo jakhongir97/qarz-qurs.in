@@ -195,7 +195,7 @@
 "debt_draft" = "Qoralama";
 "debt_active" = "Faol";
 "debt_settled" = "Toʻlangan";
-"debt_cancelled" = "Bekor qilingan";
+"debt_closed" = "Yopilgan";
 
 // MARK: - Debts
 "placeholder_loan" = "Sayohat uchun qarz";
@@ -321,7 +321,7 @@
    says what it really does — the same wording expenses already use. */
 "debt_delete_draft" = "Qoralamani oʻchirish";
 "debt_delete_draft_confirmation" = "Bu qarz qoralamasi oʻchirilsinmi? Bu amalni bekor qilib boʻlmaydi.";
-"debt_delete_draft_message" = "Faqat yakunlanmagan qoralamani oʻchirish mumkin. Qarz yakunlangandan keyin uni bekor qilib yoki qaytarib boʻlmaydi — faqat toʻlash mumkin.";
+"debt_delete_draft_message" = "Qoralama oʻchadi va hech narsa qayd etilmaydi. Qarzni ikkinchi tomon qabul qilgunicha oʻchirib turishingiz mumkin.";
 "create_bundle" = "Toʻplam yaratish";
 "placeholder_note" = "Tafsilotlarni qoʻshing…";
 "label_created" = "Yaratilgan";
@@ -957,7 +957,7 @@
 "names_plus_more" = "%1$@ +%2$d";
 "edit" = "Oʻzgartirish";
 "debt_reject_confirm_title" = "Bu qarz rad etilsinmi?";
-"debt_reject_confirm_message" = "Rad etishni bekor qilib boʻlmaydi. Qarz rad etilgan holatda yozuvda qoladi.";
+"debt_reject_confirm_message" = "Qarz rad etilgan holatda yozuvda qoladi va hech kim hech narsa qarzdor boʻlmaydi. Fikringiz oʻzgarsa, keyinroq qabul qilishingiz ham mumkin.";
 "obligations" = "Toʻlov majburiyatlari";
 "obligation_index" = "%d-majburiyat";
 "amount_of_total" = "%@ dan";
@@ -1136,8 +1136,8 @@
 
 /* Server error codes — record lifecycle (404 / 409) */
 "error_code_resource_gone" = "Bu yozuv endi mavjud emas. Eng soʻnggi maʼlumotni koʻrish uchun yangilang.";
-"error_code_not_draft" = "Bu endi qoralama emas, shuning uchun uni oʻchirib boʻlmaydi.";
-"error_code_delete_has_obligations" = "Bu yozuv asosida summalar yaratilgan, shuning uchun uni oʻchirib boʻlmaydi.";
+"error_code_not_draft" = "Bu endi qoralama emas, shuning uchun uni oʻzgartirib boʻlmaydi.";
+"error_code_delete_has_obligations" = "Ikkinchi tomon buni qabul qilgan, shuning uchun uni endi oʻchirib boʻlmaydi.";
 "error_code_already_finalized" = "Bu allaqachon tasdiqlangan. Joriy holatni koʻrish uchun yangilang.";
 "error_code_not_finalized" = "Avval buni tasdiqlash kerak.";
 "error_code_decision_closed" = "Bu javobni endi oʻzgartirib boʻlmaydi.";
@@ -1297,12 +1297,9 @@
 "debt_progress_return_stage_note" = "Birinchi qism toʻliq yigʻildi. Bu raqamlar qaytarilayotgan summani koʻrsatadi.";
 "expense_moved_to_bundle_notice" = "Bu xarajat boʻyicha toʻlovlar uning toʻplamida yigʻiladi.";
 "expense_reject_confirm_title" = "Bu xarajat rad etilsinmi?";
-"expense_reject_confirm_message" = "Rad etishni bekor qilib boʻlmaydi. Xarajat rad etilgan holatda yozuvda qoladi.";
+"expense_reject_confirm_message" = "Xarajat rad etilgan holatda yozuvda qoladi va sizning ulushingiz hisobga olinmaydi. Fikringiz oʻzgarsa, keyinroq qabul qilishingiz ham mumkin.";
 "pair_amount_pending_acceptance" = "Summa qabul qilingandan keyin belgilanadi";
 "label_note" = "Izoh";
-"obligation_acceptance_statement" = "Ushbu majburiyat bilan — summasi, muddati, tomonlari va tafsilotlari bilan — tanishib chiqqanimni tasdiqlayman va uni shu shartlar asosida qaytarish masʼuliyatini oʻz zimmamga olaman.";
-"obligation_legal_note_evidence" = "Bu majburiyat huquqiy dalil rejimi yoqilgan holda qayd etilgan. Agar u toʻlanmay qolsa, Qarz-Qurs kreditorga soʻrov boʻyicha dalillar toʻplamini berishi mumkin. Qarz-Qurs sudga daʼvolarni avtomatik ravishda yubormaydi.";
-"obligation_legal_note_standard" = "Bu ilova ichidagi oddiy qabul qilish yozuvi. U huquqiy dalillar toʻplami uchun belgilanmagan.";
 "invite_link_not_redeemable_yet" = "Taklif kodlarini ilovada hozircha ishlatib boʻlmaydi. Taklif faqat Qarz-Qursni hali oʻrnatmagan odamga foyda beradi: undan ilovani oʻrnatib, kontaktlarini sinxronlashini soʻrang — shunda bir-biringizning doʻstlar roʻyxatingizda paydo boʻlasiz.";
 "invite_share_message" = "Men qarzlarni Qarz-Qursda yuritaman. Ilovani oʻrnating, telefon raqamingiz bilan roʻyxatdan oʻting va kontaktlarni sinxronlang — mening raqamim %@, shunda bir-birimizni doʻstlar roʻyxatida topamiz.";
 "invite_share_message_no_phone" = "Men qarzlarni Qarz-Qursda yuritaman. Ilovani oʻrnating, telefon raqamingiz bilan roʻyxatdan oʻting va kontaktlarni sinxronlang — shunda bir-birimizni doʻstlar roʻyxatida topamiz.";
@@ -1324,7 +1321,6 @@
 "a11y_remove_selected_member" = "%@ ni tanlanganlardan olib tashlash";
 "archive_group_open_money_warning" = "Guruhda hali %@ bor. Arxivlash bu pulni yopmaydi.";
 "activity_truncated_notice" = "Faqat dastlabki %d ta yozuv yuklandi, shuning uchun yuqoridagi sonlar eng kam miqdorni bildiradi.";
-"participant_status_fulfilled" = "Bajarilgan";
 "expense_more_actions" = "Boshqa amallar";
 "bundle_mixed_currency_total_note" = "Valyutalar har xil — bu summalar bitta umumiy songa qoʻshilmaydi.";
 "subtitle_push_denied" = "iOS sozlamalarida oʻchirilgan — ochish uchun bosing";
@@ -1438,7 +1434,6 @@
 "loan_review_expires_in" = "Shartlar muddati %@ dan keyin tugaydi";
 "loan_review_expired_redo" = "Shartlar muddati tugadi. Orqaga qaytib, ularni qayta ko‘rib chiqing.";
 "loan_memo_non_binding" = "Izoh — shartlarning bir qismi emas";
-"loan_document_language_note" = "Bu shartnoma faqat o‘zbek va ingliz tillarida mavjud va bu yerda ingliz tilida ko‘rsatilgan.";
 "loan_document_unavailable" = "Shartnomani yuklab bo‘lmadi. Ekranni yangilab, qayta urinib ko‘ring.";
 "loan_record_review_cta" = "Shartlarni ko‘rib chiqish";
 "loan_record_commit_cta" = "Bu qarzni yozib qo‘yish";
@@ -1632,3 +1627,81 @@
    mis-bound local session — so the copy must not send the user to start over and
    burn a fresh MyID attempt on a fault that was never theirs. */
 "auth_myid_upstream_retry" = "MyID toʻliq boʻlmagan javob qaytardi. Hech narsa sarflanmadi — qayta urinib koʻring.";
+
+/* §0.0.3 — DELETE endi qoralama boʻlishiga emas, kimdir qabul qilganiga bogʻliq. */
+"debt_delete_record" = "Qarzni oʻchirish";
+"debt_delete_record_confirmation" = "Bu qarz oʻchirilsinmi?";
+"debt_delete_record_message" = "Uni hech kim qabul qilmagan, shuning uchun hech qanday qarz ham, yozuv ham qolmaydi. Ikkinchi tomon qabul qilgach, uni oʻchirib boʻlmaydi.";
+"expense_delete_record" = "Xarajatni oʻchirish";
+"expense_delete_record_confirmation" = "Bu xarajat oʻchirilsinmi? Uni hali hech kim qabul qilmagan.";
+/* §0.0.4 — rad etishni qaytarib olish mumkin. */
+"debt_rejected_can_accept" = "Siz buni rad etgansiz. Hali ham qabul qilishingiz mumkin.";
+"error_code_decision_locked" = "Siz buni allaqachon qabul qilgansiz, qabul qilishni esa qaytarib boʻlmaydi.";
+
+/* §0.0.5 — rad etilgan ulush qayta taqsimlanmaydi; u toʻlagan odam zimmasiga tushadi. */
+"expense_rejected_share_you_cover" = "Kimdir bundan %@ ni rad etdi — uni siz qoplaysiz.";
+"expense_rejected_share_absorbed" = "Bundan %1$@ rad etildi — uni %2$@ qoplaydi.";
+"expense_rejected_share_absorbed_unknown" = "Bundan %@ rad etildi — uni toʻlagan odam qoplaydi.";
+
+/* §0.0.12 — toʻlangan qarzni endi xarajat kabi yopib qoʻyish mumkin. */
+"debt_close" = "Qarzni yopish";
+"debt_close_desc" = "Hammasi toʻlangan. Uni arxivga olish uchun yoping.";
+
+/* §0.0.12 yopish, §0.0.6 kechirish, §0.0.13 shartnomalar, §0.0.2b xarajat koʻrigi, §0.0.14. */
+"error_code_debt_not_settled" = "Faqat toʻliq toʻlangan qarzlarni yopish mumkin.";
+"error_code_only_creditor_allowed" = "Buni faqat qarz beruvchi kechira oladi.";
+"error_code_obligation_not_open" = "Bu allaqachon toʻlangan yoki yopilgan.";
+"error_code_forgive_not_supported" = "Naqd qarzni bu yerda kechirib boʻlmaydi — uning oʻz imzolangan tartibi bor.";
+"error_code_agreement_not_a_party" = "Bu shartnoma boshqa ikki kishi oʻrtasida.";
+"error_code_agreement_not_found" = "Buning uchun shartnoma topilmadi.";
+"error_code_agreement_participant_required" = "Qaysi kishining shartnomasi kerakligini tanlang.";
+"error_code_expense_review_stale" = "Sizga koʻrsatilgan shartlar muddati tugadi. Davom etish uchun ularni qayta oching.";
+"error_code_document_already_accepted" = "Siz buni allaqachon qabul qilgansiz.";
+
+/* §0.0.6 — qarz beruvchi qolgan summani kechira oladi. */
+"obligation_forgive" = "Kechirish";
+"obligation_forgive_confirm_title" = "Qolgan summa kechirilsinmi?";
+"obligation_forgive_confirm_message" = "%@ endi sizga qarzdor boʻlmaydi. Allaqachon toʻlangani yozuvda qoladi. Buni qaytarib boʻlmaydi.";
+
+/* §0.0.2b — xarajat yaratilishidan oldin koʻrsatiladigan shartlar.
+   Hujjatning oʻz matni (sarlavha, rozilik matni, belgi yozuvi, huquqiy
+   izoh) bu yerda tarjima qilinmaydi: u serverdan bitta tilda keladi va
+   content_hash aynan oʻsha baytlarni qamrab oladi. Quyida — uning atrofidagi
+   satrlar. */
+"expense_review_cta" = "Shartlarni koʻrish";
+"expense_review_confirm_cta" = "Rozi boʻlish va yaratish";
+"expense_review_split_heading" = "Taqsimot";
+"expense_review_payer_badge" = "Toʻlagan";
+"expense_review_bundled_note" = "Bu xarajat alohida emas, umumiy hisob orqali yopiladi.";
+"expense_review_unavailable" = "Shartlarni tayyorlab boʻlmadi. Qayta urinib koʻring.";
+
+/* §0.0.13 — bitta kelishuvning saqlab qoʻyiladigan nusxasi. Hujjatning oʻz
+   matni u imzolangan tilda keladi va bu yerda tarjima qilinmaydi; quyida —
+   uning atrofidagi yozuvlar. QR yaratilmaydi: tekshirish havolasi koʻrsatadigan
+   /v/{code} sahifasi hali ishga tushmagan va bugun 404 qaytaradi, shuning uchun
+   kod matn koʻrinishida chiqariladi. */
+"agreement_title" = "Kelishuv";
+"agreement_share" = "Nusxasini ulashish";
+"agreement_record" = "Yozuv";
+"agreement_agreed_at" = "Kelishilgan";
+"agreement_settled_at" = "Yopilgan";
+"agreement_signatures" = "Imzolar";
+"agreement_method_finalized" = "Yozuvni yakunlab rozilik bildirdi";
+"agreement_method_signed_terms" = "Shartlarni imzoladi";
+"agreement_method_accepted" = "Hujjatni qabul qildi";
+"agreement_not_signed_yet" = "Hali imzolanmagan";
+"agreement_unsigned_notice" = "Buni hali hech kim imzolamagan. Bu — taklif qilinganning yozuvi, kelishuv emas.";
+"agreement_verification_code" = "Tekshiruv kodi";
+"agreement_verification_hint" = "Kelishuvni topish uchun shu kodni ayting. Onlayn tekshiruv hali ishlamaydi.";
+"agreement_verification_revoked" = "Bu nusxa eskirgan — berilganidan keyin yozuv oʻzgargan.";
+"agreement_content_hash" = "Mazmun xeshi";
+"agreement_choose_participant" = "Kimning kelishuvi kerak?";
+"agreement_open" = "Kelishuvni ochish";
+"label_status" = "Holati";
+
+/* §5.7 — ilova ilgari yubora olmagan ikkita toʻlov soʻrovi: bitta odam bilan
+   umumiy boʻlgan barcha joylarda birdaniga hisob-kitob qilish va butun qarzni
+   yopish. */
+"settle_up_with_person" = "%@ bilan hisob-kitob";
+"settle_up_with_person_note" = "Unga qarzdor boʻlgan hamma narsani qamrab oladi — shu suhbatda ham, umumiy guruhlarda ham. Har biri alohida tasdiqlanadi.";
+"pay_everything_you_owe" = "Butun qarzim";

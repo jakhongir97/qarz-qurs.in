@@ -241,8 +241,13 @@ enum MoneyChatContextMetricsSupport {
         return MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode)
     }
 
-    static func openItemCount(openExpenses: Int, openDebts: Int, openBundles: Int = 0) -> Int {
-        openExpenses + openDebts + openBundles
+    static func openItemCount(
+        openExpenses: Int,
+        openDebts: Int,
+        openBundles: Int = 0,
+        openBorrowRequests: Int = 0
+    ) -> Int {
+        openExpenses + openDebts + openBundles + openBorrowRequests
     }
 
     static func openExpenseCount(_ expenses: [Expense]) -> Int {
@@ -255,5 +260,20 @@ enum MoneyChatContextMetricsSupport {
 
     static func openBundleCount(_ bundles: [ExpenseBundle]) -> Int {
         bundles.filter { $0.status != .settled }.count
+    }
+
+    /// Cash loans that still have money outstanding.
+    ///
+    /// The same positive set the timeline branch uses
+    /// (`PairChatView.isOpenHistoryItem`), for the same reason: this branch runs
+    /// when `/pairs/{id}/history` has not answered, and the two must not report a
+    /// different number for the same pair the moment one of them falls back.
+    /// Listing the states positively — 1 PENDING · 4 AWAITING_BORROWER_RECEIPT ·
+    /// 6 FUNDED · 9 DISPUTED · 10 EXPIRED_UNCONFIRMED (handoff §15.2, §11.7) —
+    /// keeps a status this build has never seen from being counted as an unpaid
+    /// obligation, and it is the inverse of
+    /// `PairBorrowRequestStatusRules.terminalStatuses` (2/7/8/11).
+    static func openBorrowRequestCount(_ borrowRequests: [BorrowRequest]) -> Int {
+        borrowRequests.filter { PairBorrowRequestStatusRules.isOpen($0.status) }.count
     }
 }

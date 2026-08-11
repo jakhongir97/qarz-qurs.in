@@ -3,6 +3,14 @@ import Foundation
 struct PayTargetOption: Identifiable, Hashable {
     let sourceType: ObligationSourceType
     let sourceId: Int
+    /// How many open obligations this one option stands for.
+    ///
+    /// Usually 1. A bundle can hold several — one per creditor it nets against,
+    /// and since §0.0.2c **more than one between the same two people**, because a
+    /// participant who accepts after the bundle was finalized gets their own row
+    /// rather than a rewrite of anyone else's. Paying the source settles all of
+    /// them, so the figure beside it has to be their total.
+    let obligationCount: Int
     let title: String
     let subtitle: String?
     /// The actual person on the other side, kept separate from `subtitle`
@@ -20,36 +28,208 @@ struct PayTargetOption: Identifiable, Hashable {
     /// second vocabulary for lateness.
     let overdue: OverdueMetadata?
 
-    var id: String { "\(sourceType.rawValue)-\(sourceId)" }
+    /// Includes the currency because two obligations on one source can be
+    /// denominated differently, and those are two different things to pay — the
+    /// amount field is interpreted in one currency at a time.
+    var id: String { "\(sourceType.rawValue)-\(sourceId)-\(currencyCode)" }
 
     var target: PayTarget {
         PayTarget(sourceType: sourceType, sourceId: sourceId)
     }
+
+    /// Folds a second obligation on the same source and currency into this one.
+    ///
+    /// Amounts add. Everything descriptive keeps the row the reader is most
+    /// likely to recognise — the oldest, since that is the obligation the source
+    /// was created with — except `counterpartyName`, which is dropped once the
+    /// rows disagree: naming one creditor beside a total that covers two would be
+    /// worse than naming none.
+    func merging(_ other: PayTargetOption) -> PayTargetOption {
+        let older = DateParser.parse(createdAt)
+        let newer = DateParser.parse(other.createdAt)
+        let keepsSelf: Bool
+        switch (older, newer) {
+        case let (.some(lhs), .some(rhs)): keepsSelf = lhs <= rhs
+        case (.some, .none): keepsSelf = true
+        case (.none, .some): keepsSelf = false
+        case (.none, .none): keepsSelf = true
+        }
+        let base = keepsSelf ? self : other
+
+        return PayTargetOption(
+            sourceType: base.sourceType,
+            sourceId: base.sourceId,
+            obligationCount: obligationCount + other.obligationCount,
+            title: base.title,
+            subtitle: base.subtitle,
+            counterpartyName: counterpartyName == other.counterpartyName ? counterpartyName : nil,
+            remainingAmount: remainingAmount + other.remainingAmount,
+            currencyCode: base.currencyCode,
+            createdAt: base.createdAt,
+            // The later of the two: a source is as overdue as its most overdue leg.
+            overdue: (overdue?.daysOverdue ?? -1) >= (other.overdue?.daysOverdue ?? -1)
+                ? overdue
+                : other.overdue
+        )
+    }
+}
+
+/// What a pay sheet is settling, before any target narrows it further.
+///
+/// §0.0.10 turned the body into a set of filters over one fixed set — the open
+/// obligations you owe — and §5.7 names the four screens those filters serve.
+/// Three of the four are a choice made *before* the sheet opens, and the sheet
+/// used to be able to express only one of them: it took a non-optional
+/// `ScopeContext`, so "settle up with Bekzod" and "pay everything you owe" were
+/// unreachable bodies, and settling with one person across a pair and a group
+/// cost two separate flows.
+enum PaySelection: Hashable {
+    /// Everything owed inside one pair or one group.
+    case scope(ScopeContext)
+    /// Everything owed **to one person**, across every scope the two share.
+    /// The only filter that spans scopes, and the reason it exists: naming no
+    /// scope asserts no membership, so this also settles a debt in a group the
+    /// payer has since left.
+    case counterparty(userId: Int)
+    /// Everything the payer owes anybody — `POST /pay {}`.
+    case everything
+
+    /// The scope this selection names, when it names one. Nil is not "no
+    /// scope known"; it is "this selection deliberately asserts no membership".
+    var scope: ScopeContext? {
+        guard case .scope(let scope) = self else { return nil }
+        return scope
+    }
+
+    var counterpartyUserId: Int? {
+        guard case .counterparty(let userId) = self else { return nil }
+        return userId
+    }
 }
 
 struct PayOperationInput: Hashable {
-    let scope: ScopeContext
+    let selection: PaySelection
     let amount: Int?
     let mode: PayMode
     let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
+    /// Whether the request names the scope at all.
+    ///
+    /// Naming a scope is an assertion that you are in it, and the server checks it
+    /// (`403 pair.not_member`, and the group policy requires ACTIVE membership).
+    /// Omitting it asserts nothing. `false` is how the retry below re-asks for a
+    /// debt in a group the payer has left, which they still owe.
+    ///
+    /// Meaningless on the two scopeless selections, which never named one.
+    let includesScope: Bool
 
-    var scopeType: PayScopeType {
-        PayScopeType(scope: scope)
+    init(
+        selection: PaySelection,
+        amount: Int?,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?,
+        includesScope: Bool = true
+    ) {
+        self.selection = selection
+        self.amount = amount
+        self.mode = mode
+        self.target = target
+        self.payCurrencyCode = payCurrencyCode
+        self.sourceCurrencyCode = sourceCurrencyCode
+        self.includesScope = includesScope
     }
 
-    var scopeId: Int {
-        scope.id
+    /// The scoped form, kept because it is what the majority of the app's pay
+    /// entry points mean: a sheet opened from inside one pair or one group.
+    init(
+        scope: ScopeContext,
+        amount: Int?,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?,
+        includesScope: Bool = true
+    ) {
+        self.init(
+            selection: .scope(scope),
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode,
+            includesScope: includesScope
+        )
+    }
+
+    var scope: ScopeContext? {
+        selection.scope
+    }
+
+    var scopeType: PayScopeType? {
+        selection.scope.map(PayScopeType.init(scope:))
+    }
+
+    var scopeId: Int? {
+        selection.scope?.id
+    }
+
+    /// What actually goes on the wire (handoff §0.0.10).
+    ///
+    /// `mode` never does — the server 422s on it — so it is spent here instead,
+    /// deciding whether the target becomes `source_type` / `source_id`. In `.all`
+    /// the target is dropped, which is the same thing `mode: "all"` used to mean
+    /// and the case the server made loud because dropping it *silently* alongside
+    /// a target paid everything owed in the scope.
+    ///
+    /// The filters are named and typed exactly as `GET /me/balances` names and
+    /// types them, on purpose: the query that produced the figure on screen is
+    /// the body that pays it.
+    var filters: PaySelectionFilters {
+        PaySelectionFilters(
+            // A scoped selection can be re-asked without its scope (see
+            // `droppingScope`); a scopeless one never had one to drop.
+            scope: includesScope ? selection.scope : nil,
+            counterpartyUserId: selection.counterpartyUserId,
+            target: mode == .target ? target : nil
+        )
+    }
+
+    /// The same payment, re-asked without the scope.
+    ///
+    /// A user who has left or been removed from a group **still owes what they
+    /// owed**, but a scoped call for that group now fails the group policy, which
+    /// requires ACTIVE membership (handoff §0.0.10). Their own debts never stop
+    /// being theirs, so dropping the scope still settles it.
+    ///
+    /// `nil` unless something else still names what to pay: an unscoped call with
+    /// no other filter selects **everything the payer owes anybody**, so a blind
+    /// retry would turn one refused group settlement into a full account
+    /// settlement. In practice that means the fallback is offered for "pay this
+    /// one debt" and withheld for "settle up here" — where a group has no single
+    /// counterparty to narrow by, and quietly paying one creditor of several would
+    /// be worse than the dead end.
+    var droppingScope: PayOperationInput? {
+        guard includesScope, selection.scope != nil else { return nil }
+        let unscoped = PayOperationInput(
+            selection: selection,
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode,
+            includesScope: false
+        )
+        guard unscoped.filters.hasNonScopeFilter else { return nil }
+        return unscoped
     }
 
     func makePreviewRequest() -> UnifiedPayPreviewRequest {
         UnifiedPayPreviewRequest(
-            scopeType: scopeType,
-            scopeId: scopeId,
+            filters: filters,
             amount: amount,
-            mode: mode,
-            target: target,
             payCurrencyCode: payCurrencyCode,
             sourceCurrencyCode: sourceCurrencyCode
         )
@@ -60,11 +240,8 @@ struct PayOperationInput: Hashable {
         idempotencyKey: String
     ) -> UnifiedPayExecuteRequest {
         UnifiedPayExecuteRequest(
-            scopeType: scopeType,
-            scopeId: scopeId,
+            filters: filters,
             amount: amount,
-            mode: mode,
-            target: target,
             payCurrencyCode: payCurrencyCode,
             sourceCurrencyCode: sourceCurrencyCode,
             paymentChannel: paymentChannel,
@@ -85,7 +262,14 @@ struct PayPreviewRequestRevision: Hashable {
 /// what stops an execute from running against figures the payer never saw.
 struct PayReviewedSnapshot: Hashable {
     let revision: Int
+    /// What the SCREEN asked for. This is the match key, so an execute can only
+    /// run against the sheet state the payer was looking at.
     let input: PayOperationInput
+    /// What actually reached the server. Identical to `input` except when the
+    /// scoped preview was refused and the unscoped retry answered instead
+    /// (`PayOperationInput.droppingScope`). The execute has to repeat the call
+    /// that produced these figures, not the one that failed.
+    let effectiveInput: PayOperationInput
     let preview: PayPreviewResult
 }
 
@@ -110,12 +294,14 @@ struct PayReviewState: Equatable {
 
     mutating func accept(
         _ preview: PayPreviewResult,
-        for request: PayPreviewRequestRevision
+        for request: PayPreviewRequestRevision,
+        effectiveInput: PayOperationInput? = nil
     ) -> PayReviewedSnapshot? {
         guard isCurrent(request) else { return nil }
         let snapshot = PayReviewedSnapshot(
             revision: request.revision,
             input: request.input,
+            effectiveInput: effectiveInput ?? request.input,
             preview: preview
         )
         reviewedSnapshot = snapshot
@@ -132,11 +318,20 @@ struct PayReviewState: Equatable {
     }
 }
 
+/// The identity of one `POST /pay`, as the *selection it sends* rather than as
+/// the form the payer filled in.
+///
+/// It has to be the selection now. Since §0.0.10 a key is looked up **per payer,
+/// globally**, so it names a request outright — reusing one for a different
+/// selection replays the original and pays nothing new. Two form states that
+/// resolve to the same five filters are therefore the same request, and two that
+/// resolve to different filters must never share a key.
+///
+/// `mode` is gone from here for the same reason it is gone from the wire: it
+/// carried no information the filters do not already carry.
 struct ExecuteRequestFingerprint: Hashable {
-    let scope: ScopeContext
+    let filters: PaySelectionFilters
     let amount: Int?
-    let mode: PayMode
-    let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
     let paymentChannel: PaymentChannel
@@ -145,10 +340,8 @@ struct ExecuteRequestFingerprint: Hashable {
 extension ExecuteRequestFingerprint {
     init(input: PayOperationInput, paymentChannel: PaymentChannel) {
         self.init(
-            scope: input.scope,
+            filters: input.filters,
             amount: input.amount,
-            mode: input.mode,
-            target: input.target,
             payCurrencyCode: input.payCurrencyCode,
             sourceCurrencyCode: input.sourceCurrencyCode,
             paymentChannel: paymentChannel
@@ -162,13 +355,19 @@ extension ExecuteRequestFingerprint {
     /// Deliberately not `hashValue`: Swift seeds hashing per process, so the same
     /// fingerprint hashes differently after a relaunch — precisely the case the
     /// store below has to survive. Every component here has a stable raw value.
+    ///
+    /// The `v2` prefix is what stops a key persisted by an older build from being
+    /// reused. Those keys were minted for the pre-§0.0.10 body (scope in the URL,
+    /// `mode`, nested `target`) — a body this server now answers with a 422 — so a
+    /// stored key can only correspond to an attempt that never reached the new
+    /// endpoint. Letting the two formats collide would be the worse failure: a key
+    /// resolved for one selection and spent on another replays somebody else's
+    /// selection and pays nothing the payer asked for.
     var stableKey: String {
         [
-            String(scope.scopeType.rawValue),
-            String(scope.id),
+            "v2",
+            filters.stableKey,
             amount.map(String.init) ?? "-",
-            mode.rawValue,
-            target.map { "\($0.sourceType.rawValue):\($0.sourceId)" } ?? "-",
             payCurrencyCode ?? "-",
             sourceCurrencyCode ?? "-",
             paymentChannel.rawValue
@@ -316,11 +515,32 @@ enum PayAnalyticsSupport {
 }
 
 enum PayTargetOptionsSupport {
-    static func build(from items: [MeBalanceItem], scope: ScopeContext) -> [PayTargetOption] {
+    /// - Parameter selection: what the sheet is settling. The picker must list
+    ///   exactly the rows that selection would pay and nothing else — an option
+    ///   the body's own filters would exclude is a target the user can choose
+    ///   and then watch the preview ignore.
+    ///
+    ///   `.scope` narrows to one pair or group, as it always did.
+    ///   `.counterparty` narrows to the debts owed to that person — **across
+    ///   scopes**, which is the filter's whole reason for existing, so the scope
+    ///   test is deliberately not applied. `.everything` narrows nothing.
+    static func build(from items: [MeBalanceItem], selection: PaySelection) -> [PayTargetOption] {
         var deduplicated: [String: PayTargetOption] = [:]
 
         for item in items {
-            guard matchesCurrentScope(item, scope: scope) else { continue }
+            switch selection {
+            case .scope(let scope):
+                guard matchesCurrentScope(item, scope: scope) else { continue }
+            case .counterparty(let userId):
+                // Without this the settle-up-with-a-person sheet listed every
+                // debt the payer owed ANYBODY, and with one option it
+                // auto-selects — so opening "Settle up with Bekzod" could arm a
+                // target that is Aziza's debt, which `counterparty_user_id`
+                // would then decline to pay.
+                guard item.counterpartyUserId == userId else { continue }
+            case .everything:
+                break
+            }
             guard let sourceType = item.sourceType, let sourceId = item.sourceId else { continue }
 
             let remainingAmount = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
@@ -338,6 +558,7 @@ enum PayTargetOptionsSupport {
             let option = PayTargetOption(
                 sourceType: sourceType,
                 sourceId: sourceId,
+                obligationCount: 1,
                 title: title,
                 subtitle: subtitle,
                 counterpartyName: nonEmpty(item.counterpartyFullName),
@@ -347,11 +568,16 @@ enum PayTargetOptionsSupport {
                 overdue: item.overdue
             )
 
+            // `/me/balances` rows are per OBLIGATION, and several can share one
+            // source: a bundle nets against every creditor it covers, and §0.0.2c
+            // lets it hold two rows between the same two people. This used to keep
+            // whichever row was LARGER, so the picker named one figure while
+            // `POST /pay {source_type, source_id}` settled the lot — the payer was
+            // shown less than the tap would actually request, and a bundle they
+            // had "paid in full" stayed open. Summing is what the button does.
             let key = option.id
             if let existing = deduplicated[key] {
-                if option.remainingAmount > existing.remainingAmount {
-                    deduplicated[key] = option
-                }
+                deduplicated[key] = existing.merging(option)
             } else {
                 deduplicated[key] = option
             }

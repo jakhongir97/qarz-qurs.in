@@ -2242,12 +2242,15 @@ final class BackendContractAlignmentTests: XCTestCase {
 final class PaymentContractTests: XCTestCase {
     func testExecuteRequestEncodesOnlyContractKeys() throws {
         let idempotencyKey = UUID().uuidString
+        // §0.0.10: `mode` and nested `target` are 422s now, `scope_type` is the
+        // integer, and `source_type`/`source_id` sit at the top level.
         let request = UnifiedPayExecuteRequest(
-            scopeType: .pair,
-            scopeId: 12,
+            filters: PaySelectionFilters(
+                scope: .pair(12),
+                counterpartyUserId: nil,
+                target: PayTarget(sourceType: .expense, sourceId: 41)
+            ),
             amount: 900,
-            mode: .target,
-            target: PayTarget(sourceType: .expense, sourceId: 41),
             payCurrencyCode: "UZS",
             sourceCurrencyCode: "USD",
             paymentChannel: .cashOffline,
@@ -2258,16 +2261,18 @@ final class PaymentContractTests: XCTestCase {
             JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
         )
 
-        // Exactly what POST /pay validates (§7.2). A review token is not a concept
-        // the backend has, so sending one only ever added a key the validator drops.
+        // Exactly what POST /pay validates (§10.0). `mode` and the nested `target`
+        // are REJECTED with a 422 now rather than ignored (§0.0.10) — deliberately,
+        // because `mode: "all"` sent alongside a target used to drop the target
+        // silently and pay everything owed in the scope.
         XCTAssertEqual(
             Set(object.keys),
             [
                 "scope_type",
                 "scope_id",
                 "amount",
-                "mode",
-                "target",
+                "source_type",
+                "source_id",
                 "pay_currency_code",
                 "source_currency_code",
                 "payment_method",
@@ -2277,6 +2282,70 @@ final class PaymentContractTests: XCTestCase {
         XCTAssertEqual(object["idempotency_key"] as? String, idempotencyKey)
         XCTAssertEqual(object["payment_method"] as? String, "cash")
         XCTAssertNil(object["review_token"])
+        XCTAssertNil(object["mode"], "`mode` is a 422 now, not an ignored key")
+        XCTAssertNil(object["target"], "the nested target is a 422 now")
+        // The INTEGER, matching ScopeTypeEnum and GET /me/balances. It was the
+        // string "pair" / "group" on the old unified endpoint.
+        XCTAssertEqual(object["scope_type"] as? Int, 2)
+        XCTAssertEqual(object["source_type"] as? Int, 2)
+        XCTAssertEqual(object["source_id"] as? Int, 41)
+    }
+
+    /// Every filter is optional since §0.0.10 — an empty body settles everything
+    /// the payer owes anybody — so a request that names nothing must put nothing
+    /// on the wire, not `null`s the validator would read as a half-applied filter.
+    func testExecuteRequestOmitsEveryFilterItWasNotGiven() throws {
+        let request = UnifiedPayExecuteRequest(
+            filters: .none,
+            amount: nil,
+            payCurrencyCode: nil,
+            sourceCurrencyCode: nil,
+            paymentChannel: .cashOffline,
+            idempotencyKey: UUID().uuidString
+        )
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+        )
+        XCTAssertEqual(Set(object.keys), ["payment_method", "idempotency_key"])
+    }
+
+    /// `counterparty_user_id` settles up with one person across every scope they
+    /// share, which previously took two calls because the only way to say "pay"
+    /// was to name a scope in the URL.
+    func testCounterpartySettleSendsNoScope() throws {
+        let request = UnifiedPayPreviewRequest(
+            filters: PaySelectionFilters(scope: nil, counterpartyUserId: 45, target: nil),
+            amount: nil,
+            payCurrencyCode: nil,
+            sourceCurrencyCode: nil
+        )
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+        )
+        XCTAssertEqual(Set(object.keys), ["counterparty_user_id"])
+        XCTAssertEqual(object["counterparty_user_id"] as? Int, 45)
+    }
+
+    /// `data.selection` echoes the filters the server applied, `null` for each one
+    /// omitted — the only thing that confirms the call did what the screen said.
+    func testPreviewDecodesTheSelectionEcho() throws {
+        let preview = try JSONDecoder().decode(
+            PayPreviewResult.self,
+            from: Data(
+                #"{"selection":{"scope_type":null,"scope_id":null,"counterparty_user_id":45,"source_type":null,"source_id":null},"allocations":[{"obligation_id":26,"scope_type":2,"scope_id":12,"source_type":1,"source_id":20,"creditor_id":45,"currency_code":"UZS","remaining_before":"500.00","allocate_amount":"500.00","remaining_after":"0.00"}],"total_allocated":"500.00","amount_left":"0.00"}"#.utf8
+            )
+        )
+
+        let selection = try XCTUnwrap(preview.selection)
+        XCTAssertEqual(selection.counterpartyUserId, 45)
+        XCTAssertNil(selection.scopeType)
+        XCTAssertTrue(
+            selection.matches(PaySelectionFilters(scope: nil, counterpartyUserId: 45, target: nil))
+        )
+        // A cross-scope settle needs to say which pair or group each line came
+        // from — `obligation_id` alone stopped being unique.
+        XCTAssertEqual(preview.allocations.first?.scopeType, .pair)
+        XCTAssertEqual(preview.allocations.first?.scopeId, 12)
     }
 
     func testPreviewDecodesLiveBodyWithoutReviewToken() throws {
@@ -2414,7 +2483,7 @@ final class PaymentContractTests: XCTestCase {
         )
 
         let option = try XCTUnwrap(
-            PayTargetOptionsSupport.build(from: [item], scope: .pair(7)).first
+            PayTargetOptionsSupport.build(from: [item], selection: .scope(.pair(7))).first
         )
 
         XCTAssertEqual(option.remainingAmount, 900)
@@ -2975,9 +3044,30 @@ final class DebtDirectionContractTests: XCTestCase {
         )
         XCTAssertNil(unknown.direction)
 
-        // `borrower_id` never meant a borrower; it equals `creditor_id`.
+        // `borrower_id` is GONE from every debt payload and from the create input
+        // (§0.0.8) — it was a duplicate of `creditor_id` emitted in nine places,
+        // under a name that read backwards. A server that still sends it must not
+        // be able to supply a creditor by the old name: an absent creditor stays
+        // absent, which is what stops "unknown" from collapsing into user 0 and
+        // reading as "you owe" for both parties.
         let legacy = try decodedDebt(#"{"id":19,"creator_id":44,"borrower_id":20,"mode":1,"status":1}"#)
-        XCTAssertEqual(legacy.creditorId, 20)
+        XCTAssertNil(legacy.creditorId)
+
+        // §0.0.9: every debt payload now carries `planned_amount`, so a DRAFT has
+        // an amount from creation instead of only inside its participants' shares.
+        let draft = try decodedDebt(
+            #"{"id":20,"creator_id":44,"creditor_id":44,"planned_amount":"50000.00","mode":1,"status":1}"#
+        )
+        XCTAssertEqual(draft.plannedAmount, "50000.00")
+        XCTAssertNil(draft.finalizedAmount)
+        XCTAssertEqual(DebtDetailSnapshot.plannedTotalMinor(for: draft), 5_000_000)
+
+        // §7.1: both are null when there is no single answer — a group debt with
+        // three participants has no one debtor, and a bystander reading a debt
+        // between two others is not a party to it.
+        let bystanderView = try decodedDebt(#"{"id":21,"creator_id":44,"creditor_id":44,"mode":1,"status":2}"#)
+        XCTAssertNil(bystanderView.debtorId)
+        XCTAssertNil(bystanderView.direction)
     }
 
     func testDebtDetailSnapshotReportsDirectionAndNeverInfersItFromCreator() throws {
@@ -4318,37 +4408,58 @@ final class ObligationOverduePresentationTests: XCTestCase {
     }
 }
 
-/// `DELETE /{scope}/debts/{debt}` is the ONLY removal the API offers, and
-/// `DeleteDebtCoreAction` refuses everything but a creator's obligation-free
-/// draft. Offering the control anywhere else buys the user an error.
+/// `DELETE /{scope}/debts/{debt}` is gated on the MONEY TRUTH since §0.0.3 —
+/// whether an obligation exists — not on the record still being a draft. So the
+/// creator gets a real undo window, and loses it the moment somebody accepts.
 final class DebtDraftDeletionAndOverdueTests: XCTestCase {
-    func testDebtDetailSnapshotOffersDraftDeleteOnlyWhereTheBackendAllowsIt() throws {
+    func testDebtDetailSnapshotOffersDeleteUntilSomebodyHasAccepted() throws {
         let draft = try Self.debt(status: 1, creatorId: 10)
-        XCTAssertTrue(DebtDetailSnapshot.make(debt: draft, currentUserId: 10).canDeleteDraft)
+        XCTAssertTrue(DebtDetailSnapshot.make(debt: draft, currentUserId: 10).canDelete)
 
         // 403 debt.only_creator_allowed.
-        XCTAssertFalse(DebtDetailSnapshot.make(debt: draft, currentUserId: 20).canDeleteDraft)
+        XCTAssertFalse(DebtDetailSnapshot.make(debt: draft, currentUserId: 20).canDelete)
         // Signed-out / unresolved viewer: never offer a destructive control.
-        XCTAssertFalse(DebtDetailSnapshot.make(debt: draft, currentUserId: nil).canDeleteDraft)
+        XCTAssertFalse(DebtDetailSnapshot.make(debt: draft, currentUserId: nil).canDelete)
 
-        // 409 debt.not_draft — ACTIVE(2), SETTLED(3), CANCELLED(4).
-        for status in [2, 3, 4] {
+        // §0.0.3: finalized-but-undecided and REJECTED are BOTH removable now —
+        // a rejection creates no obligation and nobody owes anything, so the
+        // record used to sit in the timeline forever, removable by no one.
+        for status in [2, 5, 6, 7] {
             let live = try Self.debt(status: status, creatorId: 10)
-            XCTAssertFalse(
-                DebtDetailSnapshot.make(debt: live, currentUserId: 10).canDeleteDraft,
+            XCTAssertTrue(
+                DebtDetailSnapshot.make(debt: live, currentUserId: 10).canDelete,
                 "status \(status)"
             )
         }
 
-        // 409 debt.delete_has_obligations.
+        // 409 debt.delete_has_obligations — acceptance is precisely what creates
+        // the obligation, so it is what closes the window.
         let draftWithObligations = try Self.debt(
             status: 1,
             creatorId: 10,
             extraJSON: #","obligations":[{"id":91,"debtor_id":20,"currency_code":"UZS","amount":"125.00","status":1}]"#
         )
         XCTAssertFalse(
-            DebtDetailSnapshot.make(debt: draftWithObligations, currentUserId: 10).canDeleteDraft
+            DebtDetailSnapshot.make(debt: draftWithObligations, currentUserId: 10).canDelete
         )
+
+        // The participant test is the primary predicate: list and seed payloads
+        // carry no `obligations` key at all, so an absent list must not read as
+        // "nothing owed". `2` is ACCEPTED on the unified enum (§0.0.11) — it used
+        // to mean FULFILLED on a debt, and `3` used to mean ACCEPTED.
+        let accepted = try Self.debt(
+            status: 2,
+            creatorId: 10,
+            extraJSON: #","participants":[{"user_id":20,"planned_amount":"125.00","status":2}]"#
+        )
+        XCTAssertFalse(DebtDetailSnapshot.make(debt: accepted, currentUserId: 10).canDelete)
+
+        let rejected = try Self.debt(
+            status: 7,
+            creatorId: 10,
+            extraJSON: #","participants":[{"user_id":20,"planned_amount":"125.00","status":3}]"#
+        )
+        XCTAssertTrue(DebtDetailSnapshot.make(debt: rejected, currentUserId: 10).canDelete)
     }
 
     func testDebtDetailSnapshotSurfacesOverdueFromThePayload() throws {
@@ -4987,10 +5098,13 @@ final class BackendFieldParityTests: XCTestCase {
                 .pairExpensePayments(pairId: 8, expenseId: 12),
                 "/pairs/8/expenses/12/payments"
             ),
-            (.groupPayPreview(groupId: 7), "/groups/7/pay/preview"),
-            (.groupPayExecute(groupId: 7), "/groups/7/pay"),
-            (.pairPayPreview(pairId: 8), "/pairs/8/pay/preview"),
-            (.pairPayExecute(pairId: 8), "/pairs/8/pay"),
+            // The four scoped pay routes were DELETED server-side (§0.0.10) and
+            // the cases with them; `POST /pay` and `POST /pay/preview` are the
+            // only way to pay. Closing a debt is new (§0.0.12).
+            (.unifiedPayPreview, "/pay/preview"),
+            (.unifiedPayExecute, "/pay"),
+            (.closeDebt(groupId: 7, debtId: 3), "/groups/7/debts/3/close"),
+            (.closePairDebt(pairId: 8, debtId: 3), "/pairs/8/debts/3/close"),
         ]
 
         for (endpoint, expectedPath) in routes {
@@ -5173,8 +5287,11 @@ final class BackendFieldParityTests: XCTestCase {
         XCTAssertEqual(obligation.creditorId, 44)
         XCTAssertEqual(obligation.debtorId, 45)
         XCTAssertEqual(obligation.amountMinor, 5_000_000)
-        XCTAssertEqual(obligation.overdue?.formalNoticeAvailable, false)
-        XCTAssertEqual(obligation.legalEvidenceEligible, true)
+        // `overdue`, `legalization_requested` and `legal_evidence_eligible` LEFT
+        // the hashed document in §0.0.14 — `overdue` because it is computed
+        // against `now()` and moved the `content_hash` of every past-due record at
+        // UTC midnight. They are no longer modelled here; `overdue` stays on the
+        // debt and expense payloads themselves.
         XCTAssertEqual(obligation.expense?.paidByUserId, 44)
         XCTAssertEqual(obligation.expense?.plannedAmount, "50000.00")
         XCTAssertEqual(obligation.debt?.recipientId, 44)

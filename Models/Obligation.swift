@@ -116,33 +116,36 @@ struct Debt: Codable, Identifiable, Hashable {
     /// server never claimed. Absent still defaults to `.collectOnly`.
     let mode: DebtMode?
     let splitType: SplitType?
-    // `per_member_amount` and `target_amount` are deliberately absent.
-    //
-    // Neither is a debt response key. `per_member_amount` exists only on the
-    // CREATE request (`CreateDebtRequest.php:68,85` — and it is `prohibited`
-    // outside an equal split), and `target_amount` belongs to the unrelated
-    // obligation-consolidation proposal
-    // (`FormatObligationConsolidationProposalAction.php:33-34`). The three live
-    // debt endpoints — `ShowDebtAction.php:90-120`,
-    // `ListGroupDebtsAction.php:45-66`, `ListPairDebtsAction.php:40-75` — send
-    // `finalized_amount` and, on Show only, `participants[].planned_amount`.
-    //
-    // While they were declared here they were also the only amount fallbacks the
-    // chat and detail screens had, so a draft debt (whose `finalized_amount` is
-    // null until `CreateDebtCoreAction.php:66` finalizes it) decoded nil, fell
-    // through both, and rendered as "0 so'm". The planned total is now summed
-    // from the participants instead — see `DebtDetailSnapshot.plannedTotalMinor`.
+    // `per_member_amount` and `target_amount` are deliberately absent. Neither is
+    // a debt response key: `per_member_amount` exists only on the CREATE request
+    // and `target_amount` belongs to the unrelated obligation-consolidation
+    // proposal.
     /// Optional for the same §19.1 reason as `mode`: an unknown status (the
     /// planned DISPUTED, say) must cost the status pill, not the row or the
     /// detail screen — and must never masquerade as "draft" or "active",
     /// because the user acts on this state. Absent still defaults to `.draft`.
     let status: DebtStatus?
+    /// The sum of the participant shares, present from creation (handoff §0.0.9).
+    ///
+    /// A draft debt used to carry no money field at all — its amount lived only
+    /// in `participants[].planned_amount`, which list endpoints did not send — so
+    /// a freshly created debt decoded nil, fell through every fallback and
+    /// rendered as "0 soʻm" until a second call. The app compensated by summing
+    /// the participants (`DebtDetailSnapshot.plannedTotalMinor`); that sum stays
+    /// as the fallback for a deployment older than this key.
+    ///
+    /// Same decimal-string shape as `finalizedAmount`, and a different fact:
+    /// this is the proposed total, that is the agreed one, and it stays `null`
+    /// until finalize.
+    let plannedAmount: String?
     let finalizedAmount: String?
     let finalizedAt: String?
     let settledAt: String?
     let createdAt: String?
     let participants: [DebtParticipant]?
     let obligations: [ObligationSnapshot]?
+    /// `masked_fields[]` (handoff §13.8). Nil when the server states none.
+    let maskedFields: Set<String>?
 
     var groupId: Int { scopeId }
 
@@ -151,19 +154,17 @@ struct Debt: Codable, Identifiable, Hashable {
         case acceptanceDocument = "acceptance_document"
         case legalizationRequested = "legalization_requested"
         case contentHidden = "content_hidden"
+        case maskedFields = "masked_fields"
         case dueDate = "due_date"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
         case groupId = "group_id"
         case creatorId = "creator_id"
         case creditorId = "creditor_id"
-        // Legacy name for `creditor_id`. It never described a borrower, and it
-        // is only read as a fallback so an older deployment still resolves the
-        // creditor; nothing is ever written back under it.
-        case borrowerId = "borrower_id"
         case debtorId = "debtor_id"
         case currencyCode = "currency_code"
         case splitType = "split_type"
+        case plannedAmount = "planned_amount"
         case finalizedAmount = "finalized_amount"
         case finalizedAt = "finalized_at"
         case settledAt = "settled_at"
@@ -186,32 +187,56 @@ struct Debt: Codable, Identifiable, Hashable {
         // Optional on purpose: the old `borrower_id ?? 0` collapsed "unknown"
         // into user 0, which compares equal to nobody and read as "you owe" for
         // both parties. An absent creditor must stay absent.
+        //
+        // `borrower_id` is gone from every debt payload and from the create input
+        // (§0.0.8) — it was a duplicate of `creditor_id` emitted in nine places,
+        // under a name that read backwards to anyone new to the payload. It
+        // survives on *borrow requests* (§11.8), where it means what it says.
         creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
-            ?? container.decodeIfPresent(Int.self, forKey: .borrowerId)
         debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
         // Blocked-author masking, done here rather than at the ~100 places a
         // debt title reaches a `Text`. `title` and `note` are the only two the
         // server masks — `ListPairDebtsAction.php:50-81`, `ShowDebtAction.php:92`
         // and `ListGroupDebtsAction.php:51-72` each call
         // `maskPayload(..., $debt->creator_id, ['title', 'note'])`, so the author
-        // of all three fields is the debt's creator. `period` is user-authored
-        // too and is masked on NO debt endpoint (handoff §13.8.1, row 3), which
-        // is exactly why the local blocked-id set has to decide it here.
+        // of all three fields is the debt's creator. `period` joined them
+        // server-side in §0.0.5 — it is user-authored free text screened by the
+        // same rule and was rendering verbatim — but §13.8.1 row 3 still lists it
+        // as unmasked on list and show, so the local blocked-id set stays the
+        // decider here rather than the server's word alone.
         //
         // Amounts, dates, status, currency and every id are untouched: a block
         // hides words, never money (contract rule 14).
         let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         let rawNote = try container.decodeIfPresent(String.self, forKey: .note)
         let rawPeriod = try container.decodeIfPresent(String.self, forKey: .period)
+        // `masked_fields` names exactly which keys the server replaced (§13.8) and
+        // is preferred over the row bool; `content_hidden` is derived from it —
+        // true iff something really was replaced — and read off the payload only
+        // when the server states no list.
+        //
         // The sentinel counts as a third signal: a build that reaches a server
         // older than the `content_hidden` stamp still sees `"[content_hidden_blocked]"`
         // in the field itself and must not print it.
-        let hidden = (Self.decodeFlag(from: container, forKey: .contentHidden) ?? false)
+        let maskedKeys = BlockedContentMasking.maskedFields(
+            try? container.decodeIfPresent([String].self, forKey: .maskedFields)
+        )
+        maskedFields = maskedKeys
+        let serverHid = maskedKeys.map { !$0.isEmpty }
+            ?? (Self.decodeFlag(from: container, forKey: .contentHidden) ?? false)
+        let hidden = serverHid
             || BlockedContentMasking.isAuthorBlocked(creatorId)
             || BlockedContentMasking.isSentinel(rawTitle)
             || BlockedContentMasking.isSentinel(rawNote)
             || BlockedContentMasking.isSentinel(rawPeriod)
         contentHidden = hidden
+        // Per key rather than per row. All three share one author on a debt, so
+        // the visible result is the same today — but asking per key is what stops
+        // a null-but-flagged sibling from hiding a field nobody masked, which is
+        // the defect §13.8 records.
+        func serverMasked(_ key: String) -> Bool {
+            BlockedContentMasking.isFieldMasked(key, maskedFields: maskedKeys, serverFlagged: hidden)
+        }
         // An EMPTY title is left alone, the same rule `PairHistoryItem` follows:
         // it carries no words to hide, and redacting it would replace the
         // type-word fallback the detail and chat screens draw for a titleless
@@ -223,11 +248,11 @@ struct Debt: Codable, Identifiable, Hashable {
                 BlockedContentMasking.maskAuthored(
                     rawTitle,
                     authorId: creatorId,
-                    serverFlagged: hidden
+                    serverFlagged: serverMasked("title")
                 ) ?? rawTitle
             )
-        note = BlockedContentMasking.maskAuthored(rawNote, authorId: creatorId, serverFlagged: hidden)
-        period = BlockedContentMasking.maskAuthored(rawPeriod, authorId: creatorId, serverFlagged: hidden)
+        note = BlockedContentMasking.maskAuthored(rawNote, authorId: creatorId, serverFlagged: serverMasked("note"))
+        period = BlockedContentMasking.maskAuthored(rawPeriod, authorId: creatorId, serverFlagged: serverMasked("period"))
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
         // `hidden` travels into the nested document: the server withholds this
@@ -245,6 +270,7 @@ struct Debt: Codable, Identifiable, Hashable {
         mode = container.decodeLenientEnum(DebtMode.self, forKey: .mode, absentDefault: .collectOnly)
         splitType = try? container.decodeIfPresent(SplitType.self, forKey: .splitType)
         status = container.decodeLenientEnum(DebtStatus.self, forKey: .status, absentDefault: .draft)
+        plannedAmount = try container.decodeIfPresent(String.self, forKey: .plannedAmount)
         finalizedAmount = try container.decodeIfPresent(String.self, forKey: .finalizedAmount)
         finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
         settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
@@ -280,6 +306,9 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(Self.encodableAuthoredText(note, hidden: contentHidden), forKey: .note)
         try container.encodeIfPresent(Self.encodableAuthoredText(period, hidden: contentHidden), forKey: .period)
         try container.encode(contentHidden, forKey: .contentHidden)
+        // Round-tripped so a re-decoded `Debt` keeps the per-key attribution
+        // instead of falling back to the row bool.
+        try container.encodeIfPresent(maskedFields.map { Array($0).sorted() }, forKey: .maskedFields)
         try container.encodeIfPresent(dueDate, forKey: .dueDate)
         try container.encodeIfPresent(overdue, forKey: .overdue)
         try container.encodeIfPresent(acceptanceDocument, forKey: .acceptanceDocument)
@@ -294,6 +323,7 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(mode, forKey: .mode)
         try container.encodeIfPresent(splitType, forKey: .splitType)
         try container.encodeIfPresent(status, forKey: .status)
+        try container.encodeIfPresent(plannedAmount, forKey: .plannedAmount)
         try container.encodeIfPresent(finalizedAmount, forKey: .finalizedAmount)
         try container.encodeIfPresent(finalizedAt, forKey: .finalizedAt)
         try container.encodeIfPresent(settledAt, forKey: .settledAt)
@@ -341,6 +371,12 @@ struct Debt: Codable, Identifiable, Hashable {
     /// `creditorId` is absolute and settles it outright; `direction` is only a
     /// fallback because the server computes it *for the requesting user*, so it
     /// answers for the current session and for nobody else.
+    ///
+    /// Both can be `null` when there is no single answer (§7.1) — a group debt
+    /// with three participants has no one debtor, and a member reading a debt
+    /// between two *others* is a bystander. `false` is then the honest answer to
+    /// "is this reader the creditor", and callers that need more must read
+    /// `participants`.
     func isCreditor(_ userId: Int) -> Bool {
         if let creditorId { return creditorId == userId }
         if let direction { return direction == .theyOweMe }
@@ -470,11 +506,25 @@ private enum ObligationSnapshotAliasKeys: String, CodingKey {
     case obligationId = "obligation_id"
 }
 
-enum ParticipantStatus: Int, Codable {
+/// `shared.participant_status` — the ONE answer a debt or an expense participant
+/// gives (handoff §0.0.11, contract rule 15). `ExpenseParticipantStatus` is an
+/// alias for this type; there is deliberately no second decoder.
+///
+/// **These numbers changed, and the old ones were dangerous.** A debt participant
+/// used to be `1 PENDING / 2 FULFILLED / 3 ACCEPTED / 4 REJECTED` while an expense
+/// participant was `1 PENDING / 2 ACCEPTED / 3 REJECTED`, so `3` meant *accepted*
+/// on a debt and *rejected* on an expense — the two opposite answers to the
+/// question that decides whether anybody owes anything. Both records now use the
+/// expense numbering.
+///
+/// `FULFILLED (2)` is gone entirely (§0.0.8): the server never assigned it and its
+/// one reader treated it as a synonym for ACCEPTED. `2` now *is* ACCEPTED, so
+/// nothing is lost — but a build that kept the old case would read every acceptance
+/// as "fulfilled" and every rejection as an acceptance.
+enum ParticipantStatus: Int, Codable, Hashable {
     case pending = 1
-    case fulfilled = 2
-    case accepted = 3
-    case rejected = 4
+    case accepted = 2
+    case rejected = 3
 
     init(from decoder: Decoder) throws {
         let raw = try decodeEnumRawValue(from: decoder)
@@ -486,9 +536,6 @@ enum ParticipantStatus: Int, Codable {
             switch normalizedEnumKey(stringValue) {
             case "PENDING":
                 self = .pending
-                return
-            case "FULFILLED":
-                self = .fulfilled
                 return
             case "ACCEPTED":
                 self = .accepted
@@ -504,6 +551,26 @@ enum ParticipantStatus: Int, Codable {
             ParticipantStatus.self,
             DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported participant status value.")
         )
+    }
+
+    var title: String {
+        switch self {
+        case .pending: return "participant_status_pending".localized
+        case .accepted: return "participant_status_accepted".localized
+        case .rejected: return "participant_status_rejected".localized
+        }
+    }
+
+    /// Whether this participant may still be shown an Accept control.
+    ///
+    /// A REJECTED participant can now take the rejection back (§0.0.4) — the
+    /// server allows `REJECTED → ACCEPTED` and returns them an
+    /// `acceptance_document` so they have a hash to echo. Only ACCEPTED is
+    /// terminal, refused with `409 <debt|expense>.participant_decision_locked`,
+    /// because accepting is a signature that created an obligation the other side
+    /// is relying on.
+    var canStillAccept: Bool {
+        self != .accepted
     }
 }
 
@@ -870,15 +937,22 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     let amountMinor: Int?
     let currencyCode: String?
     let dueDate: String?
-    let overdue: OverdueMetadata?
     let acceptanceText: String?
     let checkboxLabel: String?
     let legalNote: String?
     let body: String?
     let bodyFormat: String?
     let documentType: String?
-    let legalizationRequested: Bool?
-    let legalEvidenceEligible: Bool?
+    /// The ONE language this document was collapsed onto before it was hashed
+    /// (handoff §0.0.7). Each language hashes differently, so this is what
+    /// `content_hash` identifies — the words that were actually in front of the
+    /// signer — and it is what the participant-decision POST must pin `X-Locale`
+    /// to, whatever language the app has been switched to since.
+    ///
+    /// Optional because a server older than that deploy sends no such key; the
+    /// pin then falls back to the standing header, which is the behaviour that
+    /// predates it.
+    let displayLocale: String?
     let expense: ExpenseDetails?
     let debt: DebtDetails?
     let pairId: Int?
@@ -906,7 +980,7 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     let contentHidden: Bool
 
     enum CodingKeys: String, CodingKey {
-        case version, title, summary, amount, overdue, body, expense, debt
+        case version, title, summary, amount, body, expense, debt
         case contentHash = "content_hash"
         case sourceType = "source_type"
         case sourceTypeLabel = "source_type_label"
@@ -924,8 +998,7 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         case legalNote = "legal_note"
         case bodyFormat = "body_format"
         case documentType = "document_type"
-        case legalizationRequested = "legalization_requested"
-        case legalEvidenceEligible = "legal_evidence_eligible"
+        case displayLocale = "display_locale"
         case pairId = "pair_id"
         case requesterId = "requester_id"
         case reviewerId = "reviewer_id"
@@ -953,15 +1026,13 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         amountMinor = try container.decodeIfPresent(Int.self, forKey: .amountMinor)
         currencyCode = try container.decodeIfPresent(String.self, forKey: .currencyCode)
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
-        overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
         acceptanceText = try container.decodeIfPresent(String.self, forKey: .acceptanceText)
         checkboxLabel = try container.decodeIfPresent(String.self, forKey: .checkboxLabel)
         legalNote = try container.decodeIfPresent(String.self, forKey: .legalNote)
         body = try container.decodeIfPresent(String.self, forKey: .body)
         bodyFormat = try container.decodeIfPresent(String.self, forKey: .bodyFormat)
         documentType = try container.decodeIfPresent(String.self, forKey: .documentType)
-        legalizationRequested = try container.decodeIfPresent(Bool.self, forKey: .legalizationRequested)
-        legalEvidenceEligible = try container.decodeIfPresent(Bool.self, forKey: .legalEvidenceEligible)
+        displayLocale = try container.decodeIfPresent(String.self, forKey: .displayLocale)
         expense = try container.decodeIfPresent(ExpenseDetails.self, forKey: .expense)
         debt = try container.decodeIfPresent(DebtDetails.self, forKey: .debt)
         pairId = try container.decodeIfPresent(Int.self, forKey: .pairId)
@@ -1228,15 +1299,13 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         try container.encodeIfPresent(amountMinor, forKey: .amountMinor)
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
         try container.encodeIfPresent(dueDate, forKey: .dueDate)
-        try container.encodeIfPresent(overdue, forKey: .overdue)
         try container.encodeIfPresent(acceptanceText, forKey: .acceptanceText)
         try container.encodeIfPresent(checkboxLabel, forKey: .checkboxLabel)
         try container.encodeIfPresent(legalNote, forKey: .legalNote)
         try container.encodeIfPresent(body, forKey: .body)
         try container.encodeIfPresent(bodyFormat, forKey: .bodyFormat)
         try container.encodeIfPresent(documentType, forKey: .documentType)
-        try container.encodeIfPresent(legalizationRequested, forKey: .legalizationRequested)
-        try container.encodeIfPresent(legalEvidenceEligible, forKey: .legalEvidenceEligible)
+        try container.encodeIfPresent(displayLocale, forKey: .displayLocale)
         try container.encodeIfPresent(expense, forKey: .expense)
         try container.encodeIfPresent(debt, forKey: .debt)
         try container.encodeIfPresent(pairId, forKey: .pairId)
@@ -1249,63 +1318,39 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         try container.encodeIfPresent(sourceItems, forKey: .sourceItems)
     }
 
-    // MARK: - Localized consent copy
+    // MARK: - Consent copy
     //
-    // The server builds this document's prose in English only —
-    // BuildObligationAcceptanceDocumentAction::basePayload hardcodes the acceptance
-    // sentence, the checkbox label and both legal-note variants — so preferring the
-    // wire string over the app's own catalogue shipped English consent copy to ru/uz
-    // users on the one screen where they are asked to accept an obligation. The
-    // localized text below is what the user reads; the binding record stays
-    // `contentHash`, which is still computed and echoed back untouched.
+    // Rendered VERBATIM (contract rule 6). There used to be a block here that
+    // substituted the app's own catalogue for the server's acceptance sentence,
+    // checkbox label and legal note, because
+    // `BuildObligationAcceptanceDocumentAction::basePayload` hardcoded all of them
+    // in English and a ru/uz user would otherwise have signed English prose.
+    //
+    // §0.0.7 ends that: the obligation document now comes in uz/ru/en, collapsed
+    // onto ONE language before it is hashed, and `content_hash` identifies which
+    // words were in front of the signer. Substituting app copy over it would put
+    // one set of words on screen and prove agreement to another.
+    //
+    // The substitution also had to go for a second reason. `displayLegalNote`
+    // chose between two variants on `legalization_requested`, and §0.0.14 removed
+    // that key from the hashed document — so the `let` binding would have started
+    // failing silently and the footnote would have fallen through to the server's
+    // sentence with no decode error, no 409 and no log.
 
-    /// The consolidation proposal reuses this shape with entirely different prose
-    /// ("replace the listed obligations with one"), so the substitution below is
-    /// deliberately limited to the obligation-acceptance document.
+    /// The label beside the accept checkbox.
+    ///
+    /// Falls back to the app's own button copy only when the server sends none —
+    /// an empty checkbox is worse than a generic one, and this is the single
+    /// string in the block that is not part of what the hash proves when absent.
+    var checkboxLabelOrDefault: String {
+        checkboxLabel ?? "button_accept_terms".localized
+    }
+
+    /// Whether this is the debt/expense acceptance document rather than one of the
+    /// other document types that reuse this shape — the consolidation proposal,
+    /// whose prose is about replacing several obligations with one.
     private var isObligationAcceptance: Bool {
         documentType == nil || documentType == "obligation_acceptance"
-    }
-
-    var displayAcceptanceText: String? {
-        guard isObligationAcceptance else { return acceptanceText }
-        return "obligation_acceptance_statement".localized
-    }
-
-    var displayLegalNote: String? {
-        // Without `legalization_requested` we cannot tell the two server variants
-        // apart, and claiming the wrong one on a consent card would misstate what
-        // the user is agreeing to — so fall back to the server's own sentence.
-        guard isObligationAcceptance, let legalizationRequested else { return legalNote }
-        return legalizationRequested
-            ? "obligation_legal_note_evidence".localized
-            : "obligation_legal_note_standard".localized
-    }
-
-    var displayCheckboxLabel: String {
-        guard isObligationAcceptance else {
-            return checkboxLabel ?? "button_accept_terms".localized
-        }
-        return "button_accept_terms".localized
-    }
-
-    /// The settlement mode, said inside the document rather than only above it.
-    ///
-    /// `debt.mode` is already part of the hashed payload the acceptance binds to,
-    /// but the card never rendered it: a REPAY_EXACT debt — where the same amount
-    /// comes back the other way once this leg is collected — was signed with no
-    /// mention of its reverse leg anywhere in the artifact. The Facts card higher
-    /// up the same screen states it, so the fact was on screen; the document
-    /// itself omitted it. Reuses that card's own sentence, so one debt cannot read
-    /// two ways on one screen. No server or hash change: nothing is added to the
-    /// payload, only rendered from it.
-    var displaySettlementModeText: String? {
-        guard isObligationAcceptance,
-              let rawMode = debt?.mode,
-              let mode = DebtMode(rawValue: rawMode) else {
-            return nil
-        }
-        guard mode == .repayExact else { return mode.title }
-        return mode.title + " — " + "debt_dir_repay_exact_stage_note".localized
     }
 
     private static func decodeSummary(
@@ -1503,7 +1548,6 @@ enum ParticipantDecisionValue: String, Codable, Hashable {
 
 struct ParticipantDecisionRequest: Encodable, Hashable {
     let decision: ParticipantDecisionValue
-    let acceptedObligationTerms: Bool?
     let acceptedObligationDocumentHash: String?
     /// Acceptance evidence, written onto the immutable snapshot row beside the
     /// signature (`RecordObligationAcceptanceSnapshotAction.php:73-77`).
@@ -1524,39 +1568,44 @@ struct ParticipantDecisionRequest: Encodable, Hashable {
     let appVersion: String?
     let locale: String?
 
+    // `accepted_obligation_terms` is deliberately absent. It "is validated
+    // nowhere and read nowhere. It has never done anything" (handoff §0.0.8);
+    // `accepted_obligation_document_hash` is the field that matters.
     enum CodingKeys: String, CodingKey {
         case decision, locale
-        case acceptedObligationTerms = "accepted_obligation_terms"
         case acceptedObligationDocumentHash = "accepted_obligation_document_hash"
         case deviceId = "device_id"
         case appVersion = "app_version"
     }
 
-    static func accept(documentHash: String) -> ParticipantDecisionRequest {
+    /// - Parameter documentLocale: the acceptance document's own `display_locale`.
+    ///   Passed rather than re-read from the app, so the evidence row records the
+    ///   language the signer actually read — not the language the app happened to
+    ///   be in when the POST went out. Nil falls back to the live app language,
+    ///   which is what a server too old to send `display_locale` implies anyway.
+    static func accept(documentHash: String, documentLocale: String? = nil) -> ParticipantDecisionRequest {
         ParticipantDecisionRequest(
             decision: .accept,
-            acceptedObligationTerms: true,
             acceptedObligationDocumentHash: documentHash,
             deviceId: APIClientHeaders.deviceIDValue,
             appVersion: APIClientHeaders.appVersionValue,
             // The same value `X-Locale` carries, so the evidence row and the
             // request log `CorrelateRequests.php:141-145` writes agree on one
             // string instead of disagreeing about what the signer was reading.
-            locale: APIClientHeaders.localeValue()
+            locale: documentLocale ?? APIClientHeaders.localeValue()
         )
     }
 
-    static func reject() -> ParticipantDecisionRequest {
+    static func reject(documentLocale: String? = nil) -> ParticipantDecisionRequest {
         // A rejection records no acceptance snapshot, but it travels through the
         // same controller and the same request log; sending the evidence keeps one
         // shape for both decisions rather than two.
         ParticipantDecisionRequest(
             decision: .reject,
-            acceptedObligationTerms: nil,
             acceptedObligationDocumentHash: nil,
             deviceId: APIClientHeaders.deviceIDValue,
             appVersion: APIClientHeaders.appVersionValue,
-            locale: APIClientHeaders.localeValue()
+            locale: documentLocale ?? APIClientHeaders.localeValue()
         )
     }
 }
@@ -1564,15 +1613,19 @@ struct ParticipantDecisionRequest: Encodable, Hashable {
 /// The refusals that mean "the document you signed is not the document the server
 /// is now serving", and the only ones a refetch can clear.
 ///
-/// `BuildObligationAcceptanceDocumentAction.php:169` puts an `overdue` block
-/// **inside** the hashed payload and `OverdueBucket.php:40` derives its
-/// `days_overdue` from `now()`, so for any past-due obligation the digest changes
-/// at server UTC midnight (`config/app.php:74` — 05:00 Asia/Tashkent). A screen
-/// that loaded its document the evening before therefore holds a hash that
-/// `DecideDebtParticipantAction.php:206-223` and
-/// `DecideExpenseParticipantAction.php:114-116` answer 409 to, and nothing in the
-/// failure path replaced it: every subsequent tap resent the same stale value, so
-/// the only escape was pull-to-refresh or leaving the screen.
+/// This used to fire on its own schedule. `overdue` sat **inside** the hashed
+/// payload and its `days_overdue` is derived from `now()`, so the digest of every
+/// past-due obligation changed at server UTC midnight: fetch the document one
+/// evening, accept the next morning, get a 409. §0.0.14 took `overdue` out of the
+/// document, and that clock-driven mismatch is gone.
+///
+/// The refetch stays, for the two reasons it is still the right answer. §7.3 and
+/// §1.4 both still prescribe it — a 409 means "valid request, wrong state;
+/// refetch and re-render" — and §0.0.14 itself warns that **every `content_hash`
+/// changed** with that deploy, so a screen holding a document fetched before it
+/// gets exactly this code once. Note what this does and does not do: it refetches
+/// the record so the user is shown the current document, and the user taps Accept
+/// again. It never silently re-POSTs a signature.
 enum ObligationAcceptanceStaleness {
     static let codes: Set<String> = [
         "obligation_acceptance.document_hash_mismatch",

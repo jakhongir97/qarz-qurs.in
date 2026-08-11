@@ -195,7 +195,7 @@
 "debt_draft" = "Draft";
 "debt_active" = "Active";
 "debt_settled" = "Settled";
-"debt_cancelled" = "Cancelled";
+"debt_closed" = "Closed";
 
 // MARK: - Debts
 "placeholder_loan" = "Loan for trip";
@@ -530,7 +530,7 @@
    says what it really does — the same wording expenses already use. */
 "debt_delete_draft" = "Delete draft";
 "debt_delete_draft_confirmation" = "Delete this draft debt? This cannot be undone.";
-"debt_delete_draft_message" = "Only an un-finalized draft can be removed. Once a debt is finalized it cannot be cancelled or reversed — it can only be repaid.";
+"debt_delete_draft_message" = "The draft goes away and nothing is recorded. You can delete a debt right up until the other person accepts it.";
 "create_bundle" = "Create Bundle";
 "placeholder_note" = "Add details…";
 "label_created" = "Created";
@@ -957,7 +957,7 @@
 "names_plus_more" = "%1$@ +%2$d";
 "edit" = "Edit";
 "debt_reject_confirm_title" = "Reject this debt?";
-"debt_reject_confirm_message" = "Rejecting cannot be undone. The debt stays on record as rejected.";
+"debt_reject_confirm_message" = "The debt stays on record as rejected and nobody owes anything. You can still accept it later if you change your mind.";
 "obligations" = "Payment obligations";
 "obligation_index" = "Obligation %d";
 "amount_of_total" = "of %@";
@@ -1136,8 +1136,8 @@
 
 /* Server error codes — record lifecycle (404 / 409) */
 "error_code_resource_gone" = "This item is no longer available. Refresh to see the latest.";
-"error_code_not_draft" = "This is no longer a draft, so it can’t be deleted.";
-"error_code_delete_has_obligations" = "Amounts have already been created from this, so it can’t be deleted.";
+"error_code_not_draft" = "This is no longer a draft, so it can’t be changed.";
+"error_code_delete_has_obligations" = "The other side has accepted this, so it can’t be deleted any more.";
 "error_code_already_finalized" = "This was already confirmed. Refresh to see the current state.";
 "error_code_not_finalized" = "This has to be confirmed first.";
 "error_code_decision_closed" = "This answer can no longer be changed.";
@@ -1295,12 +1295,9 @@
 "debt_progress_return_stage_note" = "The first leg is fully collected. These figures track the amount coming back.";
 "expense_moved_to_bundle_notice" = "Payments for this expense are collected on its bundle.";
 "expense_reject_confirm_title" = "Reject this expense?";
-"expense_reject_confirm_message" = "Rejecting cannot be undone. The expense stays on record as rejected.";
+"expense_reject_confirm_message" = "The expense stays on record as rejected and your share is not counted. You can still accept it later if you change your mind.";
 "pair_amount_pending_acceptance" = "Amount is set once accepted";
 "label_note" = "Note";
-"obligation_acceptance_statement" = "I confirm that I have reviewed this obligation — the amount, the due date, the parties and the details — and I accept responsibility to repay it on these terms.";
-"obligation_legal_note_evidence" = "This obligation was recorded with legal evidence mode on. If it stays unpaid, Qarz-Qurs can give the creditor an evidence package on request. Qarz-Qurs does not file claims in court automatically.";
-"obligation_legal_note_standard" = "This is a normal in-app acceptance record. It is not marked for a legal evidence package.";
 "invite_link_not_redeemable_yet" = "Invite codes can’t be redeemed in the app yet. An invitation only helps someone who hasn’t installed Qarz-Qurs — ask them to install it and sync their contacts, and you’ll appear in each other’s friends list.";
 "invite_share_message" = "I’m using Qarz-Qurs to keep track of who owes whom. Install it, sign up with your phone number and sync your contacts — my number is %@, so we’ll find each other in the friends list.";
 "invite_share_message_no_phone" = "I’m using Qarz-Qurs to keep track of who owes whom. Install it, sign up with your phone number and sync your contacts — then we’ll find each other in the friends list.";
@@ -1322,7 +1319,6 @@
 "a11y_remove_selected_member" = "Remove %@ from the selection";
 "archive_group_open_money_warning" = "This group still has %@. Archiving doesn’t settle that money.";
 "activity_truncated_notice" = "Only the first %d entries could be loaded, so the counts above are a minimum.";
-"participant_status_fulfilled" = "Fulfilled";
 "expense_more_actions" = "More actions";
 "bundle_mixed_currency_total_note" = "Different currencies — these amounts aren't added into one total.";
 "subtitle_push_denied" = "Turned off in iOS Settings — tap to open";
@@ -1436,7 +1432,6 @@
 "loan_review_expires_in" = "These terms expire in %@";
 "loan_review_expired_redo" = "These terms have expired. Go back and review them again.";
 "loan_memo_non_binding" = "Note — not part of the terms";
-"loan_document_language_note" = "This agreement is available in Uzbek and English only, and is shown here in English.";
 "loan_document_unavailable" = "The agreement could not be loaded. Pull to refresh and try again.";
 "loan_record_review_cta" = "Review Terms";
 "loan_record_commit_cta" = "Record This Loan";
@@ -1630,3 +1625,80 @@
    mis-bound local session — so the copy must not send the user to start over and
    burn a fresh MyID attempt on a fault that was never theirs. */
 "auth_myid_upstream_retry" = "MyID returned an incomplete answer. Nothing was used up — try again.";
+
+/* §0.0.3 — DELETE is gated on whether anybody has accepted, not on the record still being a draft. */
+"debt_delete_record" = "Delete debt";
+"debt_delete_record_confirmation" = "Delete this debt?";
+"debt_delete_record_message" = "Nobody has accepted it, so nothing is owed and nothing is recorded. Once the other person accepts, it can no longer be deleted.";
+"expense_delete_record" = "Delete expense";
+"expense_delete_record_confirmation" = "Delete this expense? Nobody has accepted it yet.";
+/* §0.0.4 — a rejection can be taken back. */
+"debt_rejected_can_accept" = "You rejected this. You can still accept it.";
+"error_code_decision_locked" = "You already accepted this, and an acceptance can’t be taken back.";
+
+/* §0.0.5 — a rejected share is not redistributed; it falls on whoever paid. */
+"expense_rejected_share_you_cover" = "Someone declined %@ of this — you are covering it.";
+"expense_rejected_share_absorbed" = "%1$@ of this was declined — %2$@ is covering it.";
+"expense_rejected_share_absorbed_unknown" = "%@ of this was declined — whoever paid is covering it.";
+
+/* §0.0.12 — a settled debt can finally be filed away, like an expense. */
+"debt_close" = "Close debt";
+"debt_close_desc" = "Everything has been repaid. Close it to file it away.";
+
+/* §0.0.12 close, §0.0.6 forgive, §0.0.13 agreements, §0.0.2b expense review, §0.0.14. */
+"error_code_debt_not_settled" = "Only fully repaid debts can be closed.";
+"error_code_only_creditor_allowed" = "Only the person who is owed can write this off.";
+"error_code_obligation_not_open" = "This is already settled or closed.";
+"error_code_forgive_not_supported" = "A cash loan can’t be written off here — it has its own signed steps.";
+"error_code_agreement_not_a_party" = "This agreement is between two other people.";
+"error_code_agreement_not_found" = "There’s no agreement on file for this.";
+"error_code_agreement_participant_required" = "Choose which person’s agreement you want.";
+"error_code_expense_review_stale" = "The terms you were shown expired. Open them again to continue.";
+"error_code_document_already_accepted" = "You’ve already accepted this.";
+
+/* §0.0.6 — the creditor can write off what is left of an obligation. */
+"obligation_forgive" = "Write off";
+"obligation_forgive_confirm_title" = "Write off what’s left?";
+"obligation_forgive_confirm_message" = "%@ will no longer be owed to you. Anything already paid stays recorded. This can’t be undone.";
+
+/* §0.0.2b — the terms an expense is created under, shown before it exists.
+   The document's own prose (title, acceptance text, checkbox label, legal
+   note) is never localized here: it arrives already rendered in one language
+   and its content_hash covers those exact bytes. These are the lines around
+   it that the server does not send. */
+"expense_review_cta" = "Review terms";
+"expense_review_confirm_cta" = "Agree and create";
+"expense_review_split_heading" = "The split";
+"expense_review_payer_badge" = "Paid";
+"expense_review_bundled_note" = "This expense settles through its combined bill, not on its own.";
+"expense_review_unavailable" = "The terms couldn’t be prepared. Try again.";
+
+/* §0.0.13 — the keepable copy of one agreement. The document's own prose comes
+   off the wire in the language it was signed in and is never translated here;
+   these are the labels around it. No QR is produced: the /v/{code} page the
+   verification URL points at is not live yet and answers 404 today, so the code
+   is printed as text to be read aloud or typed. */
+"agreement_title" = "Agreement";
+"agreement_share" = "Share a copy";
+"agreement_record" = "Record";
+"agreement_agreed_at" = "Agreed";
+"agreement_settled_at" = "Settled";
+"agreement_signatures" = "Signatures";
+"agreement_method_finalized" = "Consented by finalising the record";
+"agreement_method_signed_terms" = "Signed the terms";
+"agreement_method_accepted" = "Accepted the document";
+"agreement_not_signed_yet" = "Not signed yet";
+"agreement_unsigned_notice" = "Nobody has signed this yet. It is a record of what was proposed, not an agreement.";
+"agreement_verification_code" = "Verification code";
+"agreement_verification_hint" = "Quote this code to look the agreement up. Online checking isn’t live yet.";
+"agreement_verification_revoked" = "This copy is out of date — the record changed after it was issued.";
+"agreement_content_hash" = "Content hash";
+"agreement_choose_participant" = "Whose agreement do you want?";
+"agreement_open" = "View the agreement";
+"label_status" = "Status";
+
+/* §5.7 — the two pay bodies this app could not send before: settling up with
+   one person across every scope they share, and settling everything owed. */
+"settle_up_with_person" = "Settle up with %@";
+"settle_up_with_person_note" = "Covers everything you owe them — in this chat and in any group you share. Each one is confirmed separately.";
+"pay_everything_you_owe" = "Everything you owe";

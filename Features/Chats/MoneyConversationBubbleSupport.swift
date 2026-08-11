@@ -52,8 +52,12 @@ enum MoneyChatCardStatus: Equatable {
             self = .active
         case .settled:
             self = .settled
-        case .cancelled:
-            self = .cancelled
+        // `4` used to be CANCELLED on a debt and is now CLOSED (handoff §0.0.11,
+        // §0.0.12) — a settled debt the creator filed away. It maps where the
+        // identical expense status already maps, not onto "cancelled", which
+        // would tell the bubble a paid-up debt had been called off.
+        case .closed:
+            self = .closed
         case .partiallyAccepted, .approvalPending:
             self = .finalized
         case .rejected:

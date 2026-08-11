@@ -28,11 +28,16 @@ class AuthViewModel: ObservableObject {
     /// by that one controller (`CreateMyIdSessionController.php:28-31,52-59,71-79`)
     /// and echoed back in `data.legal.accepted_documents`.
     ///
-    /// Nothing else in the flow records it. `POST /legal/acceptances` is the only
-    /// endpoint that exists for the purpose and it sits inside `identity.verified`
-    /// (`routes/api.php:163-165`), which a phone-only token cannot satisfy — so
-    /// there is no order of client calls that writes the row without MyID starting.
-    /// Read by `canSkipMyIDForNow`.
+    /// Nothing else in THIS flow records it, but that is now a product choice
+    /// rather than a technical wall. `POST /legal/acceptances` moved off the MyID
+    /// boundary in §0.0.1 and is plain phone-authenticated, so a phone-only token
+    /// can write the row directly — the old reasoning here ("no order of client
+    /// calls writes the row without MyID starting") is dead, and `skipMyIDForNow`
+    /// further down this file already states the corrected version.
+    ///
+    /// The flag stays set only by the `POST /auth/myid/session` 201 because that
+    /// is the only call this onboarding makes; wiring the standalone POST is what
+    /// would unlock Skip at step 3. Read by `canSkipMyIDForNow`.
     @Published private(set) var hasServerRecordedLegalAcceptance: Bool = false
 
     /// The agreement the welcome screen shows, before a phone number is typed.

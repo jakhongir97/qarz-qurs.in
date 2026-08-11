@@ -38,6 +38,27 @@ struct ExpenseDetailView: View {
         appState.currentUser?.id
     }
 
+    /// Only decides which words the delete control and its confirmation use — the
+    /// delete itself is gated on `canDeleteExpense`, which no longer requires a
+    /// draft (§0.0.3).
+    private var isDraftExpense: Bool {
+        currentExpense?.status == .draft
+    }
+
+    /// Whether this reader is one of the two people the agreement is between —
+    /// the payer, who is the creditor of every share, or one of the
+    /// participants who owe one.
+    ///
+    /// A group expense is listed to every member, so a bystander reaches this
+    /// screen, and `GET /agreements` answers `403 agreement.not_a_party` to them
+    /// (§0.0.13). Withholding the control beats offering one that can only
+    /// refuse.
+    private func isParty(to expense: Expense) -> Bool {
+        guard let currentUserId else { return false }
+        if (expense.paidByUserId ?? expense.creatorId) == currentUserId { return true }
+        return (expense.participants ?? []).contains { $0.userId == currentUserId }
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
@@ -60,14 +81,51 @@ struct ExpenseDetailView: View {
                                 // outcome; confirm it with a success tap.
                                 if await viewModel.decideExpenseParticipant(
                                     expenseId: currentExpense.id,
-                                    request: .accept(documentHash: document.contentHash)
+                                    request: .accept(
+                                        documentHash: document.contentHash,
+                                        documentLocale: document.displayLocale
+                                    ),
+                                    documentLocale: document.displayLocale
                                 ) {
                                     AppHaptics.success()
                                 }
                             }
                         },
-                        onReject: { showRejectConfirmation = true }
+                        onReject: { showRejectConfirmation = true },
+                        onForgive: { obligationId in
+                            Task {
+                                if await viewModel.forgiveObligation(
+                                    obligationId: obligationId,
+                                    expenseId: currentExpense.id
+                                ) {
+                                    AppHaptics.success()
+                                } else {
+                                    AppHaptics.error()
+                                }
+                            }
+                        }
                     )
+
+                    // The keepable copy of what the two of them agreed
+                    // (§0.0.13). Offered from the moment the terms stop being
+                    // editable, not only once they are signed — an unsigned
+                    // record downloads too and says so in a banner.
+                    if !isDraftExpense, isParty(to: currentExpense) {
+                        AgreementEntryButton(
+                            request: AgreementRequest(
+                                sourceType: .expense,
+                                sourceId: currentExpense.id
+                            ),
+                            // A payer with several participants is a creditor
+                            // with several debtors, and the server refuses to
+                            // guess which agreement they mean.
+                            participantOptions: (currentExpense.participants ?? [])
+                                .filter { $0.userId != currentExpense.paidByUserId }
+                                .map { AgreementParticipantOption(userId: $0.userId, name: $0.fullName) }
+                        )
+                        .appScreenGutter()
+                        .padding(.top, AppSpacing.large)
+                    }
 
                     // The visible flag, for the same reason as on
                     // `DebtDetailView`: a tap on a 1:1 timeline row lands here,
@@ -111,11 +169,14 @@ struct ExpenseDetailView: View {
                             Label("copy_amount".localized, systemImage: "doc.on.doc")
                         }
 
-                        if canDeleteDraftExpense(currentExpense) {
+                        if canDeleteExpense(currentExpense) {
                             Button(role: .destructive) {
                                 showDeleteConfirmation = true
                             } label: {
-                                Label("expense_delete_draft".localized, systemImage: "trash")
+                                Label(
+                                    (isDraftExpense ? "expense_delete_draft" : "expense_delete_record").localized,
+                                    systemImage: "trash"
+                                )
                             }
                         }
                     } label: {
@@ -147,19 +208,19 @@ struct ExpenseDetailView: View {
             }
         }
         .confirmationDialog(
-            "expense_delete_draft_confirmation".localized,
+            (isDraftExpense ? "expense_delete_draft_confirmation" : "expense_delete_record_confirmation").localized,
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("expense_delete_draft".localized, role: .destructive) {
+            Button((isDraftExpense ? "expense_delete_draft" : "expense_delete_record").localized, role: .destructive) {
                 Task { await deleteDraftExpense() }
             }
             Button("cancel".localized, role: .cancel) {}
         }
-        // Rejecting is irreversible for this participant — the server answers
-        // `expense.participant_decision_closed` on any second attempt — so it
-        // gets at least the friction the far milder draft deletion already has,
-        // exactly as DebtDetailView gates the identical decision.
+        // Rejecting is reversible since §0.0.4 — REJECTED → ACCEPTED is allowed,
+        // and only ACCEPTED is locked — but it still tells the other side that
+        // nobody owes anything, so it keeps the friction, exactly as
+        // DebtDetailView gates the identical decision.
         .confirmationDialog(
             "expense_reject_confirm_title".localized,
             isPresented: $showRejectConfirmation,
@@ -221,6 +282,15 @@ struct ExpenseDetailView: View {
     }
 
     private func expenseNotice(_ expense: Expense) -> ExpenseDetailNotice? {
+        // A rejected share is NOT redistributed (§0.0.5): raising what the other
+        // participants already signed for would invalidate their acceptance, so
+        // it falls on whoever paid. Claimed before every other notice because it
+        // is the only one that changes what somebody is out of pocket — without
+        // it the payer is quietly further down than the screen says and finds
+        // out never.
+        if let absorbedNotice = rejectedShareNotice(expense) {
+            return absorbedNotice
+        }
         // A draft has no acceptance card any more (it could only 409) and the
         // finalize block is creator-only, so a participant opening a draft would
         // otherwise be told nothing at all about why the screen has no action.
@@ -263,14 +333,65 @@ struct ExpenseDetailView: View {
         return nil
     }
 
-    /// `DeleteExpenseCoreAction` refuses anything but an obligation-free draft
-    /// owned by the caller (403 `expense.only_creator_allowed`, 409
-    /// `expense.not_draft`, 409 `expense.delete_has_obligations`). The last
-    /// guard was missing, so the menu could offer a delete that must 409.
-    private func canDeleteDraftExpense(_ expense: Expense) -> Bool {
-        expense.status == .draft
-            && expense.creatorId == currentUserId
-            && (expense.obligations ?? []).isEmpty
+    /// "Bobur declined 30 000 — you are covering it."
+    ///
+    /// Addressed to the person actually carrying it, so the payer is told they
+    /// are out of pocket and everyone else is told who absorbed it. `nil` unless
+    /// the server states both a non-zero `rejected_amount` and an
+    /// `absorbed_by_user_id` — an unnamed absorber would make the sentence a
+    /// guess about somebody's money.
+    private func rejectedShareNotice(_ expense: Expense) -> ExpenseDetailNotice? {
+        guard let rejected = expense.rejectedAmount, rejected > 0,
+              let absorbedBy = expense.absorbedByUserId else { return nil }
+
+        let amountText = MoneyCodec.currencyString(
+            fromMinorUnits: rejected,
+            code: MoneyCodec.normalizedCurrencyCode(expense.currencyCode) ?? "UZS"
+        )
+
+        if absorbedBy == currentUserId {
+            return ExpenseDetailNotice(
+                message: String(format: "expense_rejected_share_you_cover".localized, amountText),
+                systemImage: "exclamationmark.circle.fill"
+            )
+        }
+
+        let absorberName = expense.participants?
+            .first { $0.userId == absorbedBy }?
+            .fullName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard let absorberName, !absorberName.isEmpty else {
+            return ExpenseDetailNotice(
+                message: String(format: "expense_rejected_share_absorbed_unknown".localized, amountText),
+                systemImage: "exclamationmark.circle.fill"
+            )
+        }
+        return ExpenseDetailNotice(
+            message: String(format: "expense_rejected_share_absorbed".localized, amountText, absorberName),
+            systemImage: "exclamationmark.circle.fill"
+        )
+    }
+
+    /// DELETE is gated on the money truth alone since §0.0.3 — whether an
+    /// obligation exists — not on the record still being a draft. So the creator
+    /// keeps a real undo window across DRAFT, finalized-but-undecided and
+    /// counterparty-REJECTED, and loses it the moment somebody accepts
+    /// (409 `expense.delete_has_obligations`). `expense.not_draft` is no longer
+    /// emitted for this route; 403 `expense.only_creator_allowed` still is.
+    ///
+    /// `hasLoadedExpenseDetails` is load-bearing, not caution. This screen can be
+    /// pushed with a seed row (and is, from a bundle) whose payload carries no
+    /// `obligations` key at all, so `?? []` reads "not fetched" as "nothing owed".
+    /// The `.draft` guard used to stand in front of that; without it, an accepted
+    /// expense would offer a Delete that must 409. The participant check is the
+    /// primary predicate for the same reason — ACCEPTED is what creates the
+    /// obligation.
+    private func canDeleteExpense(_ expense: Expense) -> Bool {
+        guard expense.creatorId == currentUserId else { return false }
+        guard expense.status == .draft || viewModel.hasLoadedExpenseDetails else { return false }
+        guard (expense.obligations ?? []).isEmpty else { return false }
+        return !(expense.participants ?? []).contains { $0.status == .accepted }
     }
 
     /// A refused rejection was previously silent while its acceptance twin taps
@@ -278,16 +399,18 @@ struct ExpenseDetailView: View {
     /// itself still lands in the inline error banner.
     private func rejectExpense() async {
         guard let currentExpense else { return }
+        let documentLocale = currentExpense.acceptanceDocument?.displayLocale
         if await viewModel.decideExpenseParticipant(
             expenseId: currentExpense.id,
-            request: .reject()
+            request: .reject(documentLocale: documentLocale),
+            documentLocale: documentLocale
         ) == false {
             AppHaptics.error()
         }
     }
 
     private func deleteDraftExpense() async {
-        guard let currentExpense, canDeleteDraftExpense(currentExpense) else { return }
+        guard let currentExpense, canDeleteExpense(currentExpense) else { return }
         if await viewModel.deleteDraftExpense(expenseId: currentExpense.id) {
             dismiss()
         }
@@ -422,6 +545,8 @@ private struct ExpenseDetailContent: View {
     let errorMessage: String?
     let onAccept: (ObligationAcceptanceDocument) -> Void
     let onReject: () -> Void
+    /// Writes off what is left of one obligation (§0.0.6), by its id.
+    let onForgive: (Int) -> Void
 
     var body: some View {
         VStack(spacing: AppSpacing.xxLarge) {
@@ -444,7 +569,9 @@ private struct ExpenseDetailContent: View {
                     obligations: obligations,
                     participants: expense.participants ?? [],
                     currentUserId: currentUserId,
-                    fallbackCurrencyCode: expense.currencyCode
+                    fallbackCurrencyCode: expense.currencyCode,
+                    isLoading: isLoading,
+                    onForgive: onForgive
                 )
             }
 
@@ -863,6 +990,9 @@ private struct ExpenseDetailObligationsSection: View {
     let participants: [ExpenseParticipant]
     let currentUserId: Int?
     let fallbackCurrencyCode: String?
+    /// Writes off what is left of one obligation (§0.0.6), by its id.
+    var isLoading: Bool = false
+    var onForgive: ((Int) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -876,7 +1006,9 @@ private struct ExpenseDetailObligationsSection: View {
                         obligation: obligation,
                         participants: participants,
                         currentUserId: currentUserId,
-                        fallbackCurrencyCode: fallbackCurrencyCode
+                        fallbackCurrencyCode: fallbackCurrencyCode,
+                        isLoading: isLoading,
+                        onForgive: onForgive.map { forgive in { forgive(obligation.id) } }
                     )
                     if index < obligations.count - 1 {
                         AppRowSeparator(
@@ -897,6 +1029,35 @@ private struct ExpenseObligationRow: View {
     let participants: [ExpenseParticipant]
     let currentUserId: Int?
     let fallbackCurrencyCode: String?
+    var isLoading: Bool = false
+    var onForgive: (() -> Void)? = nil
+
+    @State private var showsForgiveConfirmation = false
+
+    /// Whether this viewer may write off what is left of this leg (§0.0.6).
+    ///
+    /// Identical to `DebtDetailObligationPresentation.canForgive`, deliberately:
+    /// creditor only, `.open` only — not "not settled", because an unknown
+    /// status (§19.1) must never unlock a write-off and neither must CLOSED —
+    /// and only while something is actually left to waive. The server answers
+    /// `403 obligation.only_creditor_allowed` and `409 obligation.not_open` to
+    /// the other cases, so the control is withheld rather than offered into an
+    /// error.
+    private var canForgive: Bool {
+        guard onForgive != nil, let currentUserId else { return false }
+        return (obligation.creditorId ?? obligation.toUserId) == currentUserId
+            && obligation.status == .open
+            && (obligation.remainingAmount ?? obligation.amount) > 0
+    }
+
+    private var remainingText: String {
+        MoneyCodec.currencyString(
+            fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
+            code: MoneyCodec.normalizedCurrencyCode(obligation.currencyCode)
+                ?? MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode)
+                ?? "UZS"
+        )
+    }
 
     /// Open points outward, settled gets the checkmark, and a status this build
     /// does not know (handoff §19.1) gets the question mark — the checkmark
@@ -954,6 +1115,37 @@ private struct ExpenseObligationRow: View {
                 .numericMoney(amountText)
         }
         .padding(.vertical, AppSpacing.medium)
+        // Payment used to be an accepted obligation's only exit (§0.0.6): if the
+        // participant never paid, the expense could be neither closed (close
+        // needs SETTLED) nor deleted (an obligation exists). Only the creditor
+        // sees this, and only on an open leg.
+        .overlay(alignment: .bottomLeading) {
+            if canForgive {
+                Button(role: .destructive) {
+                    showsForgiveConfirmation = true
+                } label: {
+                    Text("obligation_forgive".localized)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppColors.error)
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+                .padding(.bottom, AppSpacing.xSmall)
+            }
+        }
+        .confirmationDialog(
+            "obligation_forgive_confirm_title".localized,
+            isPresented: $showsForgiveConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("obligation_forgive".localized, role: .destructive) { onForgive?() }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            // States the amount, because forgiving waives the REMAINDER — a
+            // part-paid obligation keeps its existing allocations — and "write
+            // off this expense" without a figure invites the payer to guess.
+            Text(String(format: "obligation_forgive_confirm_message".localized, remainingText))
+        }
     }
 
     /// Who pays whom is the row's whole point — the sequence number only
@@ -1022,7 +1214,7 @@ private struct ExpenseAcceptanceDocumentCard: View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             AppSectionHeader(title: "obligation_terms".localized)
 
-            if let acceptanceText = document.displayAcceptanceText {
+            if let acceptanceText = document.acceptanceText {
                 Text(acceptanceText)
                     .font(.body)
                     .foregroundStyle(AppColors.textSecondary)
@@ -1045,7 +1237,7 @@ private struct ExpenseAcceptanceDocumentCard: View {
             // here meant a group expense — which defaults to legal-evidence mode,
             // config/obligations.php:25 — recorded an acceptance against text the
             // person was never shown.
-            if let legalNote = document.displayLegalNote {
+            if let legalNote = document.legalNote {
                 Text(legalNote)
                     .font(.footnote)
                     .foregroundStyle(AppColors.textSecondary)

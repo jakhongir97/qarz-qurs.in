@@ -363,6 +363,10 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
     /// the reviewer's. So this says "something here is hidden", which is why it
     /// is only ever passed as the second signal beside an author id.
     let contentHidden: Bool
+    /// `masked_fields[]` — exactly which keys the server replaced (handoff §13.8).
+    /// Nil when the payload states none, which is what keeps the pre-§13.8
+    /// fallbacks reachable.
+    let maskedFields: Set<String>?
     /// Absolute participant ids, the fallback when `direction` is absent.
     /// Debt rows: `creditor_id` = `recipient_id` (`:162`), `debtor_id` = the
     /// first participant (`:164`). Consolidation rows: `:218-219`. `debtor_id`
@@ -447,6 +451,7 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         case creatorId = "creator_id"
         case requesterId = "requester_id"
         case contentHidden = "content_hidden"
+        case maskedFields = "masked_fields"
         case creditorId = "creditor_id"
         case debtorId = "debtor_id"
         case targetAmount = "target_amount"
@@ -488,31 +493,45 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         mode = try? container.decodeIfPresent(DebtMode.self, forKey: .mode)
         creatorId = Self.decodeIdentityIfPresent(from: container, forKey: .creatorId)
         requesterId = Self.decodeIdentityIfPresent(from: container, forKey: .requesterId)
-        contentHidden = Self.decodeFlexibleBoolIfPresent(from: container, forKey: .contentHidden) ?? false
-        // Masked against whoever typed it, with the server's own row flag as the
-        // second signal (handoff §13.8). An EMPTY title is left alone: it carries
-        // no words to hide, and redacting it would replace the type-word fallback
-        // the timeline draws for cash rows with a redaction notice.
+        let decodedMaskedFields = BlockedContentMasking.maskedFields(
+            try? container.decodeIfPresent([String].self, forKey: .maskedFields)
+        )
+        maskedFields = decodedMaskedFields
+        // `content_hidden` is derived from `masked_fields` when the server states
+        // one — true iff something really was replaced — and read straight off the
+        // payload otherwise, for a deployment older than §13.8.
+        contentHidden = decodedMaskedFields.map { !$0.isEmpty }
+            ?? Self.decodeFlexibleBoolIfPresent(from: container, forKey: .contentHidden)
+            ?? false
+        // Masked against whoever typed it, with the server's own answer for THIS
+        // key as the second signal (handoff §13.8). An EMPTY title is left alone:
+        // it carries no words to hide, and redacting it would replace the
+        // type-word fallback the timeline draws for cash rows with a redaction
+        // notice.
         //
-        // Consolidation rows must NOT trust the row flag: the server folds two
-        // authors into one `content_hidden` — requester (title/period) OR
-        // reviewer (rejection_reason) — so a genuinely masked rejection_reason
-        // flags a row whose title belongs to the READER. (Since wepay `94a45d0`
-        // the flag is at least raised only when a field was really masked, and
-        // a `masked_fields` array names which — adopting that per-field signal
-        // is the eventual replacement for this exception.) The requester's own
-        // masking already arrives inside `title` as the sentinel, which `mask`
-        // recognises, so the local set plus the sentinel is the complete signal —
-        // the same trade ConsolidationProposal makes (Models/Obligation.swift).
+        // This used to force `serverFlagged: false` on consolidation rows.
+        // `content_hidden` folds two authors into one bool — requester
+        // (title/period) OR reviewer (rejection_reason) — so a genuinely masked
+        // `rejection_reason` flagged a row whose title belongs to the READER, and
+        // the exception was the only way to stop the requester's own words being
+        // hidden from them. `masked_fields` answers per key, so the exception is
+        // gone and consolidation rows are trusted like every other type. §13.8
+        // names this workaround by hand and says it "can come out".
         title = rawTitle.isEmpty
             ? rawTitle
             : (
                 BlockedContentMasking.maskAuthored(
                     rawTitle,
                     authorId: creatorId ?? requesterId,
-                    serverFlagged: normalizedType == "obligation_consolidation"
-                        ? false
-                        : contentHidden
+                    serverFlagged: BlockedContentMasking.isFieldMasked(
+                        "title",
+                        maskedFields: decodedMaskedFields,
+                        // No `masked_fields` means an older server, and there the
+                        // consolidation exception is still the right call.
+                        serverFlagged: normalizedType == "obligation_consolidation"
+                            ? false
+                            : contentHidden
+                    )
                 ) ?? rawTitle
             )
         creditorId = Self.decodeIdentityIfPresent(from: container, forKey: .creditorId)

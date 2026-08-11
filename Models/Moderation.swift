@@ -470,12 +470,52 @@ enum BlockedContentMasking {
         }
     }
 
+    /// `masked_fields[]` — exactly which keys the server replaced with the
+    /// sentinel (handoff §13.8).
+    ///
+    /// Preferred over the row-level `content_hidden`, which is now derived from
+    /// it (true iff this list is non-empty) and retained only for older clients.
+    /// The row bool cannot answer a per-key question, and a row can carry text
+    /// from two authors: a consolidation's `title` belongs to the requester and
+    /// its `rejection_reason` to the reviewer, and each is masked against
+    /// whoever wrote it.
+    ///
+    /// It also closes a real defect. The flag used to rise whenever the AUTHOR
+    /// was blocked even when every listed key was null — so a blocked reviewer
+    /// with no `rejection_reason` still flagged the row, which told the client to
+    /// hide the requester's own title from the requester. A null field is absent
+    /// content, not withheld content, and is never masked.
+    ///
+    /// Tolerant on purpose: absent answers `nil`, meaning "this server states
+    /// nothing per key" and leaving `content_hidden` in charge. A malformed
+    /// value answers `nil` for the same reason — the row bool is the safe
+    /// fallback, and throwing here would cost the whole record.
+    static func maskedFields(_ raw: [String]?) -> Set<String>? {
+        guard let raw else { return nil }
+        return Set(raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+    }
+
+    /// Whether the server says it masked this particular key.
+    ///
+    /// Falls back to the row-level flag when the payload states no
+    /// `masked_fields` at all, so a server older than §13.8 behaves exactly as
+    /// before.
+    static func isFieldMasked(
+        _ key: String,
+        maskedFields: Set<String>?,
+        serverFlagged: Bool
+    ) -> Bool {
+        guard let maskedFields else { return serverFlagged }
+        return maskedFields.contains(key)
+    }
+
     /// The single decision every render site funnels through.
     ///
     /// - `isAuthorBlocked` comes from the client's own blocked-id set, which is
     ///   what covers the §13.8.1 leaks and what makes suppression instant on tap
     ///   instead of one refetch later.
-    /// - `serverFlagged` is `content_hidden` / `is_blocked` off the payload.
+    /// - `serverFlagged` is `content_hidden` / `is_blocked` off the payload, or
+    ///   the per-key answer from `masked_fields` when the payload states one.
     static func mask(
         _ value: String?,
         isAuthorBlocked: Bool,

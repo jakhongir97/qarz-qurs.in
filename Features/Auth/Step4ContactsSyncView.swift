@@ -295,10 +295,18 @@ struct Step4ContactsSyncView: View {
     /// so signing in raises no system alert at all and Profile > Notifications is
     /// where it can be turned on later. "Turn on" routes through the same
     /// user-initiated path the Profile switch uses, which is what shows the alert.
+    ///
+    /// Routed through `recordPushRationaleAnswer`, not `setPushPreference`, so this
+    /// surface and the root primer share ONE persisted flag. They did not: this
+    /// sheet set only the preference, so a "Not now" here left
+    /// `hasAnsweredPushRationale` false while the preference went off — and
+    /// `needsPushPermissionRationale` requires the preference to be ON, so the root
+    /// primer was suppressed for ever, silently. iOS asks once per install; losing
+    /// the only remaining ask costs push for the life of the install.
     private func answerNotificationRationale(enabled: Bool) {
         hasAnsweredNotificationRationale = true
         showsNotificationRationale = false
-        pushNotificationManager.setPushPreference(enabled, userInitiated: enabled)
+        pushNotificationManager.recordPushRationaleAnswer(enabled: enabled)
         Analytics.track(
             "auth_push_rationale_answered",
             properties: ["enabled": enabled ? "true" : "false"]

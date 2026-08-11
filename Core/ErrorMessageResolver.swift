@@ -456,6 +456,51 @@ enum ErrorMessageResolver {
         case "debt.not_draft",
              "expense.not_draft":
             return "error_code_not_draft"
+
+        // MARK: Filing a finished record away (§0.0.12)
+        //
+        // New: a debt could not be closed at all before 2026-08-10, so it had no
+        // refusal of its own. `expense.not_settled` keeps its existing, differently
+        // worded key further down — naming the record is worth two strings, and
+        // folding them here would have silently rewritten the expense copy.
+        // `debt.not_in_scope` / `not_in_group` are already mapped above.
+        case "debt.not_settled":
+            return "error_code_debt_not_settled"
+
+        // MARK: Forgiving an obligation (§0.0.6)
+        case "obligation.only_creditor_allowed":
+            return "error_code_only_creditor_allowed"
+        case "obligation.not_open":
+            return "error_code_obligation_not_open"
+        case "obligation.forgive_not_supported":
+            return "error_code_forgive_not_supported"
+
+        // MARK: The downloadable agreement (§0.0.13)
+        case "agreement.not_a_party":
+            return "error_code_agreement_not_a_party"
+        case "agreement.not_found",
+             "agreement.participant_not_found":
+            return "error_code_agreement_not_found"
+        case "agreement.participant_required":
+            return "error_code_agreement_participant_required"
+
+        // MARK: The expense pre-contract review (§0.0.2b)
+        //
+        // `review_expired` and `review_already_used` both mean the token is dead
+        // and the recovery is the same — silently re-POST `/review` and show the
+        // fresh document — so they share one sentence with `not_found`.
+        case "expense.review_not_found",
+             "expense.review_expired",
+             "expense.review_already_used":
+            return "error_code_expense_review_stale"
+        case "expense.review_document_hash_mismatch",
+             "expense.review_integrity_failed":
+            return "error_code_acceptance_document_outdated"
+        case "expense.review_rate_limited":
+            // 20 review calls a minute per user. The screen must not call it on
+            // every keystroke — only when the user taps Create — so a reader who
+            // sees this is being told to slow down, not that anything failed.
+            return "error_status_too_many"
         case "debt.delete_has_obligations",
              "expense.delete_has_obligations":
             return "error_code_delete_has_obligations"
@@ -468,10 +513,19 @@ enum ErrorMessageResolver {
              "expense_bundle.expense_not_finalized":
             return "error_code_not_finalized"
         case "debt.participant_decision_closed",
-             "debt.participant_decision_locked",
-             "expense.participant_decision_closed",
-             "expense.participant_decision_locked":
+             "expense.participant_decision_closed":
             return "error_code_decision_closed"
+
+        // Split off `_closed` since §0.0.4. They stopped meaning the same thing:
+        // `_closed` is the record itself being past decisions, while `_locked` is
+        // now specifically "you already ACCEPTED" — the one transition that is
+        // still refused, because accepting is a signature that created an
+        // obligation the other side is relying on. A rejection, which signs
+        // nothing, can be taken back, so "this answer can no longer be changed"
+        // is now false for the reader most likely to see it.
+        case "debt.participant_decision_locked",
+             "expense.participant_decision_locked":
+            return "error_code_decision_locked"
         case "debt.participant_decision_invalid",
              "expense.participant_decision_invalid",
              "obligation_consolidation.decision_invalid":
@@ -655,10 +709,19 @@ enum ErrorMessageResolver {
         case "obligation_acceptance.document_hash_mismatch",
              "obligation_acceptance.document_hash_missing",
              "obligation_acceptance.document_hash_required",
-             "obligation_acceptance.document_already_accepted",
              "obligation_consolidation.document_hash_mismatch",
              "obligation_consolidation.document_hash_required":
             return "error_code_acceptance_document_outdated"
+
+        // Split off the hash refusals since §0.0.14. It used to fire spuriously:
+        // `overdue` sat inside the hashed document and ticked over at UTC
+        // midnight, so re-sending an identical acceptance on a later day was read
+        // as a second, different acceptance — which is what defeated the
+        // re-decision no-op that makes a repeated ACCEPT harmless. Now that the
+        // document has stopped moving, this code means what it says, and "the
+        // agreement text changed, open it again" is the wrong instruction for it.
+        case "obligation_acceptance.document_already_accepted":
+            return "error_code_document_already_accepted"
 
         // MARK: Debt consolidation
         case "obligation_consolidation.disabled":

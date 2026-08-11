@@ -233,6 +233,21 @@ enum ExpenseCreationSupport {
         )
     }
 
+    /// Wraps a create body with the three fields a reviewed create quotes back
+    /// (handoff §0.0.2b).
+    ///
+    /// The base body is left exactly as it was — same struct, same keys, same
+    /// omissions — because the review endpoint takes *the create body for that
+    /// scope, minus the review fields*, so the two calls must serialize the
+    /// identical terms. Anything else and the document the user signed would
+    /// describe a split the create did not send.
+    ///
+    /// Both encoders write into the same `Encoder`, which is how the review keys
+    /// join the base object rather than nesting under one.
+    static func reviewed(_ base: any Encodable, with review: ExpenseReviewCommitment) -> any Encodable {
+        ReviewedExpenseCreateRequest(base: base, review: review)
+    }
+
     static func prunedParticipantOverrides(
         overrides: [Int: [Int]],
         expenses: [Expense]
@@ -294,6 +309,22 @@ enum ExpenseCreationSupport {
         guard let value else { return nil }
         let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? nil : cleaned
+    }
+}
+
+/// A create body plus its review commitment, flattened into one JSON object.
+///
+/// Not a struct with a copy of every create field: there are four create shapes
+/// (group/pair × equal/custom) and duplicating them would be four more places
+/// for the reviewed body to drift from the reviewed one.
+private struct ReviewedExpenseCreateRequest: Encodable {
+    let base: any Encodable
+    let review: ExpenseReviewCommitment
+
+    func encode(to encoder: Encoder) throws {
+        try base.encode(to: encoder)
+        var container = encoder.container(keyedBy: ExpenseReviewCommitmentKey.self)
+        try review.encode(into: &container)
     }
 }
 

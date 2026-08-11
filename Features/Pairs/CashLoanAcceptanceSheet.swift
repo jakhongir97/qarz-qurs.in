@@ -58,18 +58,8 @@ struct CashLoanAcceptanceSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            // The document has exactly two language variants server-side, and a
-            // Russian reader is served one of them rather than their own. Saying
-            // so is the minimum owed to someone being asked to sign it.
-            if APIClientHeaders.documentLanguageDiffersFromApp() {
-                Label("loan_document_language_note".localized, systemImage: "info.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColors.warning)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
             if let expiresAt = reviewExpiresAt {
-                CashLoanReviewCountdown(expiresAt: expiresAt)
+                ReviewTokenCountdown(expiresAt: expiresAt)
             }
         }
     }
@@ -217,12 +207,21 @@ struct CashLoanAcceptanceSheet: View {
     }
 }
 
-/// The lender's review token lives 15 minutes
-/// (`CreatePairCashLoanReviewAction.php:23`). After that the commit is refused
-/// with `cash_loan.review_expired` and the terms have to be reviewed again — so
-/// the remaining time is shown rather than discovered by tapping.
-struct CashLoanReviewCountdown: View {
+/// A review token lives 15 minutes — the lender's on a cash-loan record
+/// (`CreatePairCashLoanReviewAction.php:23`) and the creator's on the expense
+/// pre-contract review (handoff §0.0.2b). After that the commit is refused with
+/// `cash_loan.review_expired` / `expense.review_expired` and the terms have to
+/// be reviewed again, so the remaining time is shown rather than discovered by
+/// tapping.
+///
+/// Shared by both sheets rather than duplicated: it is the same 15 minutes, the
+/// same refusal and the same copy, and two countdowns would be two places to
+/// notice that the token had died.
+struct ReviewTokenCountdown: View {
     let expiresAt: Date
+    /// Defaulted to the cash-loan identifier this view carried when it was
+    /// cash-loan-only, so nothing that keys off it has to change.
+    var accessibilityID: String = "loan_review_countdown"
 
     @State private var now = Date()
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -238,7 +237,7 @@ struct CashLoanReviewCountdown: View {
         .font(.caption.weight(.semibold))
         .foregroundStyle(remaining > 0 ? AppColors.warning : AppColors.error)
         .onReceive(tick) { now = $0 }
-        .accessibilityIdentifier("loan_review_countdown")
+        .accessibilityIdentifier(accessibilityID)
     }
 
     private func formatted(_ seconds: Int) -> String {

@@ -368,11 +368,11 @@ final class AuditFixesTests: XCTestCase {
         defaults.removePersistentDomain(forName: #function)
         let store = ExecuteIdempotencyStore(defaults: defaults)
 
+        // The fingerprint is the SELECTION now, not the form state (§0.0.10): a
+        // key is looked up per payer globally, so it names a request outright.
         let fingerprint = ExecuteRequestFingerprint(
-            scope: .pair(7),
+            filters: PaySelectionFilters(scope: .pair(7), counterpartyUserId: nil, target: nil),
             amount: 50_000,
-            mode: .all,
-            target: nil,
             payCurrencyCode: "UZS",
             sourceCurrencyCode: "UZS",
             paymentChannel: .cashOffline
@@ -392,10 +392,8 @@ final class AuditFixesTests: XCTestCase {
         // A different amount is a different payment and must not replay.
         var changed = fingerprint
         changed = ExecuteRequestFingerprint(
-            scope: fingerprint.scope,
+            filters: fingerprint.filters,
             amount: 60_000,
-            mode: fingerprint.mode,
-            target: fingerprint.target,
             payCurrencyCode: fingerprint.payCurrencyCode,
             sourceCurrencyCode: fingerprint.sourceCurrencyCode,
             paymentChannel: fingerprint.paymentChannel
@@ -1045,6 +1043,20 @@ final class AuditFixesTests: XCTestCase {
         ("debt.participant_decision_closed", "error_code_decision_closed"),
         ("debt.obligations_locked_by_payments", "error_code_obligations_locked_by_payments"),
         ("expense.not_settled", "error_code_expense_not_settled"),
+        // §0.0.12 close, §0.0.6 forgive, §0.0.13 agreements, §0.0.2b review,
+        // §0.0.4's split of `_locked` off `_closed`, and §0.0.14's split of
+        // `document_already_accepted` off the hash refusals.
+        ("debt.not_settled", "error_code_debt_not_settled"),
+        ("debt.participant_decision_locked", "error_code_decision_locked"),
+        ("expense.participant_decision_locked", "error_code_decision_locked"),
+        ("obligation.only_creditor_allowed", "error_code_only_creditor_allowed"),
+        ("obligation.not_open", "error_code_obligation_not_open"),
+        ("obligation.forgive_not_supported", "error_code_forgive_not_supported"),
+        ("agreement.not_a_party", "error_code_agreement_not_a_party"),
+        ("agreement.not_found", "error_code_agreement_not_found"),
+        ("agreement.participant_required", "error_code_agreement_participant_required"),
+        ("expense.review_expired", "error_code_expense_review_stale"),
+        ("obligation_acceptance.document_already_accepted", "error_code_document_already_accepted"),
         ("debt.participants_required", "error_code_participants_required"),
         ("expense.participants_invalid", "error_code_participants_invalid"),
         ("debt.participants_duplicate", "error_code_participants_duplicate"),
@@ -1583,5 +1595,86 @@ private final class UpstreamAuthTokenStore: SessionTokenStore {
     func clearToken() {
         lock.lock(); defer { lock.unlock() }
         token = nil
+    }
+}
+
+/// §0.0.2c — a participant who was still PENDING when a bundle was finalized, and
+/// accepts afterwards, now gets their own obligation against the BUNDLE rather
+/// than a silently absorbed share. "A bundle can hold more than one obligation
+/// between the same two people," and `/me/balances` rows are per obligation, so
+/// two of them can share one `source_type`/`source_id`.
+final class PayTargetAggregationTests: XCTestCase {
+    private func balanceItems(_ json: String) throws -> [MeBalanceItem] {
+        try JSONDecoder().decode([MeBalanceItem].self, from: Data(json.utf8))
+    }
+
+    func testTwoObligationsOnOneSourceAreSummedNotMaxed() throws {
+        // Same bundle, same creditor, same currency — the §0.0.2c shape.
+        let items = try balanceItems(#"""
+        [
+          {"obligation_id":91,"type":"pay","title":"Trip","amount":"40000.00","currency_code":"UZS",
+           "scope":{"type":1,"id":7},"source":{"type":3,"id":12,"title":"Trip"},
+           "counterparty":{"user_id":45,"full_name":"Bekzod"},
+           "amounts":{"total":"40000.00","paid":"0.00","remaining":"40000.00"},
+           "created_at":"2026-08-01T10:00:00+00:00"},
+          {"obligation_id":92,"type":"pay","title":"Trip","amount":"10000.00","currency_code":"UZS",
+           "scope":{"type":1,"id":7},"source":{"type":3,"id":12,"title":"Trip"},
+           "counterparty":{"user_id":45,"full_name":"Bekzod"},
+           "amounts":{"total":"10000.00","paid":"0.00","remaining":"10000.00"},
+           "created_at":"2026-08-11T10:00:00+00:00"}
+        ]
+        """#)
+
+        let options = PayTargetOptionsSupport.build(from: items, selection: .scope(.group(7)))
+        XCTAssertEqual(options.count, 1, "one source is one thing to pay")
+        let option = try XCTUnwrap(options.first)
+
+        // `POST /pay {source_type: 3, source_id: 12}` settles BOTH, so the figure
+        // beside the row has to be their total. Keeping the larger row named
+        // 40 000 while the tap requested 50 000.
+        XCTAssertEqual(option.remainingAmount, 5_000_000)
+        XCTAssertEqual(option.obligationCount, 2)
+        XCTAssertEqual(option.counterpartyName, "Bekzod", "both rows agree on the creditor")
+    }
+
+    /// Two currencies on one source are two different things to pay — the amount
+    /// field is interpreted in one currency at a time — so they must not fold.
+    func testTwoCurrenciesOnOneSourceStayApart() throws {
+        let items = try balanceItems(#"""
+        [
+          {"obligation_id":91,"type":"pay","title":"Trip","amount":"40000.00","currency_code":"UZS",
+           "scope":{"type":1,"id":7},"source":{"type":3,"id":12,"title":"Trip"},
+           "amounts":{"total":"40000.00","paid":"0.00","remaining":"40000.00"}},
+          {"obligation_id":92,"type":"pay","title":"Trip","amount":"10.00","currency_code":"USD",
+           "scope":{"type":1,"id":7},"source":{"type":3,"id":12,"title":"Trip"},
+           "amounts":{"total":"10.00","paid":"0.00","remaining":"10.00"}}
+        ]
+        """#)
+
+        let options = PayTargetOptionsSupport.build(from: items, selection: .scope(.group(7)))
+        XCTAssertEqual(options.count, 2)
+        XCTAssertEqual(Set(options.map(\.currencyCode)), ["UZS", "USD"])
+        XCTAssertEqual(Set(options.map(\.id)).count, 2, "ids must stay unique for the picker")
+    }
+
+    /// When the two rows name different creditors, the total covers both and no
+    /// single name is honest beside it.
+    func testACreditorNameIsDroppedOnceTheRowsDisagree() throws {
+        let items = try balanceItems(#"""
+        [
+          {"obligation_id":91,"type":"pay","title":"Trip","amount":"40000.00","currency_code":"UZS",
+           "scope":{"type":1,"id":7},"source":{"type":3,"id":12,"title":"Trip"},
+           "counterparty":{"user_id":45,"full_name":"Bekzod"},
+           "amounts":{"total":"40000.00","paid":"0.00","remaining":"40000.00"}},
+          {"obligation_id":92,"type":"pay","title":"Trip","amount":"10000.00","currency_code":"UZS",
+           "scope":{"type":1,"id":7},"source":{"type":3,"id":12,"title":"Trip"},
+           "counterparty":{"user_id":46,"full_name":"Aziza"},
+           "amounts":{"total":"10000.00","paid":"0.00","remaining":"10000.00"}}
+        ]
+        """#)
+
+        let option = try XCTUnwrap(PayTargetOptionsSupport.build(from: items, selection: .scope(.group(7))).first)
+        XCTAssertEqual(option.remainingAmount, 5_000_000)
+        XCTAssertNil(option.counterpartyName)
     }
 }
