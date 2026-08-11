@@ -31,6 +31,19 @@ struct CreatePairExpenseView: View {
     /// because the minted token has to outlive a dismissal and a failed create.
     @StateObject private var review = ExpenseReviewFlow()
 
+    /// `prefill` is the §3 Duplicate channel: a draft built by
+    /// `CreatePairExpenseDraft.duplicating(_:currentUserId:)` opens the form
+    /// pre-filled for review — seeded at init, never via `onAppear` mutation.
+    init(
+        viewModel: ExpensesViewModel,
+        prefill: CreatePairExpenseDraft? = nil
+    ) {
+        _viewModel = ObservedObject(wrappedValue: viewModel)
+        if let prefill {
+            _draft = State(initialValue: prefill)
+        }
+    }
+
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     private var participantNamesById: [Int: String] {

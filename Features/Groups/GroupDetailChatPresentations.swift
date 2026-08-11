@@ -1,5 +1,17 @@
 import SwiftUI
 
+/// Identifiable payload for the §3 duplicate sheet in a group thread — one
+/// sheet serves both record kinds, carrying the ready-made prefill draft.
+struct GroupDuplicateRequest: Identifiable {
+    enum Kind {
+        case debt(CreateGroupDebtDraft)
+        case expense(CreateGroupExpenseDraft)
+    }
+
+    let id = UUID()
+    let kind: Kind
+}
+
 private struct GroupDetailChatPresentationModifier: ViewModifier {
     let groupId: Int
     let scopeContext: ScopeContext
@@ -27,6 +39,8 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
     @Binding var showPaySheet: Bool
     @Binding var showCreateExpenseSheet: Bool
     @Binding var showCreateDebtSheet: Bool
+    /// §3 Duplicate: the seeded draft captured at the tap on a timeline bubble.
+    @Binding var duplicateRequest: GroupDuplicateRequest?
     @Binding var showCreateBundleSheet: Bool
     @Binding var pendingCreatedBundleId: Int?
     @Binding var createdBundleDetailId: Int?
@@ -90,6 +104,28 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
                     members: members,
                     groupName: groupName
                 )
+            }
+            .sheet(item: $duplicateRequest, onDismiss: scheduleRefresh) { request in
+                // A duplicated expense deliberately skips the created-expense
+                // detail routing the primary create sheet does: the copy lands
+                // back in the thread it was made from, as a visible new draft.
+                switch request.kind {
+                case .debt(let draft):
+                    CreateDebtView(
+                        groupId: groupId,
+                        viewModel: debtsViewModel,
+                        members: members,
+                        groupName: groupName,
+                        prefill: draft
+                    )
+                case .expense(let draft):
+                    CreateExpenseView(
+                        groupId: groupId,
+                        viewModel: expensesViewModel,
+                        members: members,
+                        prefill: draft
+                    )
+                }
             }
             .sheet(isPresented: $showCreateBundleSheet, onDismiss: handleCreateBundleDismiss) {
                 CreateBundleView(
@@ -168,6 +204,7 @@ extension View {
         showPaySheet: Binding<Bool>,
         showCreateExpenseSheet: Binding<Bool>,
         showCreateDebtSheet: Binding<Bool>,
+        duplicateRequest: Binding<GroupDuplicateRequest?>,
         showCreateBundleSheet: Binding<Bool>,
         pendingCreatedBundleId: Binding<Int?>,
         createdBundleDetailId: Binding<Int?>,
@@ -191,6 +228,7 @@ extension View {
                 showPaySheet: showPaySheet,
                 showCreateExpenseSheet: showCreateExpenseSheet,
                 showCreateDebtSheet: showCreateDebtSheet,
+                duplicateRequest: duplicateRequest,
                 showCreateBundleSheet: showCreateBundleSheet,
                 pendingCreatedBundleId: pendingCreatedBundleId,
                 createdBundleDetailId: createdBundleDetailId,

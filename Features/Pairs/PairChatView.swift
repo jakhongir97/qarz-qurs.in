@@ -40,6 +40,8 @@ struct PairChatView: View {
     @State private var targetedPayRequest: MoneyChatTargetedPayRequest?
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
+    /// §3 Duplicate from a history row.
+    @State private var duplicateDebtRequest: PairDuplicateDebtRequest?
     @State private var showBorrowRequestSheet = false
     /// The lender-records-cash-already-given flow. Reached from the borrow
     /// sheet, which is the only surface that names cash loans at all.
@@ -266,7 +268,14 @@ struct PairChatView: View {
                 refreshOnSuccess: refreshPairDetailsNow,
                 loadErrorMessage: viewModel.errorMessage,
                 onRetry: { Task { await refreshPairDetailsNow() } },
-                onBottomVisibilityChange: { isTimelineNearBottom = $0 }
+                onBottomVisibilityChange: { isTimelineNearBottom = $0 },
+                // Creating the copy is a write: the tap meets the MyID sheet on
+                // a read-only session, exactly like the action bar's Create.
+                onDuplicateHistoryItem: { item in
+                    appState.performAfterIdentityVerification {
+                        duplicateDebtRequest = PairDuplicateDebtRequest(draft: .duplicating(item))
+                    }
+                }
             )
         } bottomBar: {
             PairChatActionBar(
@@ -323,6 +332,7 @@ struct PairChatView: View {
             showPaySheet: $showPaySheet,
             showCreateExpenseSheet: $showCreateExpenseSheet,
             showCreateDebtSheet: $showCreateDebtSheet,
+            duplicateDebtRequest: $duplicateDebtRequest,
             showBorrowRequestSheet: $showBorrowRequestSheet,
             showCashLoanRecordSheet: $showCashLoanRecordSheet,
             showConsolidationSheet: $showConsolidationSheet,

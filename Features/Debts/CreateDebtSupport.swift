@@ -333,3 +333,150 @@ struct CreatePairDebtSubmission {
     let period: String
     let dueDate: String
 }
+
+// MARK: - §3 Duplicate
+
+/// The one date rule of Duplicate: terms are copied, dates never are. A source
+/// due date re-derives as the same distance from *today* that it originally had
+/// from its own creation day — "give them a week" duplicated on any day is
+/// again a week. Without both source dates, or with a nonsensical (negative)
+/// distance, the duplicate simply starts with no due date. The free-text
+/// "Period" field is NOT a date and is copied verbatim; nothing here schedules
+/// anything.
+enum DuplicateDatePolicy {
+    private static let wireFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    static func rebasedDueDate(
+        sourceDueDate: String?,
+        sourceCreatedAt: String?,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
+        guard let due = DateParser.parse(sourceDueDate),
+              let created = DateParser.parse(sourceCreatedAt) else {
+            return ""
+        }
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: created),
+            to: calendar.startOfDay(for: due)
+        ).day ?? 0
+        guard days >= 0,
+              let rebased = calendar.date(
+                  byAdding: .day,
+                  value: days,
+                  to: calendar.startOfDay(for: now)
+              ) else {
+            return ""
+        }
+        return wireFormatter.string(from: rebased)
+    }
+
+    /// Amounts always travel into a duplicate as the input-field digit string,
+    /// so the form's own normalization can never mangle them. Sources disagree
+    /// on shape — debts carry major-unit decimal strings, expenses and history
+    /// rows carry integer minor units — and both funnel through here.
+    static func amountInput(fromMajorString major: String?) -> String {
+        guard let major,
+              let minor = MoneyCodec.minorUnits(fromMajorString: major) else {
+            return ""
+        }
+        return MoneyCodec.inputString(fromMinorUnits: minor)
+    }
+
+    static func amountInput(fromMinorUnits minor: Int?) -> String {
+        guard let minor, minor > 0 else { return "" }
+        return MoneyCodec.inputString(fromMinorUnits: minor)
+    }
+}
+
+extension CreatePairDebtDraft {
+    /// A fresh pair-debt draft carrying the source's TERMS — title, amount,
+    /// currency, direction (already viewer-relative on a pair debt), mode, note,
+    /// period — with the due date rebased per `DuplicateDatePolicy`. Never
+    /// auto-submitted: the duplicate opens the form for review like any draft.
+    static func duplicating(_ debt: Debt) -> CreatePairDebtDraft {
+        CreatePairDebtDraft(
+            title: debt.title,
+            amount: DuplicateDatePolicy.amountInput(fromMajorString: debt.plannedAmount),
+            note: debt.note ?? "",
+            currencyCode: debt.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
+            period: debt.period ?? "",
+            dueDate: DuplicateDatePolicy.rebasedDueDate(
+                sourceDueDate: debt.dueDate,
+                sourceCreatedAt: debt.createdAt
+            ),
+            direction: debt.direction ?? .theyOweMe,
+            // Never inherited silently by a DEFAULT — but faithfully copied from
+            // the source: duplicating a REPAY_EXACT debt means wanting the same
+            // settlement rule, and the form shows it before anything is signed.
+            mode: debt.mode ?? .collectOnly
+        )
+    }
+
+    /// The history-row variant. `PairHistoryItem` carries no note and no period,
+    /// so those start empty; everything the row does know — title, minor-unit
+    /// amount, currency, viewer-relative direction, mode, due date distance —
+    /// prefills.
+    static func duplicating(_ item: PairHistoryItem) -> CreatePairDebtDraft {
+        CreatePairDebtDraft(
+            title: item.title,
+            amount: DuplicateDatePolicy.amountInput(fromMinorUnits: item.amount),
+            currencyCode: item.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
+            dueDate: DuplicateDatePolicy.rebasedDueDate(
+                sourceDueDate: item.dueDate,
+                sourceCreatedAt: item.eventAt
+            ),
+            direction: DebtDirection(rawValue: item.direction ?? "") ?? .theyOweMe,
+            mode: item.mode ?? .collectOnly
+        )
+    }
+}
+
+extension CreateGroupDebtDraft {
+    /// The group twin. Participants and any custom per-member amounts copy by
+    /// user id; a member who has since left the group simply fails the picker's
+    /// roster match and drops out on screen, visibly. The creditor copies as an
+    /// explicit id unless it is the duplicating user (the draft's `nil` = author
+    /// convention), and is excluded from the debtor set — the server 422s
+    /// `debt.creditor_in_participants` on the overlap, so the draft never opens
+    /// with one.
+    static func duplicating(_ debt: Debt, currentUserId: Int?) -> CreateGroupDebtDraft {
+        let creditorId: Int? = debt.creditorId == currentUserId ? nil : debt.creditorId
+        let participantIds = Set(
+            (debt.participants ?? [])
+                .map(\.userId)
+                .filter { $0 != debt.creditorId }
+        )
+        var customInputs: [Int: String] = [:]
+        if debt.splitType == .custom {
+            for participant in debt.participants ?? [] where participant.userId != debt.creditorId {
+                customInputs[participant.userId] = DuplicateDatePolicy.amountInput(
+                    fromMajorString: participant.plannedAmount
+                )
+            }
+        }
+        return CreateGroupDebtDraft(
+            title: debt.title,
+            mode: debt.mode ?? .collectOnly,
+            splitType: debt.splitType ?? .equal,
+            currencyCode: debt.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
+            totalAmount: DuplicateDatePolicy.amountInput(fromMajorString: debt.plannedAmount),
+            note: debt.note ?? "",
+            period: debt.period ?? "",
+            dueDate: DuplicateDatePolicy.rebasedDueDate(
+                sourceDueDate: debt.dueDate,
+                sourceCreatedAt: debt.createdAt
+            ),
+            creditorId: creditorId,
+            selectedMemberIds: participantIds,
+            customAmountInputs: customInputs
+        )
+    }
+}

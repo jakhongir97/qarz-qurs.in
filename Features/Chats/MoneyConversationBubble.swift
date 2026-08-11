@@ -8,6 +8,10 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     let finalizeErrorMessage: () -> String?
     let refreshOnSuccess: () async -> Void
     let targetedPayRequest: Request
+    /// §3 Duplicate — the thread decides whether this card's record can be
+    /// duplicated (it needs the FULL model, which only the construction site
+    /// holds) and hands down the ready-made action.
+    var onDuplicate: (() -> Void)? = nil
     @Binding var pendingRequest: Request?
     @Binding var selectedSummary: ChatSummaryItem?
     @Environment(\.moneyChatInlinePay) private var inlinePay
@@ -132,6 +136,7 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
                 onPay: { inlinePay(inlinePayRequest) },
                 payTitle: payTitle,
                 onDetails: openSummary,
+                onDuplicate: onDuplicate,
                 copyAmount: presentation.amount,
                 shareText: shareReceipt,
                 onReport: reportContentTarget.map { target in { reportTarget = target } },
@@ -151,6 +156,7 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
             .buttonStyle(.plain)
             .appMoneyContextMenu(
                 onDetails: openSummary,
+                onDuplicate: onDuplicate,
                 copyAmount: presentation.amount,
                 shareText: shareReceipt,
                 onReport: reportContentTarget.map { target in { reportTarget = target } },

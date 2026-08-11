@@ -28,6 +28,22 @@ struct CreatePairDebtView: View {
     @State private var finalizeFailureMessage: String?
     @FocusState private var focusedField: Field?
 
+    /// `prefill` is the §3 Duplicate channel: a draft built by
+    /// `CreatePairDebtDraft.duplicating(_:)` opens the form pre-filled for
+    /// review — seeded at init (`State(initialValue:)`), never mutated in
+    /// `onAppear`, which also runs currency validation this must not race.
+    init(
+        viewModel: DebtsViewModel,
+        counterpartyName: String? = nil,
+        prefill: CreatePairDebtDraft? = nil
+    ) {
+        _viewModel = ObservedObject(wrappedValue: viewModel)
+        self.counterpartyName = counterpartyName
+        if let prefill {
+            _draft = State(initialValue: prefill)
+        }
+    }
+
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     // The two-sided contract is stated in words before submit, not discovered

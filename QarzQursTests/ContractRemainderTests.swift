@@ -624,3 +624,115 @@ private final class SkipGateRealtimeController: RealtimeControlling {
     @MainActor
     func stop() {}
 }
+
+/// §3 Duplicate: terms copy, dates never do, and money strings survive the
+/// round trip into the input fields.
+final class DuplicatePrefillTests: XCTestCase {
+    private let calendar = Calendar(identifier: .gregorian)
+
+    private func date(_ iso: String) -> Date {
+        DateParser.parse(iso)!
+    }
+
+    func testDueDateRebasesAsDistanceFromToday() {
+        let rebased = DuplicateDatePolicy.rebasedDueDate(
+            sourceDueDate: "2026-08-08",
+            sourceCreatedAt: "2026-08-01T10:30:00Z",
+            now: date("2026-08-12"),
+            calendar: calendar
+        )
+        XCTAssertEqual(rebased, "2026-08-19")
+    }
+
+    func testDueDateDropsWithoutBothSourceDates() {
+        XCTAssertEqual(
+            DuplicateDatePolicy.rebasedDueDate(sourceDueDate: "2026-08-08", sourceCreatedAt: nil),
+            ""
+        )
+        XCTAssertEqual(
+            DuplicateDatePolicy.rebasedDueDate(sourceDueDate: nil, sourceCreatedAt: "2026-08-01"),
+            ""
+        )
+        // A due date BEFORE creation is nonsense the copy must not inherit.
+        XCTAssertEqual(
+            DuplicateDatePolicy.rebasedDueDate(
+                sourceDueDate: "2026-07-01",
+                sourceCreatedAt: "2026-08-01",
+                now: date("2026-08-12"),
+                calendar: calendar
+            ),
+            ""
+        )
+    }
+
+    func testPairDebtDuplicateCopiesTermsNeverDates() throws {
+        let debt = try JSONDecoder().decode(Debt.self, from: Data("""
+        {"id":11,"title":"Rent advance","note":"July","period":"monthly",
+         "due_date":"2026-08-08","created_at":"2026-08-01T00:00:00Z",
+         "currency_code":"USD","mode":2,"direction":"i_owe_them",
+         "planned_amount":"150.50"}
+        """.utf8))
+
+        let draft = CreatePairDebtDraft.duplicating(debt)
+
+        XCTAssertEqual(draft.title, "Rent advance")
+        XCTAssertEqual(draft.note, "July")
+        XCTAssertEqual(draft.period, "monthly")
+        XCTAssertEqual(draft.currencyCode, "USD")
+        XCTAssertEqual(draft.direction, .iOweThem)
+        XCTAssertEqual(draft.mode, .repayExact)
+        // The amount survives the major-string → minor → input round trip.
+        XCTAssertEqual(draft.amountMinor, MoneyCodec.minorUnits(fromMajorString: "150.50"))
+        // Rebased, not copied: the source's own date must not leak through.
+        XCTAssertNotEqual(draft.dueDate, "2026-08-08")
+        XCTAssertFalse(draft.dueDate.isEmpty)
+    }
+
+    func testGroupDebtDuplicateExcludesCreditorFromDebtors() throws {
+        let debt = try JSONDecoder().decode(Debt.self, from: Data("""
+        {"id":12,"title":"Toy","currency_code":"UZS","mode":1,"split_type":2,
+         "planned_amount":"50000.00","creditor_id":9,
+         "participants":[
+            {"user_id":9,"planned_amount":"0.00"},
+            {"user_id":7,"planned_amount":"30000.00"},
+            {"user_id":8,"planned_amount":"20000.00"}]}
+        """.utf8))
+
+        let draft = CreateGroupDebtDraft.duplicating(debt, currentUserId: 7)
+
+        XCTAssertEqual(draft.creditorId, 9)
+        XCTAssertEqual(draft.selectedMemberIds, [7, 8])
+        XCTAssertNil(draft.customAmountInputs[9])
+        XCTAssertEqual(draft.splitType, .custom)
+        XCTAssertEqual(draft.mode, .collectOnly)
+        XCTAssertEqual(draft.dueDate, "")
+
+        // The duplicating user AS creditor collapses to the draft's nil=author.
+        let mine = CreateGroupDebtDraft.duplicating(debt, currentUserId: 9)
+        XCTAssertNil(mine.creditorId)
+    }
+
+    func testExpenseDuplicateKeepsSharesAndWhoPaid() throws {
+        let expense = try JSONDecoder().decode(Expense.self, from: Data("""
+        {"id":21,"scope_id":3,"creator_id":7,"paid_by_user_id":8,
+         "title":"Osh","currency_code":"UZS","split_type":2,
+         "planned_amount":"400.00",
+         "participants":[
+            {"user_id":7,"share_amount":"250.00"},
+            {"user_id":8,"share_amount":"150.00"}]}
+        """.utf8))
+
+        let draft = CreateGroupExpenseDraft.duplicating(expense, currentUserId: 7)
+
+        XCTAssertEqual(draft.title, "Osh")
+        XCTAssertEqual(draft.splitType, .custom)
+        // The duplicator is the form's implicit +1, never a selected row.
+        XCTAssertEqual(draft.selectedMemberIds, [8])
+        XCTAssertEqual(draft.paidByUserId, 8)
+        XCTAssertFalse(draft.customShareInputs.isEmpty)
+
+        // The payer duplicating their own expense keeps nil = creator.
+        let payers = CreateGroupExpenseDraft.duplicating(expense, currentUserId: 8)
+        XCTAssertNil(payers.paidByUserId)
+    }
+}

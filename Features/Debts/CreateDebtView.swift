@@ -163,6 +163,11 @@ struct CreateDebtView: View {
         // A creation form that opens with a dead keyboard costs every user an
         // extra tap; only the test runner wants the field left unfocused.
         autoFocusTitleField: Bool = !RuntimeEnvironment.isRunningTests,
+        // §3 Duplicate: a full draft built by
+        // `CreateGroupDebtDraft.duplicating(_:currentUserId:)`. Carries the
+        // fields DebugSeed never did (note, creditorId); wins only when no
+        // debugSeed is passed, so the rig's fixtures stay untouched.
+        prefill: CreateGroupDebtDraft? = nil,
         debugSeed: DebugSeed? = nil
     ) {
         self.groupId = groupId
@@ -170,6 +175,9 @@ struct CreateDebtView: View {
         self.members = members
         self.groupName = groupName
         self.autoFocusTitleField = autoFocusTitleField
+        if debugSeed == nil, let prefill {
+            _draft = State(initialValue: prefill)
+        }
         if let debugSeed {
             _draft = State(
                 initialValue: CreateGroupDebtDraft(

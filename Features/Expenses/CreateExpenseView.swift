@@ -252,12 +252,20 @@ struct CreateExpenseView: View {
         viewModel: ExpensesViewModel,
         members: [GroupMember] = [],
         autoFocusTitleField: Bool = false,
+        // §3 Duplicate: a full draft built by
+        // `CreateGroupExpenseDraft.duplicating(_:currentUserId:)`. Carries the
+        // fields DebugSeed never did (note, paidByUserId); wins only when no
+        // debugSeed is passed, so the rig's fixtures stay untouched.
+        prefill: CreateGroupExpenseDraft? = nil,
         debugSeed: DebugSeed? = nil
     ) {
         self.groupId = groupId
         self._viewModel = ObservedObject(wrappedValue: viewModel)
         self.members = members
         self.autoFocusTitleField = autoFocusTitleField
+        if debugSeed == nil, let prefill {
+            _draft = State(initialValue: prefill)
+        }
         if let debugSeed {
             _draft = State(
                 initialValue: CreateGroupExpenseDraft(

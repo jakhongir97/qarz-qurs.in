@@ -211,6 +211,10 @@ struct GroupDetailChatTimelineContent: View {
     /// for a dispute the receiver chose not to explain.
     var onIncomingCashAction: ((CashPaymentRequestUserAction, CashPaymentRequest, String) -> Void)? = nil
     var incomingCashActionRequestId: Int? = nil
+    /// §3 Duplicate: full models are in hand at this construction site, so both
+    /// record kinds duplicate at full fidelity (split, shares, note, who-paid).
+    var onDuplicateExpense: ((Expense) -> Void)? = nil
+    var onDuplicateDebt: ((Debt) -> Void)? = nil
 
     var body: some View {
         VStack(spacing: AppSpacing.large) {
@@ -297,6 +301,9 @@ struct GroupDetailChatTimelineContent: View {
                             finalizeErrorMessage: { expensesViewModel.errorMessage },
                             refreshOnSuccess: refreshOnSuccess,
                             targetedPayRequest: targetedPayRequestForExpense(expense),
+                            onDuplicate: onDuplicateExpense.map { handler in
+                                { handler(expense) }
+                            },
                             pendingRequest: $pendingTargetedPayRequest,
                             selectedSummary: $selectedSummary
                         )
@@ -313,6 +320,9 @@ struct GroupDetailChatTimelineContent: View {
                             finalizeErrorMessage: { debtsViewModel.errorMessage },
                             refreshOnSuccess: refreshOnSuccess,
                             targetedPayRequest: targetedPayRequestForDebt(debt),
+                            onDuplicate: onDuplicateDebt.map { handler in
+                                { handler(debt) }
+                            },
                             pendingRequest: $pendingTargetedPayRequest,
                             selectedSummary: $selectedSummary
                         )

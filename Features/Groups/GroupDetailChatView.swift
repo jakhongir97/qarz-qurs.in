@@ -48,6 +48,8 @@ struct GroupDetailChatView: View {
     @State private var targetedPayRequest: MoneyChatTargetedPayRequest?
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
+    /// §3 Duplicate from a timeline bubble.
+    @State private var duplicateRequest: GroupDuplicateRequest?
     @State private var showCreateBundleSheet = false
     @State private var pendingCreatedBundleId: Int?
     @State private var createdBundleDetailId: Int?
@@ -188,7 +190,23 @@ struct GroupDetailChatView: View {
                 incomingCashHandovers: incomingCashHandovers,
                 incomingCashCounterpartyNames: cashInboxViewModel.cashRequestCounterpartyNames,
                 onIncomingCashAction: performIncomingCashAction(_:request:reason:),
-                incomingCashActionRequestId: cashInboxViewModel.cashPaymentRequestActionID
+                incomingCashActionRequestId: cashInboxViewModel.cashPaymentRequestActionID,
+                // Creating the copy is a write: the tap meets the MyID sheet on
+                // a read-only session, exactly like the action bar's Create.
+                onDuplicateExpense: { expense in
+                    appState.performAfterIdentityVerification {
+                        duplicateRequest = GroupDuplicateRequest(
+                            kind: .expense(.duplicating(expense, currentUserId: currentUserId))
+                        )
+                    }
+                },
+                onDuplicateDebt: { debt in
+                    appState.performAfterIdentityVerification {
+                        duplicateRequest = GroupDuplicateRequest(
+                            kind: .debt(.duplicating(debt, currentUserId: currentUserId))
+                        )
+                    }
+                }
             )
         } bottomBar: {
             if isArchived {
@@ -255,6 +273,7 @@ struct GroupDetailChatView: View {
             showPaySheet: $showPaySheet,
             showCreateExpenseSheet: $showCreateExpenseSheet,
             showCreateDebtSheet: $showCreateDebtSheet,
+            duplicateRequest: $duplicateRequest,
             showCreateBundleSheet: $showCreateBundleSheet,
             pendingCreatedBundleId: $pendingCreatedBundleId,
             createdBundleDetailId: $createdBundleDetailId,

@@ -220,6 +220,11 @@ struct PairChatTimelineContent: View {
     var loadErrorMessage: String? = nil
     var onRetry: (() -> Void)? = nil
     var onBottomVisibilityChange: ((Bool) -> Void)? = nil
+    /// §3 Duplicate: offered on debt history rows only — `PairHistoryItem`
+    /// carries no split data, and an expense duplicated without its split would
+    /// silently re-divide money. Full-fidelity expense duplicates live on the
+    /// detail screen this row already opens.
+    var onDuplicateHistoryItem: ((PairHistoryItem) -> Void)? = nil
 
     @ViewBuilder
     var body: some View {
@@ -274,6 +279,9 @@ struct PairChatTimelineContent: View {
                                 onOpen: { onOpenHistoryItem(item) },
                                 payRequest: targetedPayRequestForHistoryItem(item),
                                 payTitle: payTitleForHistoryItem(item),
+                                onDuplicate: onDuplicateHistoryItem.flatMap { handler in
+                                    item.normalizedType == "debt" ? { handler(item) } : nil
+                                },
                                 currentUserName: currentUserName,
                                 agreementEvidenceRequestId: agreementEvidenceRequestId(for: item)
                             )
@@ -753,6 +761,8 @@ private struct PairHistoryItemCard: View {
     /// so a settled, rejected, draft or creditor-side row never offers the verb.
     var payRequest: MoneyChatTargetedPayRequest? = nil
     var payTitle: String? = nil
+    /// §3 Duplicate — non-nil only on debt rows; see `onDuplicateHistoryItem`.
+    var onDuplicate: (() -> Void)? = nil
     /// The sharer's own name, so a shared receipt names two real people instead
     /// of leaking the thread's "you" sentinel into proof.
     var currentUserName: String? = nil
@@ -881,6 +891,7 @@ private struct PairHistoryItemCard: View {
                 onPay: inlinePayAction,
                 payTitle: payTitle,
                 onDetails: item.canOpenDetail ? onOpen : nil,
+                onDuplicate: onDuplicate,
                 copyAmount: copyableAmount,
                 shareText: shareReceiptText,
                 onReport: reportTargetForItem.map { target in { reportTarget = target } },

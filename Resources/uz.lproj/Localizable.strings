@@ -1100,6 +1100,7 @@
 "error_code_user_inactive" = "Hisob faol emas. Kirishni tiklash uchun qoʻllab-quvvatlash xizmatiga murojaat qiling.";
 "error_code_identity_verification_required" = "Davom etish uchun MyID orqali shaxsingizni tasdiqlang.";
 "identity_readonly_banner" = "Yozish, tasdiqlash yoki toʻlash uchun MyID orqali tasdiqdan oʻting.";
+"duplicate_action" = "Nusxa yaratish";
 "error_code_identity_pinfl_conflict" = "Bu hisob boshqa tasdiqlangan shaxsga bogʻlangan. Qoʻllab-quvvatlash xizmatiga murojaat qiling.";
 "error_code_identity_pinfl_already_linked" = "Bu pasport maʼlumotlari boshqa hisobga bogʻlangan.";
 "error_code_identity_pinfl_required" = "MyID pasport maʼlumotlarini qaytarmadi. Tekshiruvni qaytadan boshlang.";

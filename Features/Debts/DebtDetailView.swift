@@ -9,6 +9,10 @@ struct DebtDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showPaymentSheet = false
     @State private var showDeleteConfirmation = false
+    /// §3 Duplicate: the source debt captured at the tap, driving a
+    /// `sheet(item:)` so the create form opens seeded (a Bool flag has no
+    /// payload channel).
+    @State private var duplicateSource: Debt?
     @State private var showRejectConfirmation = false
     @State private var actionFailureMessage: String?
 
@@ -194,6 +198,30 @@ struct DebtDetailView: View {
         }
         .navigationTitle("debt_details".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if let debt = viewModel.selectedDebt {
+                    Menu {
+                        // Creating the copy is a write: the tap meets the MyID
+                        // sheet on a read-only session, like every create.
+                        Button {
+                            appState.performAfterIdentityVerification {
+                                duplicateSource = debt
+                            }
+                        } label: {
+                            Label("duplicate_action".localized, systemImage: "plus.square.on.square")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("debt_more_actions".localized)
+                    .disabled(viewModel.isLoading)
+                }
+            }
+        }
+        .sheet(item: $duplicateSource) { debt in
+            DuplicateDebtSheet(scope: scope, debt: debt, currentUserId: currentUserId)
+        }
         .task {
             await loadDebtDetails()
         }
@@ -335,6 +363,77 @@ struct DebtDetailView: View {
             actionFailureMessage = viewModel.errorMessage
                 ?? ErrorMessageResolver.fallbackMessage
             viewModel.clearError()
+        }
+    }
+}
+
+/// §3 Duplicate, launched from the debt detail screen. Owns a scope-bound
+/// `DebtsViewModel` exactly like `HomeNewDebtSheet`, because the create forms
+/// insert into their own view model's list on success. The group form requires
+/// the member roster the detail screen never holds, so the sheet fetches it
+/// first and opens the form only on a loaded roster — a retry on failure, never
+/// a blank form.
+private struct DuplicateDebtSheet: View {
+    private let scope: ScopeContext
+    private let debt: Debt
+    private let currentUserId: Int?
+    @StateObject private var viewModel: DebtsViewModel
+    @State private var members: [GroupMember] = []
+    @State private var membersLoadFailed = false
+
+    init(scope: ScopeContext, debt: Debt, currentUserId: Int?) {
+        self.scope = scope
+        self.debt = debt
+        self.currentUserId = currentUserId
+        _viewModel = StateObject(wrappedValue: DebtsViewModel(scope: scope))
+    }
+
+    var body: some View {
+        switch scope {
+        case .pair:
+            CreatePairDebtView(
+                viewModel: viewModel,
+                prefill: .duplicating(debt)
+            )
+        case .group(let groupId):
+            if !members.isEmpty {
+                CreateDebtView(
+                    groupId: groupId,
+                    viewModel: viewModel,
+                    members: members,
+                    prefill: .duplicating(debt, currentUserId: currentUserId)
+                )
+            } else {
+                membersPlaceholder
+            }
+        }
+    }
+
+    private var membersPlaceholder: some View {
+        Group {
+            if membersLoadFailed {
+                AppErrorBanner(
+                    message: "error_load_members".localized,
+                    onRetry: { Task { await loadMembers() } }
+                )
+                .appScreenGutter()
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task { await loadMembers() }
+    }
+
+    @MainActor
+    private func loadMembers() async {
+        membersLoadFailed = false
+        do {
+            let loaded = try await viewModel.fetchGroupMembers()
+            members = loaded
+            membersLoadFailed = loaded.isEmpty
+        } catch {
+            membersLoadFailed = true
         }
     }
 }

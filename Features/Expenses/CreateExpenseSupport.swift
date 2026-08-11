@@ -409,3 +409,77 @@ struct CreatePairExpenseSubmission {
     let note: String
     let paidByUserId: Int?
 }
+
+// MARK: - §3 Duplicate
+
+extension CreateGroupExpenseDraft {
+    /// A fresh group-expense draft from an existing expense: terms copy (title,
+    /// amount, currency, note, period, split, shares, who-paid), the due date
+    /// rebases per `DuplicateDatePolicy`, and nothing auto-submits. Participants
+    /// copy by user id minus the duplicating user, who the form always counts as
+    /// its own +1; a member who has since left simply fails the roster match in
+    /// the picker, visibly.
+    static func duplicating(_ expense: Expense, currentUserId: Int?) -> CreateGroupExpenseDraft {
+        let participantIds = Set(
+            (expense.participants ?? [])
+                .map(\.userId)
+                .filter { $0 != currentUserId }
+        )
+        var shareInputs: [Int: String] = [:]
+        if expense.splitType == .custom {
+            for participant in expense.participants ?? [] {
+                shareInputs[participant.userId] = DuplicateDatePolicy.amountInput(
+                    fromMinorUnits: participant.shareAmount
+                )
+            }
+        }
+        let paidBy: Int? = expense.paidByUserId == currentUserId ? nil : expense.paidByUserId
+        return CreateGroupExpenseDraft(
+            title: expense.title,
+            amount: DuplicateDatePolicy.amountInput(fromMinorUnits: expense.plannedAmount),
+            currencyCode: expense.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
+            period: expense.period ?? "",
+            dueDate: DuplicateDatePolicy.rebasedDueDate(
+                sourceDueDate: expense.dueDate,
+                sourceCreatedAt: expense.createdAt
+            ),
+            note: expense.note ?? "",
+            splitType: expense.splitType ?? .equal,
+            selectedMemberIds: participantIds,
+            customShareInputs: shareInputs,
+            paidByUserId: paidBy
+        )
+    }
+}
+
+extension CreatePairExpenseDraft {
+    /// The pair twin. The two participants are implied by the pair itself, so
+    /// only terms travel: title, amount, currency, note, period, split type and
+    /// custom shares (keyed by user id — the same two people), who-paid, and the
+    /// rebased due date.
+    static func duplicating(_ expense: Expense, currentUserId: Int?) -> CreatePairExpenseDraft {
+        var shareInputs: [Int: String] = [:]
+        if expense.splitType == .custom {
+            for participant in expense.participants ?? [] {
+                shareInputs[participant.userId] = DuplicateDatePolicy.amountInput(
+                    fromMinorUnits: participant.shareAmount
+                )
+            }
+        }
+        let paidBy: Int? = expense.paidByUserId == currentUserId ? nil : expense.paidByUserId
+        return CreatePairExpenseDraft(
+            title: expense.title,
+            amount: DuplicateDatePolicy.amountInput(fromMinorUnits: expense.plannedAmount),
+            currencyCode: expense.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
+            period: expense.period ?? "",
+            dueDate: DuplicateDatePolicy.rebasedDueDate(
+                sourceDueDate: expense.dueDate,
+                sourceCreatedAt: expense.createdAt
+            ),
+            note: expense.note ?? "",
+            splitType: expense.splitType ?? .equal,
+            customShareInputs: shareInputs,
+            paidByUserId: paidBy
+        )
+    }
+}

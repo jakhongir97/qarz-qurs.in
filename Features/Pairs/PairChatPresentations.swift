@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// Identifiable payload for the §3 duplicate sheet — the prefilled draft the
+/// create form opens on. Item-driven so the seed travels with the presentation.
+struct PairDuplicateDebtRequest: Identifiable {
+    let id = UUID()
+    let draft: CreatePairDebtDraft
+}
+
 private struct PairChatPresentationModifier: ViewModifier {
     let pairId: Int
     let scopeContext: ScopeContext
@@ -24,6 +31,9 @@ private struct PairChatPresentationModifier: ViewModifier {
     @State private var loanRecordReplayNotice: String?
     @Binding var showCreateExpenseSheet: Bool
     @Binding var showCreateDebtSheet: Bool
+    /// §3 Duplicate from a history row: the seeded draft captured at the tap.
+    /// `sheet(item:)` because a Bool flag carries no payload.
+    @Binding var duplicateDebtRequest: PairDuplicateDebtRequest?
     @Binding var showBorrowRequestSheet: Bool
     @Binding var showCashLoanRecordSheet: Bool
     @Binding var showConsolidationSheet: Bool
@@ -61,6 +71,13 @@ private struct PairChatPresentationModifier: ViewModifier {
                 CreatePairDebtView(
                     viewModel: debtsViewModel,
                     counterpartyName: counterpartyName
+                )
+            }
+            .sheet(item: $duplicateDebtRequest, onDismiss: scheduleRefresh) { request in
+                CreatePairDebtView(
+                    viewModel: debtsViewModel,
+                    counterpartyName: counterpartyName,
+                    prefill: request.draft
                 )
             }
             .sheet(isPresented: $showBorrowRequestSheet, onDismiss: handleBorrowSheetDismissal) {
@@ -1214,6 +1231,7 @@ extension View {
         showPaySheet: Binding<Bool>,
         showCreateExpenseSheet: Binding<Bool>,
         showCreateDebtSheet: Binding<Bool>,
+        duplicateDebtRequest: Binding<PairDuplicateDebtRequest?>,
         showBorrowRequestSheet: Binding<Bool>,
         showCashLoanRecordSheet: Binding<Bool>,
         showConsolidationSheet: Binding<Bool>,
@@ -1237,6 +1255,7 @@ extension View {
                 showPaySheet: showPaySheet,
                 showCreateExpenseSheet: showCreateExpenseSheet,
                 showCreateDebtSheet: showCreateDebtSheet,
+                duplicateDebtRequest: duplicateDebtRequest,
                 showBorrowRequestSheet: showBorrowRequestSheet,
                 showCashLoanRecordSheet: showCashLoanRecordSheet,
                 showConsolidationSheet: showConsolidationSheet,

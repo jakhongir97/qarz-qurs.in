@@ -261,6 +261,15 @@ class DebtsViewModel: ObservableObject {
     ///   what makes switching app language between opening the debt and tapping
     ///   Accept harmless; the standing header alone is read fresh at send time and
     ///   would describe the language the user just switched TO.
+    /// Mirror of `ExpensesViewModel.fetchGroupMembers` — the §3 Duplicate sheet
+    /// launched from a debt detail has no member roster in hand and the group
+    /// create form requires one.
+    func fetchGroupMembers() async throws -> [GroupMember] {
+        guard case .group(let groupId) = scope else { return [] }
+        let response: GroupMemberListResponse = try await apiClient.request(.groupMembers(groupId: groupId))
+        return response.data
+    }
+
     func decideDebtParticipant(
         debtId: Int,
         request: ParticipantDecisionRequest,

@@ -1473,6 +1473,7 @@ extension View {
         onPay: (() -> Void)? = nil,
         payTitle: String? = nil,
         onDetails: (() -> Void)? = nil,
+        onDuplicate: (() -> Void)? = nil,
         copyAmount: String? = nil,
         shareText: String? = nil,
         onReport: (() -> Void)? = nil,
@@ -1496,6 +1497,17 @@ extension View {
                     Label("chat_view_details".localized, systemImage: "info.circle")
                 }
             }
+            // §3: opens the matching create form prefilled with the source's
+            // terms — a selection tick, not a success buzz, because nothing has
+            // been created yet.
+            if let onDuplicate {
+                Button {
+                    AppHaptics.selection()
+                    onDuplicate()
+                } label: {
+                    Label("duplicate_action".localized, systemImage: "plus.square.on.square")
+                }
+            }
             if let copyAmount {
                 Button {
                     UIPasteboard.general.string = copyAmount
@@ -1514,7 +1526,8 @@ extension View {
             // suppressed when nothing precedes them — a menu that opens on a
             // separator reads as a rendering fault.
             if (onReport != nil || onBlock != nil),
-               onPay != nil || onDetails != nil || copyAmount != nil || shareText != nil {
+               onPay != nil || onDetails != nil || onDuplicate != nil
+                   || copyAmount != nil || shareText != nil {
                 Divider()
             }
             if let onReport {

@@ -11,6 +11,9 @@ struct ExpenseDetailView: View {
     @State private var showPaymentSheet = false
     @State private var showDeleteConfirmation = false
     @State private var showRejectConfirmation = false
+    /// §3 Duplicate: the source expense captured at the tap, driving a
+    /// `sheet(item:)` so the create form opens seeded.
+    @State private var duplicateSource: Expense?
 
     init(scope: ScopeContext, expense: Expense) {
         self.init(scope: scope, expenseId: expense.id, seedExpense: expense)
@@ -178,6 +181,17 @@ struct ExpenseDetailView: View {
                             Label("copy_amount".localized, systemImage: "doc.on.doc")
                         }
 
+                        // §3: opens the matching create form prefilled with this
+                        // expense's terms. Creating is a write, so the tap meets
+                        // the MyID sheet on a read-only session.
+                        Button {
+                            appState.performAfterIdentityVerification {
+                                duplicateSource = currentExpense
+                            }
+                        } label: {
+                            Label("duplicate_action".localized, systemImage: "plus.square.on.square")
+                        }
+
                         if canDeleteExpense(currentExpense) {
                             Button(role: .destructive) {
                                 showDeleteConfirmation = true
@@ -215,6 +229,13 @@ struct ExpenseDetailView: View {
                     defaultSourceCurrencyCode: currentExpense.currencyCode
                 )
             }
+        }
+        .sheet(item: $duplicateSource) { expense in
+            DuplicateExpenseSheet(
+                scope: scope,
+                expense: expense,
+                currentUserId: currentUserId
+            )
         }
         .confirmationDialog(
             (isDraftExpense ? "expense_delete_draft_confirmation" : "expense_delete_record_confirmation").localized,
@@ -1276,5 +1297,40 @@ private struct ExpenseAcceptanceDocumentCard: View {
         }
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+    }
+}
+
+/// §3 Duplicate, launched from the expense detail screen. Owns a scope-bound
+/// `ExpensesViewModel` (the create forms insert into their own view model's
+/// list on success). The group form self-loads its member roster when handed an
+/// empty one, so no fetch has to happen here; the pair form resolves its two
+/// participants from the pair itself.
+private struct DuplicateExpenseSheet: View {
+    private let scope: ScopeContext
+    private let expense: Expense
+    private let currentUserId: Int?
+    @StateObject private var viewModel: ExpensesViewModel
+
+    init(scope: ScopeContext, expense: Expense, currentUserId: Int?) {
+        self.scope = scope
+        self.expense = expense
+        self.currentUserId = currentUserId
+        _viewModel = StateObject(wrappedValue: ExpensesViewModel(scope: scope))
+    }
+
+    var body: some View {
+        switch scope {
+        case .pair:
+            CreatePairExpenseView(
+                viewModel: viewModel,
+                prefill: .duplicating(expense, currentUserId: currentUserId)
+            )
+        case .group(let groupId):
+            CreateExpenseView(
+                groupId: groupId,
+                viewModel: viewModel,
+                prefill: .duplicating(expense, currentUserId: currentUserId)
+            )
+        }
     }
 }
