@@ -878,7 +878,7 @@
 "home_pending_cash_other" = "%d ta naqd toʻlov tasdiqlanishi kutilmoqda";
 "auth_welcome_value" = "Qarzlarni yozib boring va xarajatlarni ishongan odamlaringiz bilan boʻlishing.";
 "auth_get_started" = "Boshlash";
-"auth_myid_details_rationale" = "Qarz-Qurs tekshiruvni boshlash uchun bu maʼlumotlarni oʻz serveriga va MyID xizmatiga yuboradi. MyID ularni solishtiradi, soʻng qisqa yuz skanerini soʻraydi.";
+"auth_myid_details_rationale" = "Tasdiqlash ixtiyoriy — oʻz daftaringiz usiz ham ishlaydi. U Oʻzbekiston qonunchiligiga koʻra (660-II sonli JBDQ qonuni; Markaziy bank 3322-sonli Nizomi) faqat boshqa odam bilan yuridik kuchga ega kelishuv va toʻlovlar uchun talab qilinadi. Qarz-Qurs tekshiruvni boshlash uchun bu maʼlumotlarni oʻz serveriga va MyID xizmatiga yuboradi. MyID ularni solishtiradi, soʻng qisqa yuz skanerini soʻraydi.";
 "auth_myid_waiting_title" = "Tekshiruv tayyorlanmoqda…";
 "auth_myid_problem_title" = "Davom etib boʻlmadi";
 "auth_myid_problem_subtitle" = "Jarayoningiz saqlangan. Tayyor boʻlganingizda qayta urinib koʻring.";

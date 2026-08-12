@@ -3,9 +3,8 @@
 _2026-08-12 · Submission 3ce8dfee (1.0.0 build 50, reviewed on iPad Air 11" M3) rejected under
 Guideline 5.1.1(v): "app requires users to provide personal information not directly relevant to
 core functionality — Passport data, Date of birth" · every claim below verified against iOS
-`da88462`, wepay `origin/dev` `02b4b6b`, and live prod probes run today · `b73a59c` (nine
-notebook/idempotency defect fixes from a concurrent session) landed after the audit — it does not
-touch the gate; build 51 must be cut from **≥ `b73a59c`**_
+`da88462`, wepay `origin/dev` `fe3e05a`, and live prod probes run today · **build 51 is shipped in
+`c75f638`, `f3624f2`, `32f82bb` — see §2b for what changed and §4 for what is left**_
 
 ## 1 · What actually happened
 
@@ -31,77 +30,73 @@ sheet), onboarding resume after process death (always normalizes back to step 3 
 sign-out/re-entry (step 3 with Skip), and iPad (`TARGETED_DEVICE_FAMILY = 1`, compatibility mode,
 zero `fullScreenCover`, sheets keep swipe-down). **Verdict: no hard wall found.**
 
-What a new user sees at HEAD: welcome + terms tick → phone → SMS OTP → step 3 shows the passport
-form **with "Skip for now"** → skipping posts the legal acceptance on the phone-only token and
-lands in the working app: private notebook (write a name and an amount), balances, chats, history,
-activity — all read-tier, with a one-line banner "Verify with MyID to create, accept or pay."
-MyID is raised post-login only at two-sided money writes (create/accept/pay/consolidate…), always
-as a cancellable sheet (`App/QarzQursApp.swift:369-378`, no `interactiveDismissDisabled`;
-cancel drops the parked action, `App/AppState.swift:528-534`). In-app account deletion exists and
-is not identity-gated (`Features/Profile/ProfileView.swift:153-156`) — that matters because
-5.1.1(v) is also the account-deletion clause.
+## 2b · What build 51 changed (shipped: `c75f638`, `f3624f2`, `32f82bb`)
 
-## 3 · What blocks resubmission (in dependency order)
+A second audit — 6 dimensions, 62 findings, 26 adversarially verified — found that the state
+described above was still not enough, because it was all true only in principle. Against the
+backend that actually exists, a reviewer who took the Skip got: a notebook that rendered nothing
+(the route 404s), a MyID passport sheet raised **unprompted** on the first Home load and again on
+every refresh (every read 403s for a phone-only token), that sheet wearing a **"1 / 2"** progress
+bar with no labelled way out, and a banner telling them MyID was needed to *create* anything.
+That is the rejection restated. Build 51 closes each one:
 
-| # | Blocker | Evidence | Owner |
+| Was | Now |
+|---|---|
+| Notebook needs `/me/ledger-entries`, which exists on no branch → renders nothing | `LocalLedgerNotebook`: the notebook runs **entirely on-device** — create, settle, edit, void, reminders. Rows route by id (negative = local), so nothing breaks or duplicates when the backend does ship. **The reviewer's path no longer depends on any deploy.** |
+| A background read's 403 auto-raised the passport sheet, repeatedly | Only a *parked user action* raises it (`AppState.handleServerIdentityVerificationRequired`). The read-only banner is the standing explanation. |
+| Post-login sheet: "1 / 2" bar, no labelled exit | No step counter (it is not a step in anything), and "Skip for now" on **both** screens. |
+| "Verify with MyID to create, accept or pay." | "Your notebook works without MyID. Verify only to agree or pay with someone else." |
+| Step 3 explained *what* happens to the data | Also states it is **optional** and cites the law it is required by (660-II; CBU Reg. 3322) — in all three languages. |
+| Skip vanished if `/legal/required` failed | Skip re-fetches from the tap; the way out never depends on a call that already failed. |
+| Activity + Chats offered a phone-only session only MyID-gated actions | Both lead with the notebook, including *beside* an error banner (the branches were exclusive and the banner deleted the CTA). |
+| Legal agreement rendered in English on a translated screen | Uzbek and Russian, pinned to the document's content hash; English stays the original and is what acceptance records. |
+
+Verification: **509 tests green**. One test is skipped in this environment —
+`testLimitedContactSyncAvoidsBlankSystemPickerAndOffersSettingsRecovery`, which reads app source
+files off `~/Desktop` and blocks in `open()` on a macOS Desktop-access prompt inside the simulator.
+It is an environment stall, not a failure; grant the Simulator Desktop access (or run the repo from
+a non-protected path) to include it.
+
+## 3 · What remains before resubmission
+
+| # | Item | State | Owner |
 |---|---|---|---|
-| B1 | **Prod runs the old wire.** Today's probes: `/api/agreements` 404, `forgive` 404, `close` 404, expense `review` 405, the four deleted scoped pay routes still answer **401** (old pay wire live — the exact wire behind all 57 build-50 review downgrades), and the read-tier ungate is **not** deployed. On stale prod, a skipped session's reads 403 → the reactive handler re-raises the MyID sheet on launch/refresh (`Core/APIClient.swift:370-377`) — a reviewer reads that as the same wall, and the rejection repeats. | prod probes 2026-08-12 | backend/ops |
-| B2 | **The notebook backend does not exist anywhere.** `GET/POST /me/ledger-entries` (+ `/settle`, `/void`) — which iOS HEAD calls (`Core/APIEndpoints.swift:424-427`) — is absent from prod **and from `origin/dev` entirely** (zero grep hits). iOS degrades silently (`LedgerStore.swift:10-21` renders nothing), so without it the reviewer's skipped session is an *empty* app — "technically optional" instead of "obviously optional with real core functionality". Backend spec §3 M1 is the missing piece. | wepay `origin/dev` `02b4b6b` | backend |
-| B3 | **The gate copy explains the *what*, not the legal *why*.** Step 3's rationale (en:872, composed at `AuthMyIDDetailsView.swift:100-106`) says data goes to MyID — nothing about the law. One added sentence turns the screen from "app demands passport" into "regulated feature explains itself". | iOS HEAD | iOS |
-| B4 | **Review account env vars are an unconfirmed ops fact.** The mechanism is already in prod's code (since `94a45d0`): `AUTH_OTP_TEST_PHONES` + `AUTH_OTP_FIXED_CODE` (`config/auth.php` ~:136-147; `RequestPhoneOtpAction.php:19` skips the Eskiz send for test phones and applies the fixed code *only* to them). Whether prod's `.env` sets them must be confirmed with devops (`config:cache` after). | wepay code / prod `.env` | ops |
-
-Also noted, not blocking: the LegalReacceptanceView docstring (`App/QarzQursApp.swift:653-655`)
-still claims `POST /legal/acceptances` sits inside `identity.verified` — fix so the tree stops
-arguing with itself; and if the step-3 terms fetch fails (offline after 4 retries), Skip is hidden
-until Retry succeeds — acceptable, but keep the review window's backend healthy.
+| ~~B1~~ | **Prod runs the old wire** — `/api/agreements` 404, the four deleted scoped pay routes still answer 401, read-tier ungate not deployed. | **No longer blocks the rejection**: build 51 works on this exact backend. Still worth deploying — it is the cause of all 57 build-50 review downgrades, and the pay flow is what the 1.8★ listing is about. Not a 5.1.1(v) gate any more. | backend/ops |
+| ~~B2~~ | **Notebook backend absent everywhere.** | **Neutralized.** The notebook is on-device; the server half is now an enhancement, not a prerequisite. | backend (later) |
+| ~~B3~~ | **Gate copy lacked the legal why.** | **Done** — `auth_myid_details_rationale`, en/uz/ru. | — |
+| B4 | **Review account env vars.** Mechanism is already in prod's code (`AUTH_OTP_TEST_PHONES` + `AUTH_OTP_FIXED_CODE`; `RequestPhoneOtpAction.php:19` skips the Eskiz send for test phones and applies the fixed code *only* to them). Whether prod's `.env` sets them is an ops fact the repo cannot prove. | **OPEN — the one true blocker.** Set them, `config:cache`, then sign in once to confirm. | ops |
+| B5 | **Demo video** of the MyID flow (passport → face scan) for the review notes, since a reviewer cannot complete it (Uzbek biometric passport) and the fake gateway hard-refuses production. | OPEN | you |
 
 ## 4 · The plan
 
-### Phase A — backend (blocking, do first)
+### Phase A — iOS build 51  ✅ DONE
 
-1. **Build spec §3 M1** (the notebook): `personal_ledger_entries` table + `GET/POST
-   /me/ledger-entries`, `POST …/settle`, `POST …/void`, mounted on plain `auth:sanctum` +
-   `account.active`, **outside** `identity.verified`.
-2. **Deploy `origin/dev`** (≥ `02b4b6b`, re-verify head at deploy time) to prod. Exactly 4 new
-   migrations (`2026_08_10_000100`, `2026_08_10_000200`, `2026_08_11_000100`, `2026_08_11_000200`;
-   the two edited `2026_01_24` files are comment-only — must not re-run). `php artisan migrate` →
-   `config:cache` → restart the scheduler worker (new hourly `expenses:purge-expired-expense-reviews`).
-3. **Set the review account**: `AUTH_OTP_TEST_PHONES=<review number>` +
-   `AUTH_OTP_FIXED_CODE=<code>` in prod `.env`, `config:cache`. This gives Apple a number that
-   signs in on prod with a fixed code, no SMS, and receives a phone-only token — exactly the tier
-   build 51 showcases.
-4. **Run the standing gate**: `scripts/probe-prod.sh` (in repo since `02b4b6b`) must exit 0 — the
-   negative fingerprint (four scoped pay routes flipping 401→404) is the proof the pay rewrite
-   landed. Then the two authenticated checks: one real `POST /pay`; one phone-only
-   `GET /me/balances` → **200** (not 403). Paste results into the submission checklist.
-   **No probe pass, no submission — including this one.**
+Shipped in `c75f638`, `f3624f2`, `32f82bb`. See §2b. Build number is 51 in both configs; 509 tests
+green. **Build 51 is ready to archive and upload today** — it needs no backend deploy to be a
+working, guideline-compliant app.
 
-### Phase B — iOS build 51 (small)
+### Phase B — before you press Submit  (ops, ~30 minutes)
 
-1. **Add the legal-why line** to step 3 and to the write-moment sheet (en/uz/ru), e.g.:
-   *"Verification is optional. It is required by Uzbek law only for legally binding agreements and
-   payments (AML Law 660-II; Central Bank Reg. 3322). You can skip it and keep your private
-   notebook without it."* — the sentence does double duty for the reviewer and for the 46 personas
-   who rated the wall.
-2. Fix the stale docstring at `App/QarzQursApp.swift:653-655`.
-3. Cut build 51 from main at ≥ `b73a59c` (includes the nine notebook defect fixes — three of
-   them money-losing). Full suite green (477 methods at `b73a59c`), TestFlight run against prod:
-   skip flow end-to-end + one notebook write + one authenticated `POST /pay`.
+1. **Set the review account on prod** — the only true blocker:
+   `AUTH_OTP_TEST_PHONES=<review number>`, `AUTH_OTP_FIXED_CODE=<code>` in prod `.env`, then
+   `php artisan config:cache`. Sign in once from TestFlight with that number to confirm it works
+   and receives a phone-only token. Put the number and code in App Store Connect.
+2. **Record the 60–90s MyID video** (passport entry → face scan → verified) for the review notes.
+   A reviewer cannot complete MyID (it needs an Uzbek biometric passport), and the fake gateway
+   refuses production by design, so the verified tier is shown rather than exercised.
+3. **Walk the reviewer's own path once on TestFlight against prod**, on an iPad if you have one:
+   fresh install → OTP with the review number → **Skip for now** → write a notebook entry → settle
+   part of it → confirm no MyID sheet appears unless you tap a two-sided action, and that when it
+   does, "Skip for now" dismisses it and it does not come back on refresh.
 
-### Phase C — the submission package
+### Phase C — backend, no longer gating this submission
 
-1. **Reply in the Resolution Center thread first** (same submission, same reviewer context,
-   ~24h turnaround), then submit build 51 against it. Do **not** silently resubmit (the same
-   template bounces it if the reviewer again meets an unexplained passport screen), and do **not**
-   burn the one-shot App Review Board appeal — that's for arguing a rejection was wrong; we are
-   *also* changing the app, which is the designed reply+new-build channel. Escalate to the Board
-   only if build 51 is rejected again under 5.1.1(v).
-2. **App Review notes** (draft §6) + demo account + **60–90s video** of the MyID flow (passport →
-   face scan) as a supplement — a reviewer physically cannot pass MyID (Uzbek biometric passport +
-   face scan), and the fake gateway hard-refuses production (`FakeIdentityVerificationGateway`
-   `assertNotProduction()` throws 503), so the verified tier is shown by video. A pre-verified
-   demo account would require a manual prod-DB tier flip; skip it unless Apple asks — the new
-   positioning ("verification is optional") makes the phone-only account the honest demo.
+The prod deploy (`origin/dev` ≥ `02b4b6b`, 4 migrations, `config:cache`, scheduler restart) and the
+notebook/receipts/attachments backends are now **product work, not rejection blockers**: build 51
+works on the deployed backend as it stands. Do them for the 1.8★ listing — the stale pay wire is
+what all 57 build-50 downgrades were about — but do not hold the resubmission for them. When the
+notebook backend does land, on-device rows keep working and render alongside server rows; only a
+sync path is left to write.
 
 ## 5 · Draft — Resolution Center reply
 
@@ -112,13 +107,17 @@ until Retry succeeds — acceptable, but keep the review window's backend health
 > The new build (1.0.0 (51)) makes identity verification fully optional:
 >
 > 1. New users sign in with phone + SMS code only. The identity screen now offers a prominent
->    "Skip for now", and skipping drops the user into the fully functional app.
-> 2. Core functionality requires no identity data: users keep a private debt notebook (record
->    debts and loans with names, amounts, due dates), see balances, history and chats, and get
->    due-date reminders — with neither passport data nor date of birth.
-> 3. Date of birth and passport data are requested only when a user chooses to enter a legally
->    binding shared debt agreement or confirm a payment with another user — and that request can
->    be dismissed at any time; the user stays in the app.
+>    "Skip for now", and skipping drops the user straight into the fully functional app.
+> 2. Core functionality requires no identity data at all: users keep a private debt notebook —
+>    recording debts and loans with names, amounts and due dates, settling them, editing and
+>    cancelling them, and receiving due-date reminders — with neither passport data nor date of
+>    birth, and with no verification prompt of any kind.
+> 3. Date of birth and passport data are requested only when a user themselves chooses to enter a
+>    legally binding shared agreement or confirm a payment with another person. That request is a
+>    dismissible sheet with a "Skip for now" button; declining it returns the user to the app and
+>    is remembered.
+> 4. The identity screen itself now states, before any field, that verification is optional and
+>    names the law that requires it for the regulated features.
 >
 > Why we request exactly these two fields at that moment: the shared tier of Qarz-Qurs creates
 > written loan agreements that are legally enforceable in Uzbekistan and confirms money handovers
@@ -161,13 +160,21 @@ until Retry succeeds — acceptable, but keep the review window's backend health
 > Uzbek biometric passport + face scan), so a demo video of that flow is attached. Everything else
 > in the app works without it.
 
-## 7 · Submission checklist (the standing gate, extended)
+## 7 · Submission checklist
 
-- [ ] `scripts/probe-prod.sh` exit 0 — pasted output attached
-- [ ] Phone-only `GET /me/balances` → 200 on prod (read ungate live)
-- [ ] Phone-only `GET /me/ledger-entries` → 200 on prod (notebook live)
-- [ ] One authenticated `POST /pay` (body contract) from TestFlight on prod
-- [ ] `AUTH_OTP_TEST_PHONES` / `AUTH_OTP_FIXED_CODE` confirmed set on prod, sign-in tried once
-- [ ] TestFlight walkthrough of the reviewer's exact path: fresh install → OTP → **Skip** →
-      notebook write → banner → write-tap raises sheet → swipe-down dismisses
-- [ ] Resolution Center reply posted, video + notes attached, THEN build 51 submitted
+Build 51 does not depend on a backend deploy, so the old probe gate is no longer a precondition for
+*this* submission (it still is for the pay flow's rating problem — §4 Phase C).
+
+- [ ] `AUTH_OTP_TEST_PHONES` / `AUTH_OTP_FIXED_CODE` set on prod, `config:cache` run, sign-in tried
+      once from TestFlight with the review number
+- [ ] 60–90s MyID demo video recorded and attached to App Review notes
+- [ ] Reviewer's path walked on TestFlight against prod, ideally on an iPad: fresh install → OTP →
+      **Skip for now** → write a notebook entry → settle part of it → no MyID sheet appears
+      unprompted, and the one raised by a two-sided action dismisses and stays dismissed
+- [ ] Demo number + code entered in App Store Connect's App Review Information
+- [ ] Resolution Center reply posted (§5), video + notes attached, **then** build 51 submitted
+      against the same submission
+- [ ] Archive cut from `32f82bb` or later — `CURRENT_PROJECT_VERSION = 51` in both configs
+
+Not gating this submission, but do them next: deploy `origin/dev` to prod (kills the stale pay wire
+behind all 57 build-50 downgrades), then the notebook/receipts/attachments backends.

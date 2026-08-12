@@ -869,7 +869,7 @@
 "home_pending_cash_other" = "%d cash payments awaiting confirmation";
 "auth_welcome_value" = "Track debts and split expenses with people you trust.";
 "auth_get_started" = "Get Started";
-"auth_myid_details_rationale" = "Qarz-Qurs sends these details to its server and MyID to begin verification. MyID matches them, then asks for a short face scan.";
+"auth_myid_details_rationale" = "Verification is optional — your own notebook works without it. It is required by Uzbek law (AML Law 660-II; Central Bank Reg. 3322) only for legally binding agreements and payments with another person. Qarz-Qurs sends these details to its server and MyID to begin verification. MyID matches them, then asks for a short face scan.";
 "auth_myid_waiting_title" = "Preparing verification…";
 "auth_myid_problem_title" = "Couldn’t continue";
 "auth_myid_problem_subtitle" = "Your progress is saved. Try again when you’re ready.";
