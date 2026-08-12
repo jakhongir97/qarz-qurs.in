@@ -21,10 +21,12 @@ struct APIEndpoints {
     private static let productionBaseURL = "https://qarz-qurs.uz/api"
 
     /// The hard ceiling `/me/balances` enforces on its own `limit`
-    /// (`min((int) ($filters['limit'] ?? 100), 200)`). Screens need this value
-    /// because it is also the point at which the list silently stops: a response
-    /// holding exactly this many rows may or may not be the whole ledger, and the
-    /// endpoint offers nothing that says which.
+    /// (`min((int) ($filters['limit'] ?? 100), 200)`). Per-PAGE since §12.5:
+    /// the `before_id` keyset cursor (backend §14) pages past it on a server
+    /// that supports the cursor, so a capped response is a page boundary, not
+    /// a wall. Against the pre-cursor server the parameter is ignored and the
+    /// cap is still where the list silently stops — the truncation banner
+    /// survives exactly for that case.
     static let meBalancesMaxLimit = 200
 
     static var allowsInsecureNetworking: Bool {

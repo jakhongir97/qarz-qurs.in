@@ -315,12 +315,13 @@ class ActivityViewModel: ObservableObject {
         if requestedPage > 1, appendedCount == 0 {
             hasMore = false
         }
-        // A page that came back exactly at the server's ceiling was cut, not
-        // exhausted. Paging past it is pointless — the endpoint ignores `page`, so
-        // the next call returns the same rows — but the count on screen must stop
-        // claiming to be the whole ledger.
+        // A page at the server's ceiling was cut, not exhausted. Since §12.5
+        // the client PAGES past it with `before_id`, so the cut keeps hasMore
+        // true and the next scroll asks for older rows. The truncation footnote
+        // survives only for the pre-cursor server, whose repeated identical
+        // page ends the walk via `appendedCount == 0` above — at which point
+        // the ledger really was cut and the "+" chips must keep saying so.
         if incomingItems.count >= Self.serverRowCapPerDirection {
-            hasMore = false
             isTruncated = true
         }
 
@@ -344,6 +345,14 @@ class ActivityViewModel: ObservableObject {
         }
     }
 
+    /// §12.5: the keyset cursor for a follow-up page — the oldest obligation
+    /// already loaded in this direction. Nil on page one.
+    private func beforeIdCursor(for type: BalanceType, page: Int) -> Int? {
+        guard page > 1 else { return nil }
+        let items = type == .pay ? payItems : receiveItems
+        return items.compactMap(\.obligationId).min()
+    }
+
     private func fetchBalancesPageResult(
         type: BalanceType,
         page: Int,
@@ -351,8 +360,16 @@ class ActivityViewModel: ObservableObject {
         forceRefresh: Bool
     ) async -> Result<MeBalancesData, Error> {
         do {
+            // §12.5 / backend §14: `before_id` pages past the 200-row ceiling on
+            // a server that supports it; the old server ignores the parameter
+            // and returns the same first page, whose rows appendUnique drops —
+            // one wasted call, then `appendedCount == 0` ends the paging.
             let response: APIResponse<MeBalancesData> = try await apiClient.request(
-                .meBalances(type: type, page: page, perPage: perPage)
+                .meBalances(
+                    type: type,
+                    limit: APIEndpoints.meBalancesMaxLimit,
+                    beforeId: beforeIdCursor(for: type, page: page)
+                )
             )
             return .success(response.data)
         } catch {
