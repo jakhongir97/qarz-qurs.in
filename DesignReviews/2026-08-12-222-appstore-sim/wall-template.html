@@ -1,0 +1,232 @@
+<title>Qarz-Qurs — 222-persona App Store wall (synthetic)</title>
+<style>
+:root{
+  --paper:#FAF9F6; --surface:#FFFFFF; --ink:#20221F; --muted:#6E6A61; --line:#E4E1D8;
+  --gold:#C8922A; --blue:#33608C; --danger:#A63B2A; --danger-bg:#F7ECE8;
+  --chipbg:#F0EEE7; --shadow:0 1px 2px rgba(32,34,31,.06),0 4px 14px rgba(32,34,31,.05);
+}
+@media (prefers-color-scheme: dark){:root{
+  --paper:#17181A; --surface:#1F2124; --ink:#E7E4DD; --muted:#9A968C; --line:#33352F;
+  --gold:#D9A63D; --blue:#7FA7CF; --danger:#D06B57; --danger-bg:#33221E;
+  --chipbg:#282A26; --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);
+}}
+:root[data-theme="light"]{
+  --paper:#FAF9F6; --surface:#FFFFFF; --ink:#20221F; --muted:#6E6A61; --line:#E4E1D8;
+  --gold:#C8922A; --blue:#33608C; --danger:#A63B2A; --danger-bg:#F7ECE8;
+  --chipbg:#F0EEE7; --shadow:0 1px 2px rgba(32,34,31,.06),0 4px 14px rgba(32,34,31,.05);
+}
+:root[data-theme="dark"]{
+  --paper:#17181A; --surface:#1F2124; --ink:#E7E4DD; --muted:#9A968C; --line:#33352F;
+  --gold:#D9A63D; --blue:#7FA7CF; --danger:#D06B57; --danger-bg:#33221E;
+  --chipbg:#282A26; --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased}
+.mono{font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.serif{font-family:ui-serif,"New York",Georgia,"Times New Roman",serif}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+
+.disclaimer{background:var(--ink);color:var(--paper);text-align:center;
+  font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;padding:9px 16px}
+.disclaimer b{color:var(--gold)}
+
+header{padding:44px 0 8px}
+.kicker{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:ui-serif,"New York",Georgia,serif;font-size:clamp(26px,4vw,40px);
+  line-height:1.15;margin:.35em 0 .2em;text-wrap:balance;font-weight:600}
+.sub{color:var(--muted);max-width:68ch;margin:0}
+
+.verdict{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:30px 0 0}
+@media(max-width:760px){.verdict{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;
+  padding:22px 24px;box-shadow:var(--shadow)}
+.panel .lbl{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.bignum{font-family:ui-serif,"New York",Georgia,serif;font-size:64px;line-height:1;font-weight:600}
+.starrow{color:var(--gold);font-size:22px;letter-spacing:2px}
+.starrow .off{color:var(--line)}
+.of{color:var(--muted);font-size:14px}
+.dist{margin-top:14px;display:grid;gap:5px}
+.drow{display:grid;grid-template-columns:2.2em 1fr 3.6em;align-items:center;gap:10px;font-size:13px}
+.drow .bar{height:9px;border-radius:4px;background:var(--chipbg);overflow:hidden}
+.drow .bar i{display:block;height:100%;background:var(--gold);border-radius:4px}
+.drow .n{color:var(--muted);text-align:right}
+.delta{font-size:14px;color:var(--muted);margin-top:10px}
+.delta b.down{color:var(--danger)}
+
+.gap{margin:20px 0 0;background:var(--danger-bg);border:1px solid var(--danger);
+  border-radius:10px;padding:18px 22px}
+.gap h2{margin:0 0 6px;font-family:ui-serif,"New York",Georgia,serif;font-size:19px;color:var(--danger)}
+.gap p{margin:0;max-width:95ch;font-size:14.5px}
+
+.cohorts{margin:34px 0 0}
+h2.sec{font-family:ui-serif,"New York",Georgia,serif;font-size:22px;margin:0 0 12px;font-weight:600}
+.tblwrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:560px}
+th,td{padding:8px 14px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{border-top:0;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+td.neg{color:var(--danger)} td.pos{color:var(--blue)}
+
+.filters{position:sticky;top:0;z-index:5;background:var(--paper);
+  padding:14px 0 12px;margin-top:36px;border-bottom:1px solid var(--line);
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:999px;padding:5px 13px;font-size:13px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.count{margin-left:auto;font-size:13px;color:var(--muted)}
+select{border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:8px;padding:5px 8px;font-size:13px}
+
+.wall{columns:3 340px;column-gap:18px;padding:22px 0 60px}
+.card{break-inside:avoid;background:var(--surface);border:1px solid var(--line);
+  border-radius:10px;padding:16px 18px 13px;margin:0 0 18px;box-shadow:var(--shadow)}
+.card .stars{color:var(--gold);font-size:15px;letter-spacing:1.5px}
+.card .stars .off{color:var(--line)}
+.card h3{margin:7px 0 6px;font-size:16px;line-height:1.3;font-weight:650}
+.card .body{margin:0;font-size:14.5px;white-space:pre-line}
+.card .en{margin:9px 0 0;font-size:13px;color:var(--muted);border-top:1px dashed var(--line);
+  padding-top:8px;white-space:pre-line}
+.card .en b{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
+.meta{margin-top:10px;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tag{background:var(--chipbg);border-radius:5px;padding:1.5px 7px}
+.tag.silent{border:1px dashed var(--muted)}
+.tag.mv-down{color:var(--danger)} .tag.mv-up{color:var(--blue)}
+footer{padding:0 0 48px;color:var(--muted);font-size:13px;max-width:80ch}
+@media(prefers-reduced-motion:no-preference){.card{transition:transform .15s}.card:hover{transform:translateY(-2px)}}
+</style>
+
+<div class="disclaimer"><b>Synthetic pre-mortem</b> — all 222 reviewers, ratings and reviews are fictional composites generated against a code-verified behaviour ledger. Not real user research.</div>
+
+<div class="wrap">
+<header>
+  <div class="kicker mono">Qarz-Qurs · 1.0.0 (build 50) · simulated Uzbekistan App Store · month 1 after a 2026-08-12 launch</div>
+  <h1>The listing shows 1.8★ — and every star it lost since July traces to one deploy gap</h1>
+  <p class="sub">The same 222-person panel as the July 31 simulation re-rated the launch build at iOS HEAD <span class="mono">e1793bd</span> against the backend <em>as deployed today</em>. 100 of them would organically post. All numbers computed by <span class="mono">aggregate.py</span> — never by a model.</p>
+</header>
+
+<div class="verdict">
+  <div class="panel">
+    <div class="lbl">What the App Store listing shows · organic reviews only</div>
+    <span class="bignum serif">1.8</span>
+    <span class="starrow" aria-hidden="true">★★<span class="off">★★★</span></span>
+    <div class="of mono">100 ratings · 55 arrive in launch week</div>
+    <div class="dist" id="dist-posted"></div>
+  </div>
+  <div class="panel">
+    <div class="lbl">The panel's true rating · all 222</div>
+    <span class="bignum serif">1.86</span>
+    <div class="of mono">July month-1: 2.18 · movement 11 up / 154 flat / 57 down</div>
+    <div class="dist" id="dist-all"></div>
+    <p class="delta">Deploy-gap counterfactual (57 down-movers keep July stars): <b>2.23</b> — <b class="down">the gap alone costs −0.37★</b></p>
+  </div>
+</div>
+
+<div class="gap">
+  <h2>The client shipped ahead of the server</h2>
+  <p>Build 50 implements the 2026-08-11 backend contract; production still runs the 2026-08-07 deploy. On today's prod, <b>recording a cash repayment errors every time</b> (96 personas hit it) and the new debt/expense Agreement screens 404. All 57 downgrades — including every July 4–5★ settlement-loop user — carry this single finding. <b>Deploy the backend before submitting build 50.</b></p>
+</div>
+
+<section class="cohorts">
+  <h2 class="sec serif">Cohort movement — July's best fell hardest</h2>
+  <div class="tblwrap"><table class="mono" id="cohort-table">
+    <thead><tr><th>Cohort</th><th>n</th><th>July</th><th>Now</th><th>Δ</th><th>Posted</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+
+<div class="filters" role="toolbar" aria-label="Review filters">
+  <button class="chip" data-f="posted" aria-pressed="true">Posted only</button>
+  <span aria-hidden="true" style="color:var(--line)">|</span>
+  <button class="chip" data-star="1" aria-pressed="false">1★</button>
+  <button class="chip" data-star="2" aria-pressed="false">2★</button>
+  <button class="chip" data-star="3" aria-pressed="false">3★</button>
+  <button class="chip" data-star="4" aria-pressed="false">4★</button>
+  <button class="chip" data-star="5" aria-pressed="false">5★</button>
+  <span aria-hidden="true" style="color:var(--line)">|</span>
+  <button class="chip" data-loc="uz-Latn" aria-pressed="false">O‘zbekcha</button>
+  <button class="chip" data-loc="uz-Cyrl" aria-pressed="false">Ўзбекча</button>
+  <button class="chip" data-loc="ru" aria-pressed="false">Русский</button>
+  <button class="chip" data-loc="en" aria-pressed="false">English</button>
+  <select id="cohort-sel" aria-label="Cohort"><option value="">All cohorts</option></select>
+  <span class="count mono" id="count"></span>
+</div>
+
+<div class="wall" id="wall"></div>
+
+<footer>
+  Full study: <span class="mono">DesignReviews/2026-08-12-222-appstore-rate-review.md</span> — method (6 readers → 6 adversarial skeptics → 12 cohorts), the 90-ruling verified ledger, per-persona TSVs and the deploy-gap analysis. Panel identity machine-joined against the 2026-07-31 run, id by id.
+</footer>
+</div>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const COHORTS = [
+ ["11-proof-sharia","Proof & sharia",18,1.94,2.22,8],["09-students","Students",18,2.33,2.17,6],
+ ["01-mahalla-toy","Mahalla & toʻy",19,2.21,2.11,9],["05-household-rent","Household & rent",18,2.50,2.00,7],
+ ["03-family-loans","Family loans",19,2.68,1.89,9],["08-migrant-currency","Migrant & currency",19,2.42,1.89,7],
+ ["06-workplace","Workplace",19,2.11,1.79,8],["07-freelance-receivables","Freelancers",18,2.33,1.78,7],
+ ["04-friends-outings","Friends & trips",18,1.94,1.72,10],["12-access-rural","Access & rural",18,1.72,1.67,9],
+ ["10-bozor-traders","Bozor traders",19,2.16,1.63,10],["02-dokon-daftar","Doʻkon nasiya",19,1.79,1.42,10]];
+
+function dist(el, counts, total){
+  const max = Math.max(...counts);
+  el.innerHTML = [5,4,3,2,1].map(s=>{
+    const n = counts[s-1];
+    return `<div class="drow mono"><span>${s}★</span><span class="bar"><i style="width:${100*n/max}%"></i></span><span class="n">${n} · ${Math.round(1000*n/total)/10}%</span></div>`;
+  }).join('');
+}
+dist(document.getElementById('dist-posted'), [47,35,11,5,2], 100);
+dist(document.getElementById('dist-all'), [86,92,36,6,2], 222);
+
+const tb = document.querySelector('#cohort-table tbody');
+tb.innerHTML = COHORTS.map(c=>{
+  const d = c[4]-c[3], cls = d < -0.005 ? 'neg' : (d > 0.005 ? 'pos' : '');
+  return `<tr><td>${c[1]}</td><td>${c[2]}</td><td>${c[3].toFixed(2)}</td><td>${c[4].toFixed(2)}</td><td class="${cls}">${d>=0?'+':''}${d.toFixed(2)}</td><td>${c[5]}</td></tr>`;
+}).join('');
+const sel = document.getElementById('cohort-sel');
+COHORTS.slice().sort((a,b)=>a[0]<b[0]?-1:1).forEach(c=>{ const o=document.createElement('option'); o.value=c[0]; o.textContent=c[1]; sel.appendChild(o); });
+
+const LOCNAME = {'uz-Latn':'uz','uz-Cyrl':'уз','ru':'ru','en':'en'};
+const state = { posted:true, stars:new Set(), locs:new Set(), cohort:'' };
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function card(r){
+  const stars = '★'.repeat(r.stars) + `<span class="off">${'★'.repeat(5-r.stars)}</span>`;
+  const mv = r.stars===r.prior ? '' :
+    (r.stars>r.prior ? `<span class="tag mv-up">↑ ${r.prior}→${r.stars} vs July</span>`
+                     : `<span class="tag mv-down">↓ ${r.prior}→${r.stars} vs July</span>`);
+  const en = r.loc==='en' ? '' : `<p class="en"><b>EN</b> ${r.et&&r.et!==r.ot?esc(r.et)+' — ':''}${esc(r.eb)}</p>`;
+  return `<article class="card">
+    <div class="stars" aria-label="${r.stars} of 5 stars">${stars}</div>
+    <h3>${esc(r.ot)}</h3>
+    <p class="body">${esc(r.ob)}</p>${en}
+    <div class="meta mono"><span>${esc(r.name)}, ${r.age}</span><span>·</span><span>${esc(r.occ.split(',')[0])}</span>
+      <span class="tag">${r.cname}</span><span class="tag">day ${r.day}</span><span class="tag">${LOCNAME[r.loc]||r.loc}</span>
+      ${mv}${r.posted?'':'<span class="tag silent">would not post</span>'}</div>
+  </article>`;
+}
+function render(){
+  const rs = DATA.filter(r =>
+    (!state.posted || r.posted) &&
+    (state.stars.size===0 || state.stars.has(r.stars)) &&
+    (state.locs.size===0 || state.locs.has(r.loc)) &&
+    (!state.cohort || r.cohort===state.cohort));
+  document.getElementById('wall').innerHTML = rs.map(card).join('') ||
+    '<p style="color:var(--muted)">No reviews match these filters.</p>';
+  document.getElementById('count').textContent = `${rs.length} of ${DATA.length} reviews`;
+}
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{
+  const on = b.getAttribute('aria-pressed')!=='true';
+  b.setAttribute('aria-pressed', String(on));
+  if (b.dataset.f==='posted') state.posted = on;
+  if (b.dataset.star){ const v=+b.dataset.star; on?state.stars.add(v):state.stars.delete(v); }
+  if (b.dataset.loc){ on?state.locs.add(b.dataset.loc):state.locs.delete(b.dataset.loc); }
+  render();
+}));
+sel.addEventListener('change',()=>{ state.cohort = sel.value; render(); });
+render();
+</script>

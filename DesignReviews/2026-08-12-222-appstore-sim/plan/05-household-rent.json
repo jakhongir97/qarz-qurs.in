@@ -1,0 +1,182 @@
+[
+  {
+    "id": "05-household-rent-01",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "FIT-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 restores the Sevara-records/she-confirms settlement the wire drift killed, returning her July 3 with splits now automatic on top; p1: P1.2 gives the collector her own receive action, P1.1 puts Gulbahor and landlord Odil aka in as placeholders and P1.4 kills the monthly retype — the pinned Telegram note can retire; p2: no lift — Odil aka's Nokia button phone can never web-accept and ACT-2 still loses June ('Iyun toʻlanganini qayerdan koʻraman?'), holding her at 4."
+  },
+  {
+    "id": "05-household-rent-02",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "Please fix it, if it works like before I will give 5 stars.",
+    "s_now": 2,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the record-cash-then-creditor-confirms loop that was her entire July 5-star ('finally I can prove I paid') — her stated bargain is honored verbatim; EFF-01 and DUE-1 never stopped her giving 5 in July."
+  },
+  {
+    "id": "05-household-rent-03",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-2", "ONB-5"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: P0.5 fixes the English consent text she named, but skip still sits behind the passport form and the unverified shell still holds nothing — the double-churner stays put; p1: P1.7 (skip before the passport form) plus P1.1 (record with no MyID) remove her exact objection — 'it's a notebook, not a bank' — and she has a nagging flatmate to pull her back; capped at 3 because she never wanted the app and cash-out-loud suits her."
+  },
+  {
+    "id": "05-household-rent-04",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NO-PHOTO", "FIT-01"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 un-cancels the split+note fixes his September 3 already credited — Dilnoza's repayment records again; p1: P1.5 attaches the kvitansiya (the whole reason the 'Uy' Telegram group exists), P1.2 lets him record receiving cash at family lunches, P1.1 holds Bekzod and Otabek as placeholders and P1.6 nags about the 10th — but two of three siblings stay one-sided; p2: P2.2 reaches Bekzod's Redmi and P2.3/P2.1 reach Otabek's +7 in Moscow — all three siblings two-sided, his archetype scenario fully served."
+  },
+  {
+    "id": "05-household-rent-05",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "ACT-2", "PUSH-LANG"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 lets her record handing her brother the money again — showing as a debtor after paying was exactly the humiliation she came to escape — and P0.2 fixes the 'Unknown date' she named; back to her July 4. No further lift: ACT-2 still swallows May and pushes stay English (the trap that cost her the accept flow in July), and no phase touches either."
+  },
+  {
+    "id": "05-household-rent-06",
+    "binding_walls": ["FLOW-01", "FIT-01", "ACT-2"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: no move — the restored wire only revives the tenant-does-it path whose backwards choreography he already rejected, and he churned over the missing received button; p1: P1.2 is literally his review title ('Still no received button'), P1.1 puts MyID-refusing Nodira in as a placeholder so both flats are finally on one page, P1.4 stops retyping 3 500 000 — but ACT-2 still makes a paid June vanish, which is the notebook's one unbeatable virtue, so 4 is his ceiling; p2: web-accept could reach Nodira two-sided but changes nothing he still complains about."
+  },
+  {
+    "id": "05-household-rent-07",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-20", "PUSH-LANG"],
+    "bargain": "It was 4 stars, now it is 2 — the client shipped before the server (deploy the backend it was built against and the 4 comes back).",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 fixes both walls he diagnosed precisely (pay wire + agreement 404) and P0.2 fixes 'Unknown date' — his own 'was 4 stars' is restored; p1: repeat-last and the offline cache clear minuses 1 and 5 of his numbered list, but PAY-20 still makes him 'lie in my own ledger' about Uzcard transfers and pushes stay English; p2: Android finally reaches Kamila's S23, yet the same two named minuses stand — the engineer who enumerates defects holds at 4."
+  },
+  {
+    "id": "05-household-rent-08",
+    "binding_walls": ["PAY-B1", "NEW-PAY-WIRE-DRIFT", "GRP-1"],
+    "bargain": null,
+    "s_now": 4,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: flat — restoring the wire only turns the error back into July's PAY-B1 silence; group cash confirmation still renders nothing, so Telegram still closes the loop; p1: P1.2's receiver-side record finally closes the group cash loop that was his only functional gap ('we still say I-gave-it in Telegram'), P1.4 ends the monthly retype — documented delight ('zoʻr ish', posts, recommends, was 5 at July day-7) earns the 5 despite the un-removable Sherzod (GRP-1 is never fixed, but he tolerated it at 4 even with settlement dead)."
+  },
+  {
+    "id": "05-household-rent-09",
+    "binding_walls": ["FIT-01", "DEBT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 4,
+    "why": "p1: no move — he pre-rejected exactly what P1.1 offers ('for one person it's of no use at all'; 'what do I need an empty app for, just for myself'), and his disputed 60/40 split needs Aliqul's assent, not a solo note; p2: P2.2/P2.1 reach Aliqul's Samsung A24, the single wall his whole rating stands on — the contested split becomes a served two-sided ledger, and P1.3's cache finally makes the plant basement readable; 4 for a blunt pragmatist with no delight narrative."
+  },
+  {
+    "id": "05-household-rent-10",
+    "binding_walls": ["FIT-GATE-1", "FIT-01", "DEBT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.7's phone-only tier removes Anvar's terminal face-scan wall — both brothers installed willingly the same evening in July and only the gate broke them ('installing turned out not to be enough'), so the informal two-sided gas ledger they actually wanted now exists via P1.1's claim path, with P1.2 covering their cash settles; 4, not 5 — the shed wall worked for eleven years and nothing in his narrative promises delight."
+  },
+  {
+    "id": "05-household-rent-11",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "EFF-01", "DUE-1"],
+    "bargain": "If they fix it, 4-5 stars again — and from July: if there were a 'same as last month' button I'd give five stars.",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 fixes the month-end settle that left the debt hanging open — her stated 'fix it, 4-5 again'; p1: P1.4 is her named five-star condition verbatim, P1.6 finally reminds both of them about the 5th, and P1.3's write queue kills the one-minute stalled-radio spinner (NET-N1) — every friction in her TSV row is gone and her own July words set the price at five."
+  },
+  {
+    "id": "05-household-rent-12",
+    "binding_walls": ["DEBT-13", "NEW-HANDSHAKE", "FIT-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "no phase moves her — she churned over register, not mechanics: 'between husband and wife, just writing the word debt starts an argument'. P1.1's unconfirmed one-sided entries would soften the accept-your-own-IOU choreography she found absurd, but the product still frames a spouse's contribution as qarz, she said 'I am not coming back', and her real need (a private record nobody else sees) is already served by a Notes entry."
+  },
+  {
+    "id": "05-household-rent-13",
+    "binding_walls": ["FIT-01", "DEBT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 4,
+    "why": "p1: no move — 'for me alone a notebook is enough' pre-rejects the placeholder daftar, and P1.6's remind-them works only on confirmed debts his Android brothers cannot hold; p2: P2.2 puts the app on Ravshan's Redmi and Doston's Infinix — the wall his review title names ('Where is Android?') — and the reminder button finally does his five years of asking twice; 4 for a terse two-time 1-star skeptic, no delight on record."
+  },
+  {
+    "id": "05-household-rent-14",
+    "binding_walls": ["FIT-GATE-1", "FIT-GATE-2", "FIT-01"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p1: P1.7 removes the scan her scratched 7 MP camera can never pass — 'if you are not verified there is nothing inside' stops being true, and the fridge exercise book fits in the phone-only daftar; 3 while she still squints at Latin-script Uzbek and Muattar's Android keeps the internet money one-sided; p2: P2.4's Cyrillic Uzbek is her actual script and P2.2/P2.1 reach Muattar — her small monthly collections become fully workable."
+  },
+  {
+    "id": "05-household-rent-15",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "EDIT-1", "NET-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 restores the Sanjar-records/he-confirms loop that carried his July 3; p1: P1.2 lets the landlord record receiving the rent himself, P1.3 makes the no-signal stockroom readable at last, P1.5 holds the kvitansiya and meter readings, P1.4 ends the retyping — but EDIT-1 keeps the immortal 19 000 000 on the books, the exact reason he keeps the delivery pad ('qogʻozni oʻchirib boʻladi'), capping him at 4 through P2."
+  },
+  {
+    "id": "05-household-rent-16",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-B1", "FIT-GATE-1"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: flat — the wire fix returns her to July's PAY-B1 world where Feruza still has no confirm card in the group thread, so settling stays in Telegram; p1: P1.2's receive-half closes the kitchen-fund loop ('settling up is back in Telegram' dies), P1.4 stops the monthly retype, and P1.7 lets passport-refusing Shahnoza join the flat informally — the split fix already made her the cohort's one riser who posts delight, and with settlement working her whole seasonal-flat-plus-kitchen-fund scenario is served."
+  },
+  {
+    "id": "05-household-rent-17",
+    "binding_walls": ["LOC-KAA", "LOC-CYR", "FIT-GATE-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 3,
+    "why": "p1: no move — P1.7 removes the old-passport wall but she still cannot read the app at all (no Karakalpak, no Cyrillic, 'the Russian is hard too'), and language is the first friction she names; p2: P2.4's Karakalpak and Cyrillic plus the phone-only tier remove every wall in her review, and P2.2/P2.1 could reach Qurbanbay — but settling the water money at the gate genuinely suits her ('that is easier'), so the removed walls justify 3 and no more."
+  },
+  {
+    "id": "05-household-rent-18",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-20", "ACT-2"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 restores even the cash-workaround she was grudgingly using and P0.2 fixes 'Unknown date' — back to her July 3; p1: P1.2 lets the creditor sister record receipt herself instead of making Mahliyo enter the untruth, P1.6 covers the landlord's 3rd, P1.4 the retyping — but PAY-20 still makes every Click transfer 'a lie in my own debt ledger' and ACT-2 still erases settled months ('a ledger with no history is not a ledger'), the two bank-instinct offenses no phase touches, so the draft never becomes her 5."
+  }
+]

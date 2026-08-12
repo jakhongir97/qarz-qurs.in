@@ -1,0 +1,182 @@
+[
+  {
+    "id": "04-friends-outings-01",
+    "binding_walls": ["FLOW-01", "NEW-PAY-WIRE-DRIFT", "EFF-03"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0 flat: P0.1 only revives the payer-side workaround he already rated 2 in July while FLOW-01 still blocks him; p1: P1.2 finally lets the one who always pays record the cash he is handed, P1.6 remind + P1.8 chat replace the Telegram nag and P0.2 killed the 'Noma'lum sana' he screenshotted — every named friction gone, and the July synthesis names him the natural evangelist once the creditor side works."
+  },
+  {
+    "id": "04-friends-outings-02",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "CHAT-1", "ACCEPT-1"],
+    "bargain": "In July paying Kamila back worked; now it does not — restore the repayment loop",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 restores the pair settle loop that carried her July 3 (her drop 3->2 is attributed entirely to the wire drift); p1: P1.8 gives the chat a sentence and the whole debtor loop she likes now closes — capped at 4 because her own July split was '4 for two-person chats, 1 for groups' and the in-app group accept route (ACCEPT-1) is in no phase."
+  },
+  {
+    "id": "04-friends-outings-03",
+    "binding_walls": ["BUNDLE-1", "EDIT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 1,
+    "why": "no movement: he churned over silently eaten money (BUNDLE-1) and no-edit-no-void (EDIT-1), neither of which appears in any phase; 'in a money app this cannot happen' is a verdict, he runs his own Telegram bot and does not retry."
+  },
+  {
+    "id": "04-friends-outings-04",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "Fix paying and I will give 5",
+    "s_now": 3,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores her pay->he-confirms->it-clears loop and she stated her exact price ('to'lashni tuzatsalar 5 qo'yaman'); P0.2 also answers her July review's only other ask (ACT-1 'Unknown date'); she blames the iPhone 8 slowness on her phone, never the app — the July 5-star fan returns."
+  },
+  {
+    "id": "04-friends-outings-05",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NEW-AGREEMENT-PROD-404", "NET-1"],
+    "bargain": "Ship the backend and this is a 4",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 ships exactly what he asked for (Pay, Forgive, Agreement all live) and his stated price is 4; capped there through p1/p2 because his July 5-condition was 'fix groups' — NET-1 ('same maths, two answers') and PERF-1 (15s group cold-open) survive every phase."
+  },
+  {
+    "id": "04-friends-outings-06",
+    "binding_walls": ["NET-01", "NET-N1", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0 flat: the wire fix helps but his cap is the Chirchiq road — 'with no internet nothing shows at all'; p1: P1.3 offline cache makes the ledger readable in the underpass and queues writes instead of the 60s spin, P1.1 lets him finally write the four passengers who will never install, P1.2 records cash received — the glovebox daftar loses for the first time; capped at 4 by temperament (his benchmark 'always works' and he rates grudgingly)."
+  },
+  {
+    "id": "04-friends-outings-07",
+    "binding_walls": ["DEBT-1", "GRP-1", "FIT-04"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 3,
+    "why": "p1: P1.1 finally gives the 'just type a name' he demanded for the nine unregistered guests, ending the two-ledger split; p2: P2.1 makes the invite real — the nine can view and confirm by SMS link; capped at 3 forever because his 1-star headline — the stranger he cannot remove from the bachelor-party group, which he also cannot rename (GRP-1/GRP-REMOVE) — is in no phase."
+  },
+  {
+    "id": "04-friends-outings-08",
+    "binding_walls": ["FIT-GATE-1", "NEW-SKIP-NEEDS-PASSPORT"],
+    "bargain": "A passport and a face scan is too much for a teachers' lunch notebook",
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0 flat: P0.5/P0.6 translate documents but the gate she refused still stands; p1: P1.7 skip-before-passport plus the P1.1 daftar is exactly the lunch notebook without passport or face scan she asked for, and she is the proven retrier when a named wall falls; p2: P2.4 Cyrillic Uzbek (her documented preference) and P2.1 letting the other five teachers confirm by link make the staffroom notebook fully shared — 'the idea is good' twice over finally lands."
+  },
+  {
+    "id": "04-friends-outings-09",
+    "binding_walls": ["FLOW-01", "DUE-1", "EFF-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 revives the payer-records workaround he coached colleagues through, restoring his July 3; p1: P1.2 lets him record roadside cash himself (his #1), P1.6 nudges the colleague who never records, P1.4 kills retyping the same fortnightly trip, and P1.1 covers the Samsung colleague; capped at 4 — the detached 'Alisher ga' suffix (LOC-N5) that irritates the professional guide disproportionately is never fixed."
+  },
+  {
+    "id": "04-friends-outings-10",
+    "binding_walls": ["PAY-20", "GRP-4", "NO-PHOTO"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "no movement: her circle carries no cash and no phase adds Click/Payme rails (PAY-20), and the legal framing that 'reads as an accusation' between friends (GRP-4) survives every phase for two-sided flows; P1.5 photos fix her tertiary gripe only — a twice-deleted 'great design, wrong product for us' does not reopen for that."
+  },
+  {
+    "id": "04-friends-outings-11",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "DEBT-1", "CHAT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 lets the choyxona debts he successfully records finally close — one of his two stated caps; p1: P1.1 covers the three friends not in the app and P1.8 adds the missing word in the chat; capped at 4 — his circle settles out loud in cash within days, he installed because one friend did, and nothing in his words supports delight."
+  },
+  {
+    "id": "04-friends-outings-12",
+    "binding_walls": ["ONB-2", "ONB-11", "FIT-01"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 1,
+    "why": "no movement: his named wall (ONB-2) is already fixed but zero of four friends installed so nobody prompts the retry he explicitly declined, and 'nobody writes down 20,000' is a fit floor no phase touches — even the P1.1 daftar and P2.2 Android don't make a 20,000-som round worth recording to him."
+  },
+  {
+    "id": "04-friends-outings-13",
+    "binding_walls": ["FIT-02", "FIT-GATE-1", "DEBT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "p1: P1.7 drops the passport/face gate her husband vetoed, so a no-biometrics record becomes possible at all; capped at 2 permanently — FIT-02 (a shared pot with a target) is in no phase, and a gap modelled as nine one-way debts to one woman is the exact shape she rejected ('umumiy qozon degan narsa yo'q'), with seven of nine on Android making even P2.2 arrive into the wrong product."
+  },
+  {
+    "id": "04-friends-outings-14",
+    "binding_walls": ["ONB-10", "NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-2"],
+    "bargain": "Should I go and get a biometric passport to write down petrol money? — let him in without one",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.7 puts Skip before the passport form his old booklet can never satisfy and the phone-only tier now holds a real ledger — plus P1.1 for the five colleagues, P1.4 for the identical 40,000 every rotation, and P1.3 offline for a plant site with no signal; capped at 4 — ONB-10 (old-passport format) has no fix in any phase, so verified two-sided flows stay closed to him and WhatsApp remains a fine fallback."
+  },
+  {
+    "id": "04-friends-outings-15",
+    "binding_walls": ["NO-PHOTO", "CHAT-1", "EFF-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.5 receipt photos, P1.8 a chat that can finally carry a sentence, and P1.4 duplicate-a-trip remove the three walls she reopened the app to check for (P1.1 also covers the Nukus MyID-refuser); capped at 4 — EFF-02 (importing her old list) is in no phase and 'Telegram with screenshots' remains her benchmark for a coordination tool she judges professionally."
+  },
+  {
+    "id": "04-friends-outings-16",
+    "binding_walls": ["DEBT-1", "FIT-04", "DEBT-20"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p1: P1.1 gives the 'nowhere to type a name' he deleted over — the app would have held all 1,440,000 instead of 360,000, though the five unregistered stay one-sided entries; p2: P2.1 turns the dead invite button into a real link the seven can confirm through, with P1.6 reminders doing the collecting; capped at 4 — burned once on the highest-stakes amount in the cohort, and his 'why is the button there?' temperament does not produce fives."
+  },
+  {
+    "id": "04-friends-outings-17",
+    "binding_walls": ["FIT-GATE-1", "ONB-5", "LOC-KAA"],
+    "bargain": "She will not sign a face scan and biometrics for a cafe bill — and there is still no Karakalpak",
+    "s_now": 1,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.5 makes the binding text readable in Uzbek, answering her 'my neighbours would tick it blind' charge; p1: P1.7 means a cafe daftar never asks for the face scan she refused on principle, with P1.1 covering her four unregistered colleagues; p2: P2.4 ships the Karakalpak she closes every review demanding and P2.1 reaches the colleagues — every specific objection she ever named is met."
+  },
+  {
+    "id": "04-friends-outings-18",
+    "binding_walls": ["PUSH-PROMISE-DUE", "DUE-1", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": "The promised due-date reminders must actually exist, and Pay must stop erroring",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 unbreaks Pay for the plov debts and P0.3 retracts the promise he catalogued as a lie, restoring his July 3; p1: P1.6 ships the due-date reminders that are 'exactly the work I installed this for'; capped at 4 — NET-1 ('same arithmetic, two different answers', the single strangest thing in the product to him) and English pushes on a Russian phone (PUSH-LANG) survive every phase."
+  }
+]

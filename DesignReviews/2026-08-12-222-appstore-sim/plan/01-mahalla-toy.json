@@ -1,0 +1,192 @@
+[
+  {
+    "id": "01-mahalla-toy-01",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "NEW-CREDITOR-RESHUFFLE"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 lets debts close again and P0.2 dates the ledger, but FLOW-01/EFF-01 and the creditor-pick bug still keep the daftar on the desk, so he only holds; p1: P1.2 lets him write the cash he pockets on Sundays, P1.4 kills the monthly retype and P1.1 puts the 7 uninstalled men in the book; capped at 4 in every phase because NEW-CREDITOR-RESHUFFLE — the silent corruption in the exact creditor-pick feature he waited for — is in no phase of the plan."
+  },
+  {
+    "id": "01-mahalla-toy-02",
+    "binding_walls": ["FIT-01", "NET-01", "CAP-200"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 4,
+    "why": "p1: P1.1+P1.3+P1.5 finally give name-entry, offline and envelope photos, but a 300-guest table still dies at the 200-row ceiling mid-toy, so only one grudging star; p2: P2.6 lifts CAP-200 and the door table finally fits — 4, not 5, because for a professional at a door taking waves of thirty guests, ink is still faster and being seen to write is half the point."
+  },
+  {
+    "id": "01-mahalla-toy-03",
+    "binding_walls": ["FIT-GATE-1", "FIT-GATE-2", "FIT-02"],
+    "bargain": "Without the face scan there is still nothing inside — give a failed-MyID user a ledger behind the gate.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.7 phone-only tier finally puts a real ledger behind his six-times-failed face scan and P1.1 lets him record 240 households by name; capped at 3 in all later phases — FIT-02 gives hashar/janoza collections no target or progress bar, and the stamped mahalla book keeps official standing that a private app cannot replace."
+  },
+  {
+    "id": "01-mahalla-toy-04",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "DUE-1", "EFF-01"],
+    "bargain": "Let the women record payments again and actually send the due-date reminder the permission screen promises.",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the record-then-confirm loop whose breakage cost her the star (and P0.3 stops the reminder promise being a lie); p1: P1.2 receive-recording, P1.6 the exact due-date reminders she asked for, P1.4 repeat-last, and P1.1 brings the two never-installed teachers into the book — every wall she named removed, and her July staffroom delight supports the 5."
+  },
+  {
+    "id": "01-mahalla-toy-05",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "BUNDLE-1", "CHAT-1"],
+    "bargain": "Ship the backend and this is 4-5 stars (July: fix the bundle thing and it's five stars).",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: his own words — 'ship the backend and this is 4-5 stars' — P0.1 does exactly that and makes the BUNDLE-1 fix he cannot currently feel go live, plus P0.2 dates the Activity feed; p1: P1.8 gives the chat he mocked, and his standing July promise 'fix the bundle thing and it's five stars' comes due — NET-1 annoys him but he never priced it."
+  },
+  {
+    "id": "01-mahalla-toy-06",
+    "binding_walls": ["FIT-01", "DEBT-1", "NO-PHOTO"],
+    "bargain": "Let her enter her 63 shop customers without each one installing the app and scanning a face; a photo of the notebook page would seal it.",
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: nothing she named moves; p1: P1.1 is verbatim her ask — 'Zebo opa', 'Karim taksist' recorded by name with no install, no MyID, no acceptance — P1.2 writes repayments at the till, P1.5 photographs the notebook page, and the 8 gap women off the app become placeholders too; the shop daftar fully served is 100% of what she installed for."
+  },
+  {
+    "id": "01-mahalla-toy-07",
+    "binding_walls": ["FIT-02", "GRP-1", "DEBT-14"],
+    "bargain": "Give the kassa a real common-fund object and a way to remove the stranger Oybek.",
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: only ACT-1 moves, not his walls; p1: P1.4 and P1.1 make the monthly round recordable for all 20 men, worth one star; capped at 3 forever — FIT-02 (the kassa is a common fund with payouts, not 'owes-me') and GRP-1/DEBT-14 (the irremovable wrong Oybek pre-selected in every picker) appear in no phase of the plan."
+  },
+  {
+    "id": "01-mahalla-toy-08",
+    "binding_walls": ["FIT-01", "NET-01", "CAP-200"],
+    "bargain": "Give her somewhere to type a guest's name that works with no internet in the hall.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.1 supplies the guest-name field her review title demanded, P1.3 makes it work in the signal-dead hall, P1.5 keeps the envelope photos — her 180 rows just fit the cap; p2: P2.6 only adds headroom for her mother's 340-line list; 5 withheld — 'we will stay with the notebook' and the family's 15-year Excel ritual leave no room for delight."
+  },
+  {
+    "id": "01-mahalla-toy-09",
+    "binding_walls": ["FIT-GATE-1", "NEW-SKIP-NEEDS-PASSPORT", "FIT-02"],
+    "bargain": "Drop the passport and face-scan demand for hashar collection money.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p1: P1.7 removes exactly what he refused on principle — a passport form before a mosque-roof notebook — and P1.1 records the 60 households with no state check on anyone; p2: P2.4 Cyrillic Uzbek UI removes the Latin-script strain he reads only with difficulty; FIT-02 (no 6-mln target or progress) and 'a notebook is enough' temperament hold him at 4."
+  },
+  {
+    "id": "01-mahalla-toy-10",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "EFF-01"],
+    "bargain": "Let the women's payment confirmations reach her again and stop the monthly re-entry.",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the stand-over-each-woman confirm habit and P0.2 adds the dates she asked for, on top of the split fix she already thanked them for; p1: P1.2 lets her record receipts herself, P1.4 ends the monthly re-entry, P1.1 brings the nine non-app women in — the gap she had narrowed to six becomes the full fifteen, which is the whole job."
+  },
+  {
+    "id": "01-mahalla-toy-11",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-B1", "PUSH-GENERIC"],
+    "bargain": "Make handing over cash actually save, with notifications in Uzbek.",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 finally feeds the PAY-B1 confirm/dispute client fix that the wire drift was starving — his July dead-end (host can never confirm) works at last; p1: P1.8 gives him the 'men berdim, guvoh Doniyor' line he tried to type and P1.3 kills the 60-second 3G spinner; capped at 4 — pushes stay generic English ('there is a new update in your account'), and PUSH-GENERIC/PUSH-LANG are in no phase."
+  },
+  {
+    "id": "01-mahalla-toy-12",
+    "binding_walls": ["FIT-01", "DEBT-1", "FIT-04"],
+    "bargain": "Let me write a name and an amount with no MyID and I will change this to five stars.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p1: P1.1 is her stated price word for word — a name and an amount, no MyID, no acceptance — so all 40 janoza households become recordable the day she needs them, in four hours, and she pays the five stars she promised; p2: P2.1 web-accept and real invites merely add reach on top of an already-honored bargain."
+  },
+  {
+    "id": "01-mahalla-toy-13",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "EFF-01"],
+    "bargain": "'2 for now' — fix the pay button that errors for all six officers.",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 un-breaks the pay button for all six ('2 for now' resolves back to his July 3) and P0.2 removes 'Неизвестная дата'; p1: P1.2 disbands the eleven-minute queue of officers, P1.4 ends the six identical retypes, P1.6 adds the reminders he named; held at 4 in every phase by PUSH-LANG — English pushes on a Russian phone — which no phase fixes."
+  },
+  {
+    "id": "01-mahalla-toy-14",
+    "binding_walls": [],
+    "bargain": null,
+    "s_now": 5,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "no change: already 5 off the completed 180-mln toʻy, the one job the app is shaped for at 100% coverage; P1.5 photos and P1.8 chat are gravy on frictions that never outweighed the win, and nothing in any phase can subtract."
+  },
+  {
+    "id": "01-mahalla-toy-15",
+    "binding_walls": ["EDIT-1", "GRP-1"],
+    "bargain": "A money app must have a fix-it button — editing/cancel of amounts and group rename/remove.",
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "no change at any phase: her defining walls EDIT-1 (the 12 000 000-for-1 200 000 finalize typo that took three phone calls to unwind) and GRP-1 (no rename, no removing the accidental stranger) appear nowhere in the plan; ACT-1 and CHAT-1 fixes are trailing frictions that do not move her 'for a money app this is not serious' verdict."
+  },
+  {
+    "id": "01-mahalla-toy-16",
+    "binding_walls": ["FIT-GATE-1", "NEW-SKIP-NEEDS-PASSPORT", "FIT-02"],
+    "bargain": "Stop demanding a passport and a face scan for keeping the brigade's notebook.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "p1: P1.7 removes the passport-for-a-notebook demand he refused, worth exactly one star from a man who deleted the app in the changing room — but FIT-02 stands in every phase: the kassa is a 26-year common fund with payouts, and an app that can only write 'owes me personally' misdescribes it in a way he culturally will not sign; no later phase touches the fund object, so he never moves again."
+  },
+  {
+    "id": "01-mahalla-toy-17",
+    "binding_walls": ["FIT-01", "NEW-PAY-WIRE-DRIFT", "NET-N1"],
+    "bargain": "Fix payment recording and make more of her 26 relatives reachable than three.",
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the sister cash confirm but FIT-01 (3 of 26) and the Nukus dead-spots still cap her, so she holds; p1: P1.3 kills NET-N1/N2 stalls and P1.1 records the 23 absent relatives as placeholders; p2: P2.1 web-accept plus P2.2 Android reach the actual family (older, Android) and P2.4 gives her first-language Karakalpak — the toʻy scenario fully served, and her pattern of crediting every fix supports 5."
+  },
+  {
+    "id": "01-mahalla-toy-18",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NET-1", "FIT-02"],
+    "bargain": "Waiting for them to fix payments.",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 alone — 'waiting for them to fix payments' — returns the pair-chat cash confirm he praised and his July 4; p1 fixes CHAT-1 and EFF-01 but NET-1 (group triangles never cancel) and FIT-02 (the medical collection becomes nine debts owed personally to him) are in no phase, so the 'good calculator, not a kassa' verdict keeps him at 4 through p2."
+  },
+  {
+    "id": "01-mahalla-toy-19",
+    "binding_walls": ["ONB-10", "NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-1"],
+    "bargain": "Let an old-style paper passport holder in — skip must not sit behind a new-format passport form.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.7 puts Skip before the passport form — the exact gate his 1994 paper passport can never pass — and P1.1 holds the 35-household janoza list one-sided, which is all he ever does; capped at 3 in all phases: FIT-02 stands, the grandson mediates every tap, and 'let the grandchildren use it' temperament allows no more."
+  }
+]

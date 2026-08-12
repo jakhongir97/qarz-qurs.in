@@ -1,0 +1,542 @@
+[
+ {
+  "area": "auth-onboarding",
+  "code": "AUTH-GATE",
+  "ruling": "FIXED",
+  "note": "A real person in Uzbekistan can now sign in on the store build: they type their number, a real SMS code arrives via Eskiz, the code is accepted, and they end up inside the app — with the face-scan step skippable. The one unprovable link is ops: if the SMS provider password is wrong on the server, the app says \"could not send the code\" out loud rather than pretending."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-1",
+  "ruling": "FIXED",
+  "note": "Typing the correct code now simply works — the app takes it and moves on, instead of failing with a technical error no matter what you typed."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-2",
+  "ruling": "FIXED",
+  "note": "The code actually arrives by SMS on a real phone now. And if the SMS company refuses the message, the app tells you sending failed and lets you retry — it no longer locks you out waiting for a code that was never sent."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-3",
+  "ruling": "FIXED",
+  "note": "Tapping Continue on the passport step now starts the face-scan session instead of dying with an unexplained error."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-4",
+  "ruling": "FIXED",
+  "note": "Skipping the face scan now drops you into a real, working session instead of a dead shell — but a narrow one: you can look around, manage your profile and get help, while every money and chat surface shows a \"Verify with MyID\" card. See FIT-GATE-2 for the catch about when Skip appears."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-5",
+  "ruling": "PARTIAL",
+  "note": "The agreement you must tick during signup is still written in English; the difference is the app now warns you in Uzbek or Russian that the English text is the binding one, and a proper Uzbek translation of the terms exists on the website — just not on the tick screen itself. An Uzbek-only reader is still agreeing to text they cannot read."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-8",
+  "ruling": "FIXED",
+  "note": "Nothing about notifications interrupts signup any more. After you are fully signed in, a screen in your own language explains why notifications matter, and saying no there costs nothing and can be changed later — the one-shot system alert only fires if you first said yes."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-9",
+  "ruling": "FIXED",
+  "note": "The app no longer locks itself unless you turned the lock on yourself. Leaving mid-signup to find your passport and coming back lands you exactly where you were."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-11",
+  "ruling": "FIXED",
+  "note": "If the app closes while your code is on its way, reopening it lands on the phone step with your number already filled in and the button now reading \"Enter code\" instead of \"Send code\" — one tap forward and you are typing the code you already received, with no extra SMS spent and the original cooldown clock intact."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-12",
+  "ruling": "FIXED",
+  "note": "Mistyping one digit no longer erases the whole code — you fix the one digit and it resubmits. The field only clears in the one case where the code is genuinely dead (five wrong tries) and the app says so."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-13",
+  "ruling": "FIXED",
+  "note": "Tapping back on the passport step now asks \"Start over?\" and tells you plainly it will cost another SMS — you can say no and stay put, instead of being silently thrown to the start and assuming the app lost your progress."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "ONB-15",
+  "ruling": "FIXED",
+  "note": "When identity verification hits a dead end, the screen that says \"contact support\" now has a button that actually opens the support page in your language, right there."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "FIT-SUPPORT",
+  "ruling": "FIXED",
+  "note": "There is now a Support row in the profile, and it opens a live help page in Uzbek, Russian or English — the sentence \"contact support\" finally points at something."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "FIT-GATE-1",
+  "ruling": "PARTIAL",
+  "note": "Without MyID you can now enter the app, change language, get help and manage the account — but the shop window is still shuttered: chats, debts, balances and history are all one \"Verify with MyID\" card. Anyone who cannot or will not pass the scan still sees zero of what the app is actually for."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "FIT-GATE-2",
+  "ruling": "PARTIAL",
+  "note": "Today the phone-only tier is: settings, help pages, block list, notifications and the door to MyID — and not one som of actual ledger. You cannot open a chat, see a balance, record or accept anything, or find another user until the scan is done; every such tap raises the verify sheet or an error."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "FIT-04",
+  "ruling": "PARTIAL",
+  "note": "Inviting a friend now sends an honest message with your number in it, and when they install and sync contacts you really do find each other — but there is still no working invite link or code: the code entry screen says, truthfully, that codes are not available yet."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "NEW-SKIP-NEEDS-PASSPORT",
+  "ruling": "NEW",
+  "note": "\"Skip for now\" only appears AFTER you have typed your birth date and passport number and the app has opened a verification session — you can skip the face scan, but not the passport form. The person whose whole objection is \"why does a debt notebook need my passport?\" still cannot get in without handing it over."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "NEW-GHOST-RECORDS",
+  "ruling": "NEW",
+  "note": "A skipped-MyID user can be written into debts by verified users and will get the notifications on their phone — but tapping them leads only to a \"Verify with MyID\" card. They can neither see nor accept nor refuse what was recorded against their name until they pass the scan."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "NEW-READ-TIER-SPLIT",
+  "ruling": "NEW",
+  "note": "The backend team already built a friendlier rule — let unverified people at least look at what concerns them — but no user can feel it: the server running in production does not have it yet, and the app on the phone shows the Verify wall regardless. Until both ship, the softer policy exists only in the code repository."
+ },
+ {
+  "area": "auth-onboarding",
+  "code": "NEW-ACTIVITY-GATE-INCONSISTENT",
+  "ruling": "NEW",
+  "note": "For someone who skipped MyID, two tabs politely offer a Verify button while the Activity tab instead shows what looks like something went wrong, with a retry that always fails the same way. Same wall, but this door presents it as an error."
+ },
+ {
+  "area": "recording-debts",
+  "code": "FIT-01 / DEBT-1",
+  "ruling": "UNCHANGED",
+  "note": "You still cannot write down \"Karim, +998 90...\" the way you would in a paper daftar. The other person must install the app, pass MyID, and tap Accept before the debt counts anywhere."
+ },
+ {
+  "area": "recording-debts",
+  "code": "DEBT-DIRECTION",
+  "ruling": "FIXED",
+  "note": "Every 1:1 debt form now has a two-button choice — \"They owe me\" or \"I owe them\" — with a sentence underneath saying exactly who will end up owing whom. Both directions work on the live server."
+ },
+ {
+  "area": "recording-debts",
+  "code": "DEBT-3",
+  "ruling": "FIXED",
+  "note": "There is now a \"find people\" search: type any registered person's name or phone number — no phonebook needed — tap them, and a money chat opens."
+ },
+ {
+  "area": "recording-debts",
+  "code": "DEBT-4",
+  "ruling": "FIXED",
+  "note": "Tapping a person in a group's member list now opens a private chat with them, so \"record it with him directly\" is one tap instead of a dead end."
+ },
+ {
+  "area": "recording-debts",
+  "code": "DEBT-5 / FIT-03",
+  "ruling": "FIXED",
+  "note": "A group debt form now has a \"Creditor\" picker: any member can be named as the person the money is owed to, so the treasurer can record a month where the pot goes to someone else."
+ },
+ {
+  "area": "recording-debts",
+  "code": "DEBT-10",
+  "ruling": "FIXED",
+  "note": "Every debt — 1:1 or group — is now recorded in legal-evidence mode, and both creation forms say so in plain words before you tap Create, instead of it being discovered later in the fine print."
+ },
+ {
+  "area": "recording-debts",
+  "code": "DEBT-11",
+  "ruling": "PARTIAL",
+  "note": "The screen next to the accept button now tells you whether the money comes back, and the mode is buried in the document's machine data — but the words of the signed paper itself still never say it, so a printed agreement for a \"must be returned\" loan reads the same as one for a plain collection."
+ },
+ {
+  "area": "recording-debts",
+  "code": "SPLIT-1 / SPLIT-2",
+  "ruling": "FIXED",
+  "note": "47,000 soʻm three ways now just works: the form shows each person's share before you tap, notes that shares differ by one soʻm, and creates the debt — no more error buzz and no long division."
+ },
+ {
+  "area": "recording-debts",
+  "code": "EFF-01",
+  "ruling": "UNCHANGED",
+  "note": "The same rent, the same wholesaler lines, the same monthly transfer — all still retyped from a blank form every time. The \"Period\" box at least now admits it is just a label, not a schedule."
+ },
+ {
+  "area": "recording-debts",
+  "code": "ACT-1",
+  "ruling": "UNCHANGED",
+  "note": "The Activity ledger still shows every debt under one heading, \"Unknown date\" — a notebook where no line has a date. (It at least stopped lying \"Today\" on old debts, and the spreadsheet export now shows the due date instead of an empty column.)"
+ },
+ {
+  "area": "recording-debts",
+  "code": "DUE-1 / EFF-03",
+  "ruling": "UNCHANGED",
+  "note": "The other person now gets a push the moment a debt is created or sent to them — but when the due date arrives, nothing happens on anyone's phone. You still have to call and ask yourself."
+ },
+ {
+  "area": "recording-debts",
+  "code": "BUNDLE-1",
+  "ruling": "PARTIAL",
+  "note": "A friend who accepts late is no longer lost — their share becomes a real debt when they finally tap (once this backend change reaches the live server). But a friend who never taps still costs the payer their share with no row anywhere naming them, and the finalize warning does not tell you who has not accepted yet."
+ },
+ {
+  "area": "recording-debts",
+  "code": "FORGIVE",
+  "ruling": "PARTIAL",
+  "note": "A \"Forgive\" button now sits on debts and on expense shares — the creditor can wave a debt away alone. But on today's live server that button fails, because the endpoint has not been deployed yet; and a signed cash loan can never be forgiven in-app by design."
+ },
+ {
+  "area": "recording-debts",
+  "code": "NEW-HANDSHAKE",
+  "ruling": "NEW",
+  "note": "Writing \"Karim owes me 500,000\" still takes three stages and ends waiting on Karim's tap — the daftar direction is as slow as ever. The one thing you can now finish alone is the confession \"I owe Karim\": create it, send it, then accept your own document — three taps against yourself."
+ },
+ {
+  "area": "recording-debts",
+  "code": "NEW-AGREEMENT-CONSENT",
+  "ruling": "NEW",
+  "note": "On the backend's dev branch, a group debt naming Otabek as the person owed produces an agreement whose signature block shows Otabek as having \"consented by finalising the record\" — an act only the creator can perform (and the same misattribution hits the \"I owe them\" 1:1 case). But the endpoint that serves this agreement, GET /agreements, does not exist on today's live server (prod probe: 404; the route is absent from the deployed 94a45d0), so in the shipping app the Agreement screen's fetch fails and nobody can see this paper — right or wrong — until that backend deploys."
+ },
+ {
+  "area": "recording-debts",
+  "code": "NEW-CREDITOR-RESHUFFLE",
+  "ruling": "NEW",
+  "note": "Tick five people for 500,000, then name one of them as the creditor: their tick silently disappears and the same 500,000 is re-split over four people, so everyone's share quietly jumps from 100,000 to 125,000. The preview does update, but nothing says why a person you ticked vanished."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "FLOW-01",
+  "ruling": "PARTIAL",
+  "note": "If you hand someone cash as a loan, you can now write it down yourself and they just tap to confirm they got it. But when someone pays you BACK in cash, you still cannot write 'I received it' — the payer must record the payment on their phone first, and all you can do is confirm or dispute it. The shopkeeper collecting repayments is still waiting on the customer's phone."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "PAY-B1",
+  "ruling": "FIXED",
+  "note": "When someone in a group records handing you cash, your phone is now told: it appears in the group chat with Confirm and Dispute buttons, as a badge on the home screen, and in your activity list. The money can actually be settled now. (One caveat: recording that handover in the first place goes through the Pay call, which is broken against today's server — see PAY-WIRE-DRIFT.)"
+ },
+ {
+  "area": "cash-settlement",
+  "code": "CAP-200",
+  "ruling": "PARTIAL",
+  "note": "A shop with more than 200 open lines per direction still cannot see past the newest 200 — there is no next page and search still only looks at what loaded. What changed: the app now tells you plainly when the list was cut off, and settling up with one person asks the server for just that person's rows, so that flow is no longer silently wrong."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "NET-01",
+  "ruling": "UNCHANGED",
+  "note": "In a back room or basement with no signal, the app still opens to grey blocks and an error — none of your balances, debts, or history from yesterday are kept on the phone (the only thing that survives a relaunch is a reminder of cash confirmations already pending). The paper daftar still wins in exactly that spot: offline, the app shows you nothing you are owed."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "NET-N1",
+  "ruling": "UNCHANGED",
+  "note": "On a live-but-stalled connection the button still spins for a full minute with nothing to press — people will still force-quit thinking the phone froze."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "REALTIME-OFF",
+  "ruling": "PARTIAL",
+  "note": "There is still no live connection between two phones on the same table. But if server pushes are switched on and the user allowed notifications, the other person's action now arrives as a push that also refreshes the screen you already have open. With pushes off or denied, it is still pull-to-refresh or nothing."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "LOAN-STATE-OPEN",
+  "ruling": "FIXED",
+  "note": "A cash loan the borrower confirmed now shows up as live money owed — it no longer silently counted as already paid back. A disputed or expired handover stays visibly unresolved on both phones instead of disappearing off the ledger."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "PAY-9-MULTICUR",
+  "ruling": "PARTIAL",
+  "note": "You can record a debt in dollars or rubles and the currency list is now searchable instead of a 76-row scroll. Converting at payment time works at the central-bank rate — but only while the server can reach the central bank's site; when that fetch fails, anything except dollars still answers 'exchange rate unavailable'. And a remittance is still dressed up as a cash handover — no transfer rail exists."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "NEW-PAY-WIRE-DRIFT",
+  "ruling": "NEW",
+  "note": "Against the server that is actually live today, tapping Pay to record a cash repayment fails with an error every single time, in pairs and in groups. Settlement only works once the rewritten backend is deployed — until then the receipts, inbox and confirm flow above have nothing flowing into them from this build."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "NEW-FORGIVE-PROD-404",
+  "ruling": "NEW",
+  "note": "The new 'forgive the rest of this debt' button — the creditor's only way to close out a debtor who will never pay — currently answers with an error on the live server. On dev it works; deploy pending."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "NEW-AGREEMENT-PROD-404",
+  "ruling": "NEW",
+  "note": "For ordinary debts and expense shares, the new 'download the agreement you both signed' screen cannot load its document on the current server — it errors until the backend catches up. The signed evidence for CASH LOANS specifically does load today; the printed verification code is text-only because the checking website is not live yet."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "NEW-LOAN-72H-WINDOW",
+  "ruling": "NEW",
+  "note": "The shopkeeper can finally write down the nasiya he gave — but it only becomes a real debt once the customer opens the app and confirms receipt. If three days pass in silence, the record is stamped 'expired, unconfirmed': still visible on both phones, and the customer can still confirm it later — but until they do, it is signed by one side only and never counted in what they owe. The old wall — needing the other person's phone — moved, it did not fall."
+ },
+ {
+  "area": "cash-settlement",
+  "code": "NEW-LOAN-UZS-ONLY",
+  "ruling": "NEW",
+  "note": "The proper loan flow — the one with signed documents and two-sided confirmation — only works in soum. A migrant lending rubles or dollars must fall back to a plain debt entry, which carries the amount but none of the loan paperwork."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "PROOF-1",
+  "ruling": "PARTIAL",
+  "note": "A creditor can now open a real signed document — the amount, both names, the dates, a full checksum and a verification code — and hand a judge or an elder a proper copy. But the code on it can only be checked by Qarz-Qurs staff, since the public check page does not exist even in the code, and against today's live server the button simply fails because the endpoint has not shipped."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "PROOF-SHARE",
+  "ruling": "PARTIAL",
+  "note": "Tapping share now produces a clean multi-page A4 PDF of the exact signed text — terms, both signature lines, the full checksum — that can go to Files, Mail or a printer. The paper still doesn't carry the verification code the screen tells you to quote, and none of it works against today's production server."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "PROOF-DEPLOY",
+  "ruling": "NEW",
+  "note": "Build 50's debt-and-expense agreement screens — view, share, verify — call GET /api/agreements and /v/{code}, which today's production answers 404 to, so tapping 'View the agreement' gets an error until the backend deploys. But the deploy gap is not total: the cash-loan signed-evidence endpoint (GET /api/loan-requests/{id}/agreements) is already live on production today, and the every-debt-carries-legal-evidence flip shipped with the verified 94a45d0 deploy — the panel should withhold credit for the debt/expense agreement screens specifically, not for every proof improvement."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "DOC-LANG",
+  "ruling": "FIXED",
+  "note": "A Russian-speaking user now reads and signs a Russian document, an Uzbek user an Uzbek one, and anything unknown falls back to Uzbek rather than English — and the signed wording is preserved verbatim forever. Today's production still serves the old English-prose version until the backend deploys."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "DOC-TIYIN",
+  "ruling": "FIXED",
+  "note": "The sum on the agreement is the exact signed figure — if a split leaves 34 tiyin, the document says so instead of rounding it to zero, and whole amounts look exactly as before. But the screen and PDF that show that figure ride the agreement endpoint production has not shipped, so against today's live server this exactness is visible only in the pay-flow confirmations and shortfall notices that already had it in July."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "DEBT-10",
+  "ruling": "FIXED",
+  "note": "Every debt — a 75-million family loan the same as a dinner split — now carries the same legal-evidence standing, and the create form discloses it before you finalize. Nobody's serious loan gets the weaker record any more."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "DEBT-11",
+  "ruling": "UNCHANGED",
+  "note": "The signed paper still never says whether the person collecting must hand the same sum back afterwards — two very different promises produce identical documents. The app itself does tell both parties: the debt screen shows the settlement mode with the same plain-language explanation as the create form, and did in July too. But none of that wording is in the hashed document either side can print and hand to a third party."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "NO-PHOTO",
+  "ruling": "UNCHANGED",
+  "note": "Still nowhere to attach the nakladnaya photo, a receipt or any file to anything — the shopkeeper's actual evidence still lives in Telegram next to the app."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "SHARIA",
+  "ruling": "UNCHANGED",
+  "note": "There is still no interest, no late fee and no penalty anywhere — even the new cash-loan flow is interest-free by construction — so a religiously careful lender's audit still comes back clean, now with a signed document that writing-down-the-debt sunnah practice can point at."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "NO-WITNESS",
+  "ruling": "UNCHANGED",
+  "note": "There is still no witness button — a father, a mahalla elder or a gap circle's observers cannot be attached to the record, and the agreement remains strictly between two people."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "NO-ECP",
+  "ruling": "UNCHANGED",
+  "note": "On a typical debt only the borrower actually signed a hashed document; the lender's line reads 'finalized the record', and there is still no state e-signature — a lawyer will still say it is not court-grade, though the paper now at least admits exactly what each side did."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "PROOF-CODE-PAPER",
+  "ruling": "NEW",
+  "note": "The PDF you hand to the elder does not carry the verification code the screen tells you to quote — the code lives only on the phone screen, the paper only carries the checksum, so the one thing meant to tie the paper to the record is missing from the paper."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "AGREE-UNSIGNED",
+  "ruling": "NEW",
+  "note": "Even before the other side signs, a creditor can print the proposed terms — and the paper itself declares in a banner that nobody has signed it yet, so it informs without being passable as a signed agreement. A revoked copy says 'copy is stale' in red rather than pretending."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "CASH-EVIDENCE",
+  "ruling": "NEW",
+  "note": "A cash loan keeps its own signed-evidence screen showing exactly what each side signed — and you can still read it even if your account is later suspended or your identity check is reset, which is precisely when someone most needs proof."
+ },
+ {
+  "area": "proof-agreements",
+  "code": "DOC-NOTE",
+  "ruling": "FIXED",
+  "note": "What the loan was for can now be written when the debt is created, and it appears on the signed document's Note line — the row is no longer a permanently empty box."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "CHAT-1",
+  "ruling": "UNCHANGED",
+  "note": "You still cannot type a single word to the other person inside the app — no messages, no photos, no thumbs-up. The talking still happens in Telegram; the app only records the money."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "GRP-1",
+  "ruling": "UNCHANGED",
+  "note": "Add the wrong person to a group and they are still there for good — you still cannot remove anyone or fix a group's name. Your only way out is still abandoning the whole group."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "GRP-LEAVE",
+  "ruling": "FIXED",
+  "note": "Leaving a group works and explains itself: an owner with people still inside is told, in plain words before anything is sent, that the group must be handed over first — no more mystery errors."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "PUSH-GENERIC",
+  "ruling": "PARTIAL",
+  "note": "The phone now says who did what — \"Anvar created a debt\" — but always in English, never in Uzbek or Russian, and cash-loan and cash-confirmation events still show a vague \"update in your account\" line."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "DUE-1",
+  "ruling": "UNCHANGED",
+  "note": "The other person's phone still never buzzes when a debt comes due. Chasing people for money on payday is still entirely your job, by phone call, and there is still no \"remind them\" button."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "REALTIME-OFF",
+  "ruling": "PARTIAL",
+  "note": "If you allow notifications, the open chat now updates by itself a few seconds after the other person records something — two people at one table finally see the same screen. If you refused notifications, nothing has changed: pull down or see nothing."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "UGC-VISIBILITY",
+  "ruling": "FIXED",
+  "note": "Anyone signed in with just a phone number can now report abusive content and block a person immediately — no passport scan or face check required first."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "MASK-OWN",
+  "ruling": "FIXED",
+  "note": "Blocking someone hides their words only. What you wrote yourself stays readable on your receipts, your home list and your documents."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "PAIR-BUBBLE",
+  "ruling": "FIXED",
+  "note": "Press and hold a debt, expense or cash-loan card in a 1:1 chat and you now get the real actions — pay it, open it, share a proof receipt, report it, block the author — where before those verbs effectively did not exist in a healthy thread. Two card types (consolidation proposals and cash payment requests) still lack the Report verb, and Pay appears only on rows that are payable."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "UGC-BLOCK-INSTANT",
+  "ruling": "FIXED",
+  "note": "Tap Block and that person's words vanish from the chat on the same tap; their whole conversation drops into a collapsed Blocked section. If the server refuses, the app says so and shows the content again instead of pretending."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "PUSH-PROMISE-DUE",
+  "ruling": "NEW",
+  "note": "The screen asking you to allow notifications promises to tell you \"when a payment you are owed comes due\" — a reminder the product never sends. People grant their once-per-install permission for a feature that does not exist."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "MUTE-NO-MUTE",
+  "ruling": "UNCHANGED",
+  "note": "'Mute notifications' on a chat still does not silence it — the lock-screen banners for that chat keep arriving exactly as before, and only the muted icon in your own chat list changes. This is not new: the mute switch and the push pipeline both existed when the July simulation ran, so it is a standing defect the app has carried all along, not a regression shipped since."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "PUSH-PRIVACY-SPLIT",
+  "ruling": "NEW",
+  "note": "Cash-loan alerts are now discreet on the lock screen and amounts never appear, but an ordinary debt still announces \"so-and-so created a debt\" to anyone who glances at the phone — the family-privacy risk is closed for loans and left open for everything else."
+ },
+ {
+  "area": "chat-social-moderation",
+  "code": "REPORT-GAP-CONSOLIDATION",
+  "ruling": "NEW",
+  "note": "If someone writes something nasty in a consolidation proposal's title, that card itself cannot be flagged — you can only report the person from their profile, not the offending message."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "LOC-CYR",
+  "ruling": "UNCHANGED",
+  "note": "An older person who learned to read in Cyrillic still cannot get the app in Cyrillic Uzbek — their only choices are slow, letter-by-letter Latin Uzbek or Russian."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "LOC-KAA",
+  "ruling": "UNCHANGED",
+  "note": "A Karakalpak speaker in Nukus still finds nothing in their language anywhere — not in the app, not on the terms, privacy, or support pages."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "LOC-RU",
+  "ruling": "UNCHANGED",
+  "note": "A Russian speaker sees every screen of the shipping app fully in Russian; the untranslated strings live in a developer-only screen that release builds do not contain."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "LOC-N5",
+  "ruling": "UNCHANGED",
+  "note": "The app still writes 'Siz Anvar ga qarzdorsiz' with the ending floating loose, still calls a private chat 'Juftlik' (a couple), and still misspells its own notifications — an Uzbek reader still concludes nobody who speaks the language checked it."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "A11Y-SIZE",
+  "ruling": "FIXED",
+  "note": "At the biggest text sizes the money rows now put the amount on its own full-width line instead of crushing the words into fragments, buttons grow with their text, and Profile offers a plain 'Text size: Large / Extra large' choice that never shrinks anything."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "A11Y-ELDER",
+  "ruling": "PARTIAL",
+  "note": "A blind or colorblind user now always gets who-owes-whom in words on every row, and the Home total and the Activity rows speak their money as one number — but the amounts inside the Home balance rows and the big headline figures on a single debt or expense are still read out as broken digit chunks."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "DEVICE-OLD",
+  "ruling": "UNCHANGED",
+  "note": "A pensioner's iPhone 8 or X on iOS 16 still installs the app and gets everything, drawn with plain solid panels instead of the new glass shine — nothing is missing, broken, or noticeably heavy on it."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "TABBAR",
+  "ruling": "FIXED",
+  "note": "Backing out of a chat brings the four bottom tabs back every time; the bar can no longer vanish until you kill the app."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "STORE",
+  "ruling": "PARTIAL",
+  "note": "The release kit now holds real Uzbek-UI screenshots for the Uzbek shopfront and Russian ones for the Russian listing — but the upload to App Store Connect is an explicitly unticked gate, so a shopper browsing the store today most likely still sees the old shared English screenshot set; and even once uploaded, the title line, the whole description, and the sample data inside the pictures ('Studio Board', 'Floor Lamp') remain English."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "SUPPORT-ROUTE",
+  "ruling": "FIXED",
+  "note": "'Contact support' finally goes somewhere: there is a Support row in Profile and a link on the sign-in code screen, and both open a real help page in your language with an email address that exists."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "PUSH-LANG",
+  "ruling": "UNCHANGED",
+  "note": "Every push notification still arrives in English — a shopkeeper who runs the whole app in Uzbek gets 'Anvar created a debt.' on their lock screen."
+ },
+ {
+  "area": "access-localization-store",
+  "code": "LOC-DOC",
+  "ruling": "NEW",
+  "note": "On today's production, the agreement text a person legally ticks when accepting a debt or expense is still in English whatever language they chose; the fix that serves it in Uzbek, Russian, or English exists on the backend's dev branch but is not confirmed live."
+ }
+]

@@ -1,0 +1,192 @@
+[
+  {
+    "id": "06-workplace-01",
+    "binding_walls": ["FIT-02", "FIT-01", "ACT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0 fixes only ACT-1 of her three walls (fund and 6/28 coverage stand, notebook stays) — flat; p1: P1.1 placeholders make all 28 teachers recordable and P1.4 kills the monthly retype, but her headline 'there is no shared fund section' (FIT-02) is in no phase; p2: P2.1/P2.2 make the 22 unreachable teachers joinable/confirmable — caps at 4 because the kassa model she installed for never ships."
+  },
+  {
+    "id": "06-workplace-02",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "EFF-01", "EFF-03"],
+    "bargain": "Fix payments and I will come back to 4 stars.",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 honors his stated bargain verbatim — pay works, back to 4; p1: P1.4+P1.6+P1.8 remove exactly the three downsides his July 4-star named (monthly retype, no reminders, no messages) and P1.1 absorbs the 8 Android holdouts' Google Sheet — 5 earned by his own words."
+  },
+  {
+    "id": "06-workplace-03",
+    "binding_walls": ["FIT-01", "DEBT-1", "NET-01"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0 touches nothing he named — stays a July churner; p1: P1.1 is his verbatim ask ('there is still nowhere to just write down a name') for 11 workers who can never install, and P1.3 makes the no-signal site readable with queued writes; caps at 4 — a terse anger-poster whose bar is a folded A4 sheet, no delight narrated, and P2 adds nothing his mardikors would actually use."
+  },
+  {
+    "id": "06-workplace-04",
+    "binding_walls": ["FIT-GATE-1", "FIT-GATE-2", "ONB-4"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0 leaves the skip tier empty — her outcome ('could not record a single debt') is unchanged; p1: P1.7+P1.1 put a real daftar behind the Later button, so the failed corridor face scan no longer means an empty app and she can run the 14-nurse box one-sided; caps at 4 — trust burned ('the app that wanted your face') and the ward-box fund shape is in no phase."
+  },
+  {
+    "id": "06-workplace-05",
+    "binding_walls": ["ACT-1", "FIT-01", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1+P0.2 fix his settlement error and the 'Unknown date' ledger — two named walls, back to his July week-level 3; p1: P1.1 lets the 60-man shop floor in as one-sided entries with P1.5 slip photos; caps at 4 — the archive of settled items (his day-14 vanishing-history test) and import (EFF-02) ship in no phase, so the Excel mirror stays."
+  },
+  {
+    "id": "06-workplace-06",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "ACCEPT-1", "CHAT-1"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: the ledger's own arithmetic — the SPLIT fix was worth +1 and only the Pay regression cancelled it, so P0.1 releases the 4; caps at 4 — ACCEPT-1 (no in-app tap route to the accept card) is in no phase, so colleagues still need chasing and the branch manager's share stays uncollectable; P1.8 chat moves the nagging in-app but does not remove the wall."
+  },
+  {
+    "id": "06-workplace-07",
+    "binding_walls": ["DEBT-13", "FLOW-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0 changes nothing about hierarchy; p1: P1.1 is the exact missing mode — a private, unconfirmed 'the director owes me 1,200,000' that never asks the boss to open his phone and tap Accept — and P1.2 lets him write the corridor repayment himself when it comes; caps at 4 — a discreet 47-year-old shrugger who told nobody, no delight in his narrative."
+  },
+  {
+    "id": "06-workplace-08",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.5 fixes the English consent card but the passport-before-skip wall she deleted over still stands; p1: P1.7 answers her verbatim question — a simple debt notebook that no longer demands a passport number and face scan, with the 9-person kassa recordable in the phone-only tier; caps at 4 — an anti-evangelist who deleted on day 2 and warned colleagues, and the staff-box fund shape never ships."
+  },
+  {
+    "id": "06-workplace-09",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "FIT-01"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 unblocks the repayment recording that errors ('we count out loud again') — his felt give-side improvement finally nets positive; p1: P1.2 gives the creditor the receive action he named ('I can't record that I received the money'), P1.8 the fridge-repair note chat, and P1.1 covers the 11 Android waiters — the double-paying loss he installed to stop is fully closed, and his narrative already shows delight ('first thing in a year that reduced an actual recurring loss')."
+  },
+  {
+    "id": "06-workplace-10",
+    "binding_walls": ["DEBT-1", "FIT-01", "NO-PHOTO"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0 touches none of her tested boundaries; p1: P1.1 is her headline ('you still cannot simply type in a debtor surname') for 8 Android drivers, and P1.5 attaches the fuel receipts — the podotchyot mirror becomes real; caps at 4 — import (EFF-02) never ships, and the terse professional's 'app for friends, not for work' temperament grants no delight even with CAP-200 lifted in p2."
+  },
+  {
+    "id": "06-workplace-11",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "Fix the pay endpoint and I am back to 5 stars.",
+    "s_now": 3,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: his review is a signed bargain — 'fix the pay endpoint and I am back to 5 stars' — and P0.1 is exactly that fix; his other asks (note field, chat refresh) already shipped, and P1.6/P1.8 later cover his two remaining July wishes on top of an already-restored 5."
+  },
+  {
+    "id": "06-workplace-12",
+    "binding_walls": ["NET-01", "NET-N1", "FIT-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0 does not touch offline — a churner over an unfixed wall stays put; p1: P1.3 is his entire wall — yesterday's entries readable inside the steel warehouse and writes that queue instead of spinning 60 uncancellable seconds into an error — plus P1.1/P1.2 cover the four loaders not in the app and let him record handovers himself; caps at 4 — back-to-the-calendar temperament, modest needs, no delight narrated."
+  },
+  {
+    "id": "06-workplace-13",
+    "binding_walls": ["FIT-01", "FIT-02", "ACT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0 fixes only the dates — the two-lists problem and the missing fund stand, flat; p1: P1.1 makes the ledger complete (all 22 recordable), which kills her actual verdict — that half a ledger is heavier than one notebook — with P0.2 dates and P1.4 repeat-month on top; caps at 4 because FIT-02, the fund section she came for, is in no phase."
+  },
+  {
+    "id": "06-workplace-14",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "EFF-03"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores 'it worked well before' — back to his July 3; p1: P1.2 lets him record receiving Sardor's 500,000 in the car and P1.6 finally fires when a due date passes — precisely the two walls that pulled his July 4 down to 3 — with P1.8 replacing the 'men yozdim, qabul qil' Telegram ping; his easy 2/3 iPhone counterparty situation leaves nothing unserved."
+  },
+  {
+    "id": "06-workplace-15",
+    "binding_walls": ["DEBT-1", "FIT-01", "NO-PHOTO"],
+    "bargain": "I needed a name, an amount and a date — even that is not there.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0 gives her nothing; p1: her stated price is the plainest in the cohort — 'a name, an amount, a date' — and P1.1 is that sentence shipped for 16 seamstresses who can never install, plus P1.5 photographs the signed advance slips she looked for; her entire need is the daftar, so full service by her own words earns the 5."
+  },
+  {
+    "id": "06-workplace-16",
+    "binding_walls": ["FIT-01", "LOC-N4", "LOC-N3"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0 changes nothing he named; p1: P1.1 lifts the 'four out of twelve' verdict by letting the whole shift be recorded one-sided — worth one star to a curiosity user; p2: P2.2/P2.1 make all twelve reachable two-sided and P2.4's Cyrillic Uzbek addresses the script that drove him to Russian; caps at 4 — the chorak kassa is fund-shaped (no phase ships it) and an 11-year trust notebook is not beaten by features."
+  },
+  {
+    "id": "06-workplace-17",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-1", "LOC-KAA"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0 still demands the passport that is at the OVIR; p1: P1.7 puts Skip before the passport form and P1.1 gives the phone-only tier a working daftar, so the 19-teacher box comes off the tin box without any document; p2: P2.4 ships the Karakalpak she named and P2.1 lets teachers confirm by link — every wall she stated is gone, and the patient 'I'll wait' persona is fully served."
+  },
+  {
+    "id": "06-workplace-18",
+    "binding_walls": ["GRP-1", "NEW-PAY-WIRE-DRIFT", "PERF-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: P0.1 makes branch lunches settle again and restores his July 3; capped at 3 through p2 — GRP-1 (no rename, no member removal), NET-1 group netting, PERF-1 (ten-second group open) and BUNDLE-1 appear in no phase, and P1.8 chat is 1:1 only, so the cohort's heaviest group user gets nothing but the pay fix."
+  },
+  {
+    "id": "06-workplace-19",
+    "binding_walls": ["EDIT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 1,
+    "why": "no phase ships edit, void or undo: 'a mistake cannot be fixed' (EDIT-1) is her whole churn — the 5-million-for-500-thousand incident that made the app 'dangerous for an accountant' — and a churner whose binding wall stays unfixed stays put; P0.2 dates and P1.5 receipt photos never reach that wall."
+  }
+]

@@ -1,0 +1,182 @@
+[
+  {
+    "id": "11-proof-sharia-01",
+    "binding_walls": ["PROOF-DEPLOY", "PROOF-CODE-PAPER", "NO-ECP"],
+    "bargain": "one star withheld for the deploy — the agreement must load on the live server for an ordinary debt",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 makes the debt/expense agreement load on prod (PROOF-DEPLOY, the withheld star) and P0.5 fixes the English-only consent he screenshotted (ONB-5); capped at 4 in every phase — PROOF-CODE-PAPER and NO-ECP appear in no phase, so 'not court-ready yet' stands."
+  },
+  {
+    "id": "11-proof-sharia-02",
+    "binding_walls": ["NO-WITNESS", "FIT-01", "FIT-02"],
+    "bargain": "the verse says two witnesses — a witness button; and a place for our mahalla fund",
+    "s_now": 4,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p2: P2.5's two-witness field answers his title complaint (Baqara 282) and P2.1/P2.2 let the 25 non-iPhone households confirm, dissolving the 5/30 coverage wall; FIT-02 (the sandiq/pot) is never built, but the walls he priced the withheld star on — witness and coverage — are both gone, and his narrative wants it to succeed."
+  },
+  {
+    "id": "11-proof-sharia-03",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NO-PHOTO", "ACT-1"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 lets repayments record so paid debts finally close, P0.2 dates every row — the loss that cancelled his August gains is gone; p1: P1.5 attaches the nakladnaya photo and P1.2 lets him record cash he receives, with P1.1 defusing FIT-01 for non-installed buyers — all five listed frictions dead, his new-nasiya scenario fully served."
+  },
+  {
+    "id": "11-proof-sharia-04",
+    "binding_walls": ["FIT-01", "DEBT-1", "DEBT-13"],
+    "bargain": "the app will not record it unless he confirms — but that is exactly what I needed it for",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.1 writes the denied 12 mln against a name with no registration and no acceptance — the exact unconfirmed 'claim' she spent an hour hunting for on day 5; not 5 because the record arrives one-sided and eighteen months late, and her install carried a hope of resolution no ledger delivers."
+  },
+  {
+    "id": "11-proof-sharia-05",
+    "binding_walls": ["DEBT-14", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": "held to 3 by the consentless group add and the cash-repayment error",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 removes the cash-repayment error, one of her two stated holds; capped at 4 in every phase — DEBT-14 (anyone can still add her to a group without consent) appears in no phase of the plan, and it is the hold she named first."
+  },
+  {
+    "id": "11-proof-sharia-06",
+    "binding_walls": ["ONB-10", "FIT-01", "NET-N1"],
+    "bargain": "+7 doesn't work — his cousin in Kazakhstan must be able to register",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 4,
+    "why": "p1 does not move him — P1.1's one-sided record fails his need for 'a record both of them could see'; p2: P2.3 accepts the +7 number and P2.1/P2.2 let the cousin in Aqtobe view and confirm the 3.5 mln, killing his review-title wall, with P2.4 Karakalpak on top; held from 5 because he declared 'I am not coming back' and the trust is burned."
+  },
+  {
+    "id": "11-proof-sharia-07",
+    "binding_walls": ["FIT-01", "ACT-1"],
+    "bargain": "a ledger without dates is not a ledger — and 19 of 22 customers have no iPhone",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0 alone fixes dates but the shop still 'does not exist' for 19 of 22 customers, so he stays put; p1: P1.1+P1.2 turn it into his daftar — every nasiya customer recordable by name with no install, salary-time receipts written by himself, dated since P0.2; p2: P2.4 Cyrillic UI for a Cyrillic-schooled 58-year-old plus P2.1/P2.2 letting real customers confirm — the counter notebook fully replaced."
+  },
+  {
+    "id": "11-proof-sharia-08",
+    "binding_walls": ["NO-WITNESS", "CHAT-1", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": "I could not add my father-in-law as a witness",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the cash-settlement recording that worked for her in July, so the note and direction wins finally count; p1: P1.5 photos and P1.8 messages retire 'Telegram still sits next to it', but the title wall (witness) holds her at 4; p2: P2.5 puts her father-in-law on the record as witness and P2.2 reaches his Samsung — her whole family-money scenario served."
+  },
+  {
+    "id": "11-proof-sharia-09",
+    "binding_walls": ["NO-ECP", "PROOF-DEPLOY", "PROOF-CODE-PAPER"],
+    "bargain": "until the verification code prints on the paper and there is a state e-signature, he recommends a tilxat",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 makes the agreement answer on prod for ordinary debts (PROOF-DEPLOY) and P0.5 translates the consent he called the most challengeable item (ONB-5); capped at 4 forever — PROOF-CODE-PAPER and NO-ECP are in no phase, so his professional verdict stays 'a good habit, not a document'."
+  },
+  {
+    "id": "11-proof-sharia-10",
+    "binding_walls": ["EFF-01", "FLOW-01", "FIT-01"],
+    "bargain": "a repeat button, and let me record the money I received myself",
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p1: P1.4 repeat kills the twelve-times-a-week empty form (his #1) and P1.2 lets him record the daily cash he receives, with P1.1 covering the three Android drivers one-sided — the app finally beats the notebook; p2: P2.2 puts the drivers themselves in, restoring his first-value moment ('both looked at the same figure') across the whole fleet — fully served."
+  },
+  {
+    "id": "11-proof-sharia-11",
+    "binding_walls": ["FIT-GATE-1", "NEW-SKIP-NEEDS-PASSPORT", "NET-01"],
+    "bargain": "what does a shop ledger need a passport for — let her in without it",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.7 puts Skip before the passport form and the phone-only tier contains P1.1's daftar — her nasiya book with no face scan and no state identity — while P1.3 makes it readable in the no-signal container; capped at 4 — she still refuses MyID so confirmed/legal records stay out of reach, and her 'someone else's server' distrust never fully clears."
+  },
+  {
+    "id": "11-proof-sharia-12",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "Fix that [Pay erroring on settlement] and I give 5 stars",
+    "s_now": 4,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 fixes the Pay error on settlement — his explicitly stated five-star price, honored; splits already work, everything else he listed was an irritation, not a wall."
+  },
+  {
+    "id": "11-proof-sharia-13",
+    "binding_walls": ["FIT-02", "NO-WITNESS", "FIT-01"],
+    "bargain": "our gap is a shared pot taken in turns — it needs a pot, a witness, and the photo of the turn-list",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 2,
+    "why": "p2: P2.5 witnesses, P1.5 photo and P2.1/P2.2 coverage remove three named asks, but no phase builds a fund/pot (FIT-02) — recording the gap would still make her the personal creditor of 15 women, precisely the accusation she installed to escape, so the wall sheet with two signatures keeps winning."
+  },
+  {
+    "id": "11-proof-sharia-14",
+    "binding_walls": ["ONB-10", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": "held from 5 by the +7 partner who cannot register and the cash-repayment error",
+    "s_now": 4,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0 fixes the wire error but ONB-10 — 'his original reason' — alone still holds the fifth star, so no earlier move; p2: P2.3 registers the +7 partner and P2.1 web-accept makes the 30 mln Russia loan a real two-sided record, retiring his spreadsheet; DEBT-14 unease remains but was never his stated hold."
+  },
+  {
+    "id": "11-proof-sharia-15",
+    "binding_walls": ["LOC-N5", "LOC-N3", "FIT-01"],
+    "bargain": "in an app about money the wording must be exact — the Uzbek needs an editor",
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.1 finally records the friend's 6 mln without her finishing MyID — the FIT-01 half of her hold, and no face scan has to be asked for; capped at 3 — no phase edits the Latin-Uzbek strings ('Alisher ga', 'Juftlik', 'Hisoblashtirilgan'), and P2.4's Cyrillic option does not answer the catalogue she published."
+  },
+  {
+    "id": "11-proof-sharia-16",
+    "binding_walls": ["EDIT-1", "NEW-FORGIVE-PROD-404", "PAY-9-MULTICUR"],
+    "bargain": "let a mistake be corrected or deleted — at least make the Forgive button work",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: P0.1 deploys the contract so Forgive stops erroring and the wrong 5 mln can finally be waved away; capped at 3 — true edit/delete (EDIT-1, his decisive wall: forgive-and-retype is an undo, not a correction) and spot-rate dollar handling (PAY-9-MULTICUR) appear in no phase, so the dollar debts stay on paper."
+  },
+  {
+    "id": "11-proof-sharia-17",
+    "binding_walls": ["PAY-B1", "FIT-DEL", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 2,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "p0: P0.1 makes the already-ruled PAY-B1 fix real on prod, so the three stuck handovers could settle and the closed circle (debt stuck by bug, account undeletable while debt open) finally breaks; capped at 2 — FIT-DEL itself is in no phase, the account that stayed with them remains the parting insult, and his partners' Google Sheet already works, so he does not come back."
+  },
+  {
+    "id": "11-proof-sharia-18",
+    "binding_walls": ["FLOW-01", "PAY-18", "DEBT-13"],
+    "bargain": "let the creditor write what he received, with a past date and a payment history",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.2 is exactly his title wall — 'the creditor records I received repayment' — and P1.1 would have let the disputed 20 mln be written at all; capped at 3 — no phase adds payment history (PAY-18/ACT-2) or back-dating, so last September's handover still cannot be dated, and the dispute already ended over tea, half-expiring the job."
+  }
+]

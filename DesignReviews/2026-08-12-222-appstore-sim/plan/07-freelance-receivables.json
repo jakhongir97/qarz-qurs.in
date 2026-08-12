@@ -1,0 +1,182 @@
+[
+  {
+    "id": "07-freelance-receivables-01",
+    "binding_walls": ["FIT-01", "DEBT-1", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": "One client out of six — that's the review. Everything else I could live with if the other side were reachable.",
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 2,
+    "s_p2": 5,
+    "why": "p0/p1 leave him flat: coverage WAS the review, and a one-sided placeholder is just his Google Sheet — he wanted the client to acknowledge the amount, not a private note; p2: P2.1 web-accept is verbatim his install reason (send a link, client acknowledges without a face scan) and P2.3 covers the Kazakh and foreign numbers — his own words say everything else was livable once the other side is reachable."
+  },
+  {
+    "id": "07-freelance-receivables-02",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "DUE-1", "EFF-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the two-sided payment she called the one thing that actually worked and P0.3 kills the false reminder promise — back to her July 3; p1: P1.6 due reminders (the task she most wanted automated), P1.4 repeat-last for the monthly retype and P1.8 chat remove her named walls; p2: P2.1 web-accept plus P2.5 legal entity make 4 of her 5 retainer clients reachable — the full scenario she installed for, and Telegram stops being faster."
+  },
+  {
+    "id": "07-freelance-receivables-03",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-1", "FIT-GATE-2"],
+    "bargain": "Write to me when it's possible to keep records without a government check — then I'll look.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.7 (skip before the passport form) + P1.1 (records with no MyID) meet his stated look-again condition exactly — a debt notebook without a government check; capped at 3 in both later phases because as a biometrics refuser he never gets two-sided evidence, his actual dispute tool remains prepay-and-withhold, and his temperament promised a look, not love."
+  },
+  {
+    "id": "07-freelance-receivables-04",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FIT-01", "EFF-01"],
+    "bargain": "I'd give 4 not 3, but every month you have to write it all from the start, and my clients can't be entered at all.",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 unbreaks the chair-rent Pay loop that was the part that worked best, restoring her July 3; p1: P1.1 finally enters her ~20 next-visit clients (the woman who pays next Thursday) and P1.4 kills the monthly retype — precisely the two things she said held her at 3 instead of 4; stays 4 at p2 — a measured noticer with no delight language on record."
+  },
+  {
+    "id": "07-freelance-receivables-05",
+    "binding_walls": ["FIT-GATE-1", "FIT-GATE-2"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.7's phone-only daftar means the iPhone 8 liveness failure no longer locks him out — he can record the daily arenda and driver loans he came for, which is all his Notes-app system did; nothing later moves him: no stated bargain, an old device, and a mild it-wasn't-for-me temperament cap him at 3."
+  },
+  {
+    "id": "07-freelance-receivables-06",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "GRP-1", "ACT-1"],
+    "bargain": "Fix these — Pay erroring on repayments, removing the wrong person from a group, Unknown date in Activity — and I will give 5.",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 and P0.2 deliver two of his three named fixes (repayments record, Activity gets real dates), restoring his July 4; he never reaches his own 5 because the third item — removing the wrong Aziz from the group (GRP-1/DEBT-14) — appears in no phase of the plan, and his bargain named all three."
+  },
+  {
+    "id": "07-freelance-receivables-07",
+    "binding_walls": ["FIT-01", "DEBT-1", "NO-PHOTO"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.1 is exactly the one-sided entry he tried and failed to make on day 7 in July, and P1.5 stores the materials receipts he currently keeps in his camera roll — his seven households become recordable without asking a pensioner family for a passport; not 5: twice-churned, terse, and the 3-second notebook remains a live competitor."
+  },
+  {
+    "id": "07-freelance-receivables-08",
+    "binding_walls": ["FIT-01", "EFF-01", "FLOW-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.1 records the 16 absent customers, P1.2 lets her write the money she received herself (her 'worst of all'), P1.5 photographs which coat it was, and P1.4 approximates the 4x4-month schedule via duplicates; capped at 4 through p2 because a native instalment plan and the Excel import she asked for never ship — the green notebook's page-per-customer is matched, not beaten."
+  },
+  {
+    "id": "07-freelance-receivables-09",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FIT-01", "A11Y-N4"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 lets him pay his videographer again mid-season, restoring July's 3; p1: P1.1+P1.5 finally record the wedding families' unpaid second halves with the contract photo attached; p2 holds at 4 — P2.2 brings the Android second shooter onto the team ledger, but one-time wedding hosts acknowledge only maybe even over a web link, and his tone never promised more."
+  },
+  {
+    "id": "07-freelance-receivables-10",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NEW-AGREEMENT-PROD-404", "EFF-02"],
+    "bargain": "Fix those four — Unknown date, no recurring/duplicate, no card/Payme, no import — and this is a 5. (July; launch: a broken core loop caps it at 2.)",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 repairs the exact client/server contract drift he diagnosed (Pay, Agreement, Forgive) and P0.2 the Unknown-date bug, restoring his beta 4; his stated 5 also required a card/Payme rail, Excel/CSV import and localized pushes (PAY-20, EFF-02, PUSH-LANG), none of which any phase ships — P1.4's duplicate ticks one more box but the bargain stays unmet."
+  },
+  {
+    "id": "07-freelance-receivables-11",
+    "binding_walls": ["FIT-01", "DEBT-1", "LOC-N4"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.1 removes her one real wall — you cannot ask a client for a passport over 80 thousand som, and now she doesn't have to; capped at 3 in both later phases: the 'element' wording and detached suffixes she called out are fixed in no phase (P2.4 adds scripts, not grammar), and 50-250k client credits keep her a light, marginal-fit user."
+  },
+  {
+    "id": "07-freelance-receivables-12",
+    "binding_walls": ["FIT-01", "FLOW-01", "DUE-1"],
+    "bargain": "I have waited a year for an app like this and would even pay — her six points: record without install, instalments, Excel import, product photos, record money I received myself, real reminders.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 5,
+    "why": "p0 leaves her put — P0.3 only stops the false promise she mocked; p1: P1.1/P1.2/P1.5 plus duplicate deliver points 1, 4 and 5 and approximate 2, but reminders bypass her 37 placeholder customers and import never comes — a working daftar, not yet her app; p2: P2.1 web-accept over a Telegram link is native to her flow and removes the passport scare that stalled 37 of 40 customers, making confirmations, reminders and the remind-them button real — the ongoing loop she said she would pay for, with only the one-time Excel migration left manual."
+  },
+  {
+    "id": "07-freelance-receivables-13",
+    "binding_walls": ["LOC-CYR", "DUE-1", "EFF-01"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.6 due reminders and P1.4 repeat-last remove two of his three deciders (he re-writes everything monthly and chases by phone); p2: P2.4 answers his headline question 'when will there be Cyrillic' — but he caps at 4 because the detached-suffix 'Siz Anvar ga qarzdorsiz' and four-names-for-settled Uzbek that made him say 'an Uzbek didn't write this' are never explicitly fixed by any phase."
+  },
+  {
+    "id": "07-freelance-receivables-14",
+    "binding_walls": ["NET-01", "NET-N2", "FIT-GATE-2"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.3 makes the ledger readable in the warehouse basement with queued writes, and P1.7 sidesteps the liveness his iPhone 8 Plus can never pass — the notebook-in-a-basement objection is answered; he stays 3: no stated bargain, a terse temperament, and no phase makes his arguing wholesalers actually confirm a haul."
+  },
+  {
+    "id": "07-freelance-receivables-15",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FIT-01", "DUE-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 ends the doorstep Pay embarrassment and P0.3 the reminder promise that never delivered, restoring her July 3; p1: P1.1 enters all 22 students, P1.4 refills the monthly fee rows, P1.2 records cash at the door herself, P1.6 reminds the confirmed parents; p2: P2.1 lets the other 18 parents confirm via link without the awkward passport conversation she refused to have — her entire fee table and the chasing she wanted to delegate, fully served, with July delight ('first month nobody said I already paid') on record."
+  },
+  {
+    "id": "07-freelance-receivables-16",
+    "binding_walls": ["FIT-01", "EDIT-1", "NEW-FORGIVE-PROD-404"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0: Forgive and the agreement document — the two things the ledger says would have moved him — finally answer instead of erroring, and Forgive gives his 5,000,000-typo class of problem an exit; p2: P2.5's legal-entity counterparty unlocks the 7 of his 9 debtors that are restaurants and schools, plus web-accept for the office manager; capped at 4 because a true edit/void (EDIT-1) never ships and he is the persona it burned."
+  },
+  {
+    "id": "07-freelance-receivables-17",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "Fix it, and if it is like before I will give 5.",
+    "s_now": 2,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the eleven clean Pay confirmations a month that were her entire July 5 — her stated price is honored exactly; P1.4 later even delivers the one 'same as last month' button she asked for in her 5-star review."
+  },
+  {
+    "id": "07-freelance-receivables-18",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-2", "LOC-KAA"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p1: P1.7 puts Skip before the passport form her old non-biometric booklet cannot fill, and P1.1 makes the phone-only tier hold real records — she is finally inside with her cosmetics instalments; p2: P2.4 ships the Karakalpak she named as missing; 4, not 5 — a small, quiet use case served adequately, with no delight anywhere in her record."
+  }
+]

@@ -1,0 +1,192 @@
+[
+  {
+    "id": "02-dokon-daftar-01",
+    "binding_walls": ["FIT-01", "FLOW-01", "ACT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: no move — ACT-1 dates land but he churned over FIT-01/FLOW-01, both untouched; p1: P1.1+P1.2+P0.2 give him the dated one-sided daftar he ran on paper — all 90 accounts recordable by him alone, though CAP-200 still throttles a 118-line book; p2: P2.6 lifts the 200-row ceiling and P2.1 web-accept lets customers confirm on the 20th without installing — his whole stated scenario served."
+  },
+  {
+    "id": "02-dokon-daftar-02",
+    "binding_walls": ["FIT-01", "DEBT-5", "PAY-B1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 5,
+    "why": "p0: group-cash confirm finally works (PAY-B1 fix rides the deployed wire) but her real wall, customers in a shared ledger, stands — she stays put; p1: P1.1 removes the register+MyID+confirm demand she named for 60 neighbours, and P0.2 dates fix the shift log, but the ledger is still single-user so the two-shift problem persists; p2: P2.5 staff/second-user role is her exact scenario — one shared ledger both sellers write into, fully served."
+  },
+  {
+    "id": "02-dokon-daftar-03",
+    "binding_walls": ["FLOW-01", "PAY-B1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p1: P1.2 fixes the FLOW-01 he mocked ('if a customer pays I can't record it — what kind of thing is that?') and P1.3 queued writes kill the 04:00 no-signal spinner, but he only uses it if the boss returns, which P1 makes likely; p2: P2.5 staff role makes him a first-class user of the shop's own ledger instead of a proxy — capped at 4 because confirms still need a pull-refresh (REALTIME-OFF never fixed)."
+  },
+  {
+    "id": "02-dokon-daftar-04",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "FIT-01"],
+    "bargain": "Moved everything back to Excel, waiting for an update — fix payment recording and he returns",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 unbreaks the payments he is explicitly waiting on, restoring his three accounts, plus ACT-1 dates — slightly above his July 2; p1: P1.2 is his named ask ('the seller still cannot mark cash he received himself') and P1.1 lets all 62 accounts replace the back-room Excel; p2: P2.1 web-accept converts his white-collar building — the 44 non-installers can confirm in a browser, his full scenario served and his day-9 delight on record."
+  },
+  {
+    "id": "02-dokon-daftar-05",
+    "binding_walls": ["FIT-01", "FLOW-01", "ACT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: dates land but she recorded zero real debts because of FIT-01 — no move; p1: P1.1 is built for her — pensioners on button phones become name+optional-phone placeholder entries she writes herself, P1.2 writes repayments directly, and P0.2 answers 'in a notebook there is at least always a date'; p2: no change — button-phone customers can never use web-accept or Android, so it stays her one-sided digital notebook, capped at 4 with no delight in her narrative."
+  },
+  {
+    "id": "02-dokon-daftar-06",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FIT-01", "DUE-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 unbreaks the teacher's monthly settlement, restoring her July working state — flat at 2; p1: every remaining named friction falls — P1.1 brings the 53 paper accounts in, P1.5 gives the receipt photo, P1.6 the reminder on the 5th; p2: P2.1 lets the mahalla confirm via Telegram link so the shop book becomes two-sided — the 'both of us can see it' quality she praised, extended to the whole scenario."
+  },
+  {
+    "id": "02-dokon-daftar-07",
+    "binding_walls": ["FIT-GATE-1", "ONB-15", "FIT-SUPPORT"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0: Cyrillic support page and Uzbek consent exist but he churned at the MyID wall itself, which P0 does not move; p1: P1.7 puts Skip before the passport form and P1.1 puts a real 70-account daftar in the phone-only tier — his 'could not record a single debt' failure is gone without ever passing the scan that failed six times; p2: P2.4 Cyrillic UI matches how he actually reads — capped at 4, he never tasted value and calls nothing delightful."
+  },
+  {
+    "id": "02-dokon-daftar-08",
+    "binding_walls": ["FIT-GATE-1", "NET-01", "ONB-11"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: her OTP trap is already fixed but the face scan and empty-offline app remain — no move; p1: P1.7 removes the scan entirely, P1.3 makes the app readable on village 3G with queued writes, P1.1 records harvest-deferred households one-sided — every stated wall falls; p2: nothing further for her — capped at 3 by her own verdict that the daftar is enough and her customers need no app (marginal fit, not friction)."
+  },
+  {
+    "id": "02-dokon-daftar-09",
+    "binding_walls": ["FIT-01", "FLOW-01", "DUE-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: none of his walls move — stays 2; p1: P1.1 ends 'you cannot run two ledgers' (all 50 in one place), P1.2 ends waiting for a customer's tap mid-queue, P1.4 kills the non+sut retype, P1.6 makes the phone finally speak on a due date; p2: P2.1 gives his young college mix a confirm link — full scenario served, and his 'I'd give more than 2 stars if I could' generosity supports the 5."
+  },
+  {
+    "id": "02-dokon-daftar-10",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "ACT-2"],
+    "bargain": "Back to the daftar until they fix it — fix payment recording and she returns",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 honors her 'until they fix it' — the four UzAuto tabs settle again on the 20th and ACT-1 dates land, back to her July 3; p1: P1.2 is her July demand verbatim ('I take the money yet the debtor records it — that's wrong') and P1.1 admits the other 41 accounts; p2: capped at 4 — her explicit 'a paid-off debt disappears completely, fix that' (ACT-2) is in no phase of this plan."
+  },
+  {
+    "id": "02-dokon-daftar-11",
+    "binding_walls": ["FIT-GATE-1", "LOC-N16"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 4,
+    "why": "p0: nothing touches the face scan he refused — stays 1; p1: P1.7+P1.1 give him a ledger with no face scan and no passport, answering his one refusal, but the UI is still Latin and reading it is 'slow and tiring' at 61; p2: P2.4 Cyrillic removes his second named wall — both objections gone, capped at 4 by his 'not for people our age' temperament and zero delight."
+  },
+  {
+    "id": "02-dokon-daftar-12",
+    "binding_walls": ["LEGAL-CLAIM", "DEBT-10", "FIT-SUPPORT"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "p0: a support page exists but she declared 'I am not coming back' over trust, not features; p1: P1.7's separation — plain daftar records with no legal framing unless you explicitly choose the MyID agreement tier — answers her 'nobody asked me' structurally, worth one grudging star; p2: no plan item ever answers her deeper 'who sees the turnover' question, so the detractor stays a detractor at 2."
+  },
+  {
+    "id": "02-dokon-daftar-13",
+    "binding_walls": ["FIT-GATE-2", "ONB-5", "NO-WITNESS"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: P0.5 fixes the English agreement he named, but the e-ID gate he refused still fronts the app — no move; p1: P1.7 is the real answer — a full phone-only daftar with his turnover never tied to his passport, which was his stated objection; p2: capped at 3 — the witness field he'd want (P2.5) sits behind the MyID legal tier he still refuses, and 'who sees this data' is answered in no phase."
+  },
+  {
+    "id": "02-dokon-daftar-14",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "DEBT-13", "FIT-01"],
+    "bargain": "If they fix it I will come back (the Friday payment error)",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 honors her stated 'if they fix it I will come back' — the Friday supplier settlement works again, back to July 3; p1: P1.4 repeat-last for the daily bread figure, P1.5 the delivery-slip photo, P1.1 the 48 customers as placeholder entries; p2: capped at 4 — DEBT-13 (the supplier never confirms the declared delivery amount, her original ask) is fixed in no phase."
+  },
+  {
+    "id": "02-dokon-daftar-15",
+    "binding_walls": ["EDIT-1", "ACT-1", "FIT-01"],
+    "bargain": "Until you fix the missing dates this is not a daftar (July review)",
+    "s_now": 1,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0: P0.2 meets his July condition ('until you fix that this is not a daftar') and the deployed backend makes Forgive actually work, giving his mistyped 1.5M an exit — one star back; p1: P1.1 records his 73 customers one-sided and P1.3 survives the back-room dead zone; p2: P2.1 gives the two-sided path coverage — capped at 4 because a true edit/delete on a live debt (EDIT-1, his headline) is still absent; forgive is a workaround, not a correction."
+  },
+  {
+    "id": "02-dokon-daftar-16",
+    "binding_walls": ["FIT-GATE-1", "LOC-N16", "FIT-01"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 3,
+    "why": "p0: nothing reaches a woman who stopped at the face scan — stays 1; p1: P1.7 means no face photo ever, and P1.1 could hold her 31 neighbours — the fright that stopped her is designed out, worth one star with her daughter's help; p2: P2.4 Cyrillic plus her beloved big-text setting finally has content behind it — capped at 3 by capability and 'the notebook is easier' temperament."
+  },
+  {
+    "id": "02-dokon-daftar-17",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-3"],
+    "bargain": "Fix it quickly and I will give the stars back (cash payment recording)",
+    "s_now": 2,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the 22-settlements-a-month wholesaler loop that earned his July 5 — his review is an explicit bargain ('fix it quickly and I will give the stars back') and P0.2 removes his one other named annoyance; p1/p2: already at his ceiling — PAY-3's missing dollar figure and English pushes never cost him a star in July."
+  },
+  {
+    "id": "02-dokon-daftar-18",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FLOW-01", "FIT-01"],
+    "bargain": "Fix creditor-records-received-cash and I'll give 5 stars (July); when it worked I gave 4",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the two-minute payday loop — 'when it worked I gave 4' puts him back at 4; p1: P1.2 is his single named 5-star condition from July ('fix that and I'll give 5 stars'), and P1.1+P1.4+P1.6 sweep his remaining list — the 43 older households, the retype, the silent 5th and 20th; p2: holds 5, P2.1/P2.2 just let Zarafshon grow past 12 counterparties."
+  },
+  {
+    "id": "02-dokon-daftar-19",
+    "binding_walls": ["FIT-01", "FLOW-01", "LOC-KAA"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0: no wall moves — stays 1; p1: P1.1+P1.2 meet his three-second test — one person, one phone, no face scan for 30,000 som of flour — the micro-amount economics finally close; p2: P2.4 adds the Karakalpak he named and P2.2 puts his customers' actual devices in reach — capped at 4, a measured critic with no delight on record."
+  }
+]

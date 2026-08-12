@@ -1,0 +1,248 @@
+<title>Qarz-Qurs — road to 5★ (plan)</title>
+<style>
+:root{
+  --paper:#FAF9F6; --surface:#FFFFFF; --ink:#20221F; --muted:#6E6A61; --line:#E4E1D8;
+  --gold:#C8922A; --blue:#33608C; --danger:#A63B2A; --danger-bg:#F7ECE8; --chipbg:#F0EEE7;
+  --s1:#F3E3C2; --s2:#E3C084; --s3:#CE9C4B; --s4:#B27B28; --s5:#8C5E1A;
+  --seg-ink-light:#20221F; --seg-ink-dark:#FFFFFF;
+  --shadow:0 1px 2px rgba(32,34,31,.06),0 4px 14px rgba(32,34,31,.05);
+}
+@media (prefers-color-scheme: dark){:root{
+  --paper:#17181A; --surface:#1F2124; --ink:#E7E4DD; --muted:#9A968C; --line:#33352F;
+  --gold:#D9A63D; --blue:#7FA7CF; --danger:#D06B57; --danger-bg:#33221E; --chipbg:#282A26;
+  --s1:#4A3413; --s2:#6E4E1C; --s3:#96702B; --s4:#C0964A; --s5:#E8C177;
+  --seg-ink-light:#E7E4DD; --seg-ink-dark:#17181A;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);
+}}
+:root[data-theme="light"]{
+  --paper:#FAF9F6; --surface:#FFFFFF; --ink:#20221F; --muted:#6E6A61; --line:#E4E1D8;
+  --gold:#C8922A; --blue:#33608C; --danger:#A63B2A; --danger-bg:#F7ECE8; --chipbg:#F0EEE7;
+  --s1:#F3E3C2; --s2:#E3C084; --s3:#CE9C4B; --s4:#B27B28; --s5:#8C5E1A;
+  --seg-ink-light:#20221F; --seg-ink-dark:#FFFFFF;
+  --shadow:0 1px 2px rgba(32,34,31,.06),0 4px 14px rgba(32,34,31,.05);
+}
+:root[data-theme="dark"]{
+  --paper:#17181A; --surface:#1F2124; --ink:#E7E4DD; --muted:#9A968C; --line:#33352F;
+  --gold:#D9A63D; --blue:#7FA7CF; --danger:#D06B57; --danger-bg:#33221E; --chipbg:#282A26;
+  --s1:#4A3413; --s2:#6E4E1C; --s3:#96702B; --s4:#C0964A; --s5:#E8C177;
+  --seg-ink-light:#E7E4DD; --seg-ink-dark:#17181A;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.serif{font-family:ui-serif,"New York",Georgia,serif}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.disclaimer{background:var(--ink);color:var(--paper);text-align:center;font-size:12.5px;
+  letter-spacing:.06em;text-transform:uppercase;padding:9px 16px}
+.disclaimer b{color:var(--gold)}
+header{padding:42px 0 6px}
+.kicker{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:ui-serif,"New York",Georgia,serif;font-size:clamp(26px,4vw,38px);line-height:1.15;
+  margin:.35em 0 .2em;font-weight:600;text-wrap:balance}
+.sub{color:var(--muted);max-width:72ch;margin:0}
+h2{font-family:ui-serif,"New York",Georgia,serif;font-size:22px;margin:38px 0 12px;font-weight:600}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;
+  padding:22px 24px;box-shadow:var(--shadow)}
+
+.chart{display:grid;gap:14px;margin-top:6px}
+.prow{display:grid;grid-template-columns:150px 1fr 130px;gap:14px;align-items:center}
+@media(max-width:680px){.prow{grid-template-columns:1fr;gap:6px}}
+.plabel{font-size:13.5px}
+.plabel b{display:block}
+.plabel span{color:var(--muted);font-size:12px}
+.bar{display:flex;gap:2px;height:34px}
+.seg{position:relative;border-radius:4px;display:flex;align-items:center;justify-content:center;
+  font-family:ui-monospace,Menlo,monospace;font-size:11.5px;min-width:2px;cursor:default}
+.seg:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.pmean{text-align:right}
+.pmean .m{font-family:ui-serif,Georgia,serif;font-size:26px;font-weight:600}
+.pmean .g{color:var(--muted);font-size:12px;display:block}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--paper);font-size:12.5px;
+  padding:6px 10px;border-radius:6px;opacity:0;transition:opacity .1s;z-index:9;max-width:240px}
+@media(prefers-reduced-motion:reduce){#tip{transition:none}}
+.note{font-size:13px;color:var(--muted);margin-top:12px;max-width:78ch}
+
+.gap{margin:26px 0 0;background:var(--danger-bg);border:1px solid var(--danger);border-radius:10px;padding:16px 20px}
+.gap b{color:var(--danger)}
+.callout{margin:26px 0 0;border:1px solid var(--blue);border-radius:10px;padding:16px 20px}
+.callout b{color:var(--blue)}
+.phase{margin-top:18px}
+.phead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.phead .when{color:var(--muted);font-size:13px}
+.items{margin:10px 0 0;display:grid;gap:8px}
+.item{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:10px 14px;background:var(--surface);
+  border:1px solid var(--line);border-radius:8px;font-size:14px}
+.item .idchip{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--muted);padding-top:2px}
+.item p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.tag{display:inline-block;background:var(--chipbg);border-radius:5px;padding:1px 8px;
+  font-size:11.5px;font-family:ui-monospace,Menlo,monospace;margin-left:8px;vertical-align:1px}
+.tag.hard{color:var(--danger)}
+.tblwrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
+th,td{padding:8px 14px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{border-top:0;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+details{margin-top:12px;font-size:13.5px}
+summary{cursor:pointer;color:var(--blue)}
+footer{padding:34px 0 48px;color:var(--muted);font-size:13px;max-width:82ch}
+ul{margin:8px 0;padding-left:20px}
+li{margin:4px 0}
+</style>
+
+<div class="disclaimer"><b>Synthetic plan</b> — star projections come from 222 fictional composites priced against their own reviews. Not a forecast; a pre-mortem inverted into a roadmap.</div>
+
+<div class="wrap">
+<header>
+  <div class="kicker mono">Qarz-Qurs · road to 5★ · 2026-08-12 · iOS e1793bd + wepay origin/dev f7f1a1e</div>
+  <h1>Three phases take the panel from 1.86 to 3.99 — and the visible listing to ≈4.6</h1>
+  <p class="sub">Each of the 222 personas was re-priced against a fixed plan, movable only by their own stated walls and bargains (84 named an explicit price). Numbers by <span class="mono">trajectory.py</span>; every feasibility claim carries file:line receipts.</p>
+</header>
+
+<h2>The star trajectory</h2>
+<div class="panel">
+  <div class="chart" id="chart"></div>
+  <div class="legend" id="legend"></div>
+  <p class="note">Panel mean, not the listing: once Phase 0's review prompt samples completed-loop users instead of today's anger-skewed organic posts (47% of which are 1★), the visible average runs above the panel — heuristically ≈4.2–4.5★ after Phase 1, ≈4.5–4.7★ after Phase 2. A literal 5.0 does not exist: 6 personas stay 1★ in every phase.</p>
+  <details><summary>Data table</summary>
+    <div class="tblwrap" style="margin-top:8px"><table class="mono" id="dtable">
+      <thead><tr><th>Phase</th><th>Mean</th><th>5★</th><th>4★</th><th>3★</th><th>2★</th><th>1★</th><th>≥4★</th><th>Lifted vs today</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </details>
+</div>
+
+<div class="gap"><b>Phase 0 gate:</b> production was re-probed on 2026-08-12 — <span class="mono">GET /api/agreements → 404</span>, forgive → 404, close → 404, and the deleted scoped pay routes still answer 401. Deploy <span class="mono">origin/dev @ f7f1a1e</span> + 4 migrations, then run the probe list (the negative fingerprint — <span class="mono">/api/pairs/1/pay</span> flipping 401→404 — is what proves the pay rewrite landed) <b>before build 50 uploads</b>. This trap has now fired twice; the probe script becomes a permanent submission gate.</div>
+
+<div class="callout"><b>The discovery that makes Phase 1 cheap:</b> the server already did its half of the gate work. <span class="mono">origin/dev</span> mints real phone-only tokens and mounts <em>all reads</em> — balances, agreements, pair &amp; group history — outside the MyID gate; only writes sit behind <span class="mono">identity.verified</span>. "Skip before the passport form + a real ledger behind it" (P1.7) is client-side work: move Skip to step 3 (the legal-acceptance endpoint already accepts plain tokens) and split 29 client gate call-sites into read-tier and write-tier.</div>
+
+<h2>Phase 0 — Ship it right <span class="tag">week 1</span></h2>
+<div class="items">
+  <div class="item"><span class="idchip">P0.1</span><div><b>Deploy the backend, gate submission on probes</b><span class="tag">BACKEND · S</span><p>Kills the pay-wire drift and the agreement 404s — 85 personas move on this phase, family loans 1.89→2.79.</p></div></div>
+  <div class="item"><span class="idchip">P0.2</span><div><b>ACT-1: dates on the Activity ledger</b><span class="tag">BACKEND · S</span><p>Two one-line insertions in <span class="mono">ListCurrentUserBalanceItemsAction.php</span>. Two runs unchanged; 16 personas' binding wall.</p></div></div>
+  <div class="item"><span class="idchip">P0.3</span><div><b>Stop promising due-date reminders</b><span class="tag">iOS copy · S</span><p>One .strings bullet promises pushes the product never sends; three cohorts read it as a lie.</p></div></div>
+  <div class="item"><span class="idchip">P0.4</span><div><b>Review prompt after the first completed loop</b><span class="tag">iOS · S</span><p><span class="mono">requestReview</span> on success branches only (receiver's confirm, signed agreement). Flips who posts — the biggest lever on the visible number.</p></div></div>
+  <div class="item"><span class="idchip">P0.5</span><div><b>Consent tick screen in uz/ru</b><span class="tag">iOS · M</span><p>Bundled translation keyed by content_hash; English stays the hashed original. Needs translator + legal.</p></div></div>
+  <div class="item"><span class="idchip">P0.6</span><div><b>Support page in Cyrillic</b><span class="tag">BACKEND · S</span><p>One lang file + one allowlist line — the MyID-scan casualties currently can't read the page that tells them what to do.</p></div></div>
+</div>
+
+<h2>Phase 1 — The daftar unlock <span class="tag">weeks 2–7</span></h2>
+<div class="items">
+  <div class="item"><span class="idchip">P1.1</span><div><b>Placeholder counterparty — the paper daftar</b><span class="tag hard">BOTH · XL</span><p>"Karim, +998 90…" with no registration, no MyID, no acceptance. New <span class="mono">personal_ledger_entries</span> outside the KYC gate (needs sign-off). Stage record/list/settle first — that alone is a stated five-star price; claim/merge is opt-in, never auto-convert (harassment surface).</p></div></div>
+  <div class="item"><span class="idchip">P1.2</span><div><b>Creditor records "I received repayment"</b><span class="tag">BOTH · L</span><p>Receiver-initiated settlement with flipped confirm; the cash-loan 72h mechanic is the in-tree template. Serves every collector July said the product ignores.</p></div></div>
+  <div class="item"><span class="idchip">P1.7</span><div><b>Skip before passport + real ledger phone-only</b><span class="tag">iOS · L</span><p>Server half already shipped (see above). Every surface must be QA'd phone-only — none has ever rendered in that state.</p></div></div>
+  <div class="item"><span class="idchip">P1.4</span><div><b>Repeat-last / duplicate</b><span class="tag">iOS · S</span><p>Form prefill mechanism already proven in-tree. A stated 5★ price ("add a repeat button").</p></div></div>
+  <div class="item"><span class="idchip">P1.6</span><div><b>Due reminders + "remind them"</b><span class="tag">BOTH · M</span><p>Pipeline live, scheduler command missing. Local notifications cover placeholder entries — value even at zero coverage.</p></div></div>
+  <div class="item"><span class="idchip">P1.3</span><div><b>Offline read cache</b><span class="tag">BOTH · L</span><p>Zero ledger data on disk today. Ship the read slice first; the write queue waits for Idempotency-Key on plain creates.</p></div></div>
+  <div class="item"><span class="idchip">P1.5</span><div><b>Photo attachments</b><span class="tag">BOTH · L</span><p>No upload path in either tree — receipts live in Telegram until this ships.</p></div></div>
+  <div class="item"><span class="idchip">P1.8</span><div><b>Minimal 1:1 text chat</b><span class="tag">BOTH · L</span><p>Genuinely new on both sides. Last in; first cut if the schedule slips.</p></div></div>
+</div>
+
+<h2>Phase 2 — Everyone can be reached <span class="tag">the quarter</span></h2>
+<div class="items">
+  <div class="item"><span class="idchip">P2.1</span><div><b>Web-accept links (view + OTP-confirm in browser)</b><span class="tag">BOTH · L</span><p>Public tokens + an HTML renderer already exist; no route serves them. Halves the iOS-only wall at a tenth of Android's cost — do before P2.2. Lights up the printed verification code.</p></div></div>
+  <div class="item"><span class="idchip">P2.2</span><div><b>Android</b><span class="tag hard">BUSINESS · XL</span><p>API is second-client-ready; device registration hard-rejects Android and push is APNs-only. Resolve MyID's Android SDK question first.</p></div></div>
+  <div class="item"><span class="idchip">P2.3</span><div><b>Non-+998 counterparties</b><span class="tag">BOTH · M</span><p>Named regexes in both trees; contact sync silently drops foreign numbers today. 17 personas' binding wall.</p></div></div>
+  <div class="item"><span class="idchip">P2.4</span><div><b>Cyrillic Uzbek + Karakalpak</b><span class="tag">BOTH · L</span><p>The in-app switcher already exists; uz-Cyrl is a fourth .lproj + reviewed transliteration.</p></div></div>
+  <div class="item"><span class="idchip">P2.5</span><div><b>Witness field → legal entity → staff role</b><span class="tag hard">BOTH · XL</span><p>Ship the witness slice first (two names on the agreement — the Baqara 282 ask). Staff role is the only thing that ever serves the two-shift shop.</p></div></div>
+  <div class="item"><span class="idchip">P2.6</span><div><b>Balances past 200</b><span class="tag">BOTH · M</span><p>Keyset pagination + a true total; the 200-cap is hard-coded on both sides today.</p></div></div>
+</div>
+
+<h2>What this plan still does not fix</h2>
+<div class="panel">
+  <p style="margin:0 0 8px;font-size:14.5px">46 personas stay ≤3★ after Phase 2. Their walls, in persona-weighted order — none has a plan item:</p>
+  <ul style="font-size:14px">
+    <li><b>FIT-02 — a kassa/pot object</b> (15 bound): target, contributions, payouts. Five of workplace's nineteen came only for this.</li>
+    <li><b>EDIT-1 — no edit/void on a live debt</b> (12): "a mistake cannot be fixed" is one persona's entire churn.</li>
+    <li><b>GRP-1 — group rename / member removal / netting</b> (9): the unremovable ex-flatmate holds two personas at 3★ forever.</li>
+    <li><b>ACT-2</b> settled history vanishes · <b>PUSH-LANG</b> English pushes · <b>NEW-CREDITOR-RESHUFFLE</b> live defect · card-vs-cash honesty · Click/Payme rails.</li>
+  </ul>
+  <p style="margin:8px 0 0;font-size:14.5px"><b>Recommended Phase 1.5 sweeteners</b> (convert 4★ holders into the 5★ column): edit/void flow, settled-history archive, push localization (S), the creditor-reshuffle fix (S), group rename/remove. Kassa is the one new product object worth scoping after Android.</p>
+</div>
+
+<h2>Listing operations — continuous, nearly free</h2>
+<div class="panel" style="font-size:14.5px">
+  <ul style="margin:0">
+    <li><b>Reply to the 84 bargaining reviewers when their price ships</b> — the board is full of "fix it and I put 5 back"; a developer reply on the fixed build is the cheapest rating repair the store offers.</li>
+    <li>What's New notes in uz + ru, in the reviewers' vocabulary: "Endi pul olganingizni o'zingiz yozasiz."</li>
+    <li>Phased release ON for every build after 50; halt on any spike of probe-class errors.</li>
+    <li>Never submit a client ahead of the deploy — the probe script is a permanent gate.</li>
+  </ul>
+</div>
+
+<footer>
+  Full plan: <span class="mono">DesignReviews/2026-08-12-road-to-5-stars.md</span> · study: <span class="mono">2026-08-12-222-appstore-rate-review.md</span> · per-persona projections + feasibility receipts under <span class="mono">2026-08-12-222-appstore-sim/plan/</span>. Movers above today: 85 (P0) → 197 (P1) → 209 (P2) of 222.
+</footer>
+</div>
+
+<div id="tip" role="status"></div>
+<script>
+const PHASES = [
+  { k:"Today", when:"deploy gap live", mean:"1.86", ge4:"3%", lift:"—", d:[86,92,36,6,2] },
+  { k:"Phase 0", when:"ship it right", mean:"2.36", ge4:"23%", lift:"85", d:[81,45,44,38,14] },
+  { k:"Phase 1", when:"the daftar unlock", mean:"3.62", ge4:"66%", lift:"197", d:[14,19,42,109,38] },
+  { k:"Phase 2", when:"everyone reachable", mean:"3.99", ge4:"79%", lift:"209", d:[6,11,29,109,67] },
+];
+const COLS = ["--s1","--s2","--s3","--s4","--s5"];
+const css = getComputedStyle(document.documentElement);
+const chart = document.getElementById("chart");
+const tip = document.getElementById("tip");
+
+function inkFor(i){
+  // light segments carry dark ink and vice versa; thresholds fixed per ordinal ramp
+  const darkMode = matchMedia("(prefers-color-scheme: dark)").matches ||
+    document.documentElement.dataset.theme === "dark";
+  const t = document.documentElement.dataset.theme;
+  const isDark = t ? t === "dark" : darkMode;
+  return isDark ? (i >= 3 ? "var(--seg-ink-dark)" : "var(--seg-ink-light)")
+                : (i >= 2 ? "var(--seg-ink-dark)" : "var(--seg-ink-light)");
+}
+function render(){
+  chart.innerHTML = PHASES.map(p => {
+    const total = p.d.reduce((a,b)=>a+b,0);
+    const segs = p.d.map((n,i)=>{
+      const pct = 100*n/total;
+      const label = pct >= 6 ? `${n}` : "";
+      return `<div class="seg" tabindex="0" style="flex:${n} 0 0;background:var(${COLS[i]});color:${inkFor(i)}"
+        data-t="${p.k} — ${i+1}★: ${n} personas (${pct.toFixed(1)}%)" aria-label="${p.k}, ${i+1} star: ${n} personas">${label}</div>`;
+    }).join("");
+    return `<div class="prow">
+      <div class="plabel"><b>${p.k}</b><span>${p.when}</span></div>
+      <div class="bar">${segs}</div>
+      <div class="pmean mono"><span class="m serif">${p.mean}</span><span class="g">mean · ≥4★ ${p.ge4}</span></div>
+    </div>`;
+  }).join("");
+}
+render();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+new MutationObserver(render).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
+
+document.getElementById("legend").innerHTML =
+  [1,2,3,4,5].map(s=>`<span><i style="background:var(${COLS[s-1]})"></i>${s}★</span>`).join("") +
+  `<span style="margin-left:auto">counts label segments ≥6% · hover for detail</span>`;
+
+document.querySelector("#dtable tbody").innerHTML = PHASES.map(p =>
+  `<tr><td>${p.k}</td><td>${p.mean}</td><td>${p.d[4]}</td><td>${p.d[3]}</td><td>${p.d[2]}</td><td>${p.d[1]}</td><td>${p.d[0]}</td><td>${p.ge4}</td><td>${p.lift}</td></tr>`).join("");
+
+document.addEventListener("mousemove", e => {
+  const s = e.target.closest(".seg");
+  if (!s){ tip.style.opacity = 0; return; }
+  tip.textContent = s.dataset.t;
+  tip.style.opacity = 1;
+  const x = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px";
+  tip.style.top = (e.clientY - tip.offsetHeight - 10) + "px";
+});
+document.addEventListener("focusin", e => {
+  const s = e.target.closest(".seg");
+  if (!s){ tip.style.opacity = 0; return; }
+  const r = s.getBoundingClientRect();
+  tip.textContent = s.dataset.t;
+  tip.style.opacity = 1;
+  tip.style.left = r.left + "px";
+  tip.style.top = (r.top - 34) + "px";
+});
+</script>

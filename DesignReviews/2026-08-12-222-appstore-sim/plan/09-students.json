@@ -1,0 +1,182 @@
+[
+  {
+    "id": "09-students-01",
+    "binding_walls": ["DEBT-1", "NET-01", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: pay fix only restores his July 3 (his walls were never the wire); p1: P1.1 records his Android father and three roommates as placeholder entries and P1.3 makes the metro/dorm dead zones readable (DEBT-1-as-recording + NET-01 gone, the exercise book retires); p2: P2.2 Android + P2.1 web-accept make the whole room and Toshmat aka real counterparties — his full scenario served."
+  },
+  {
+    "id": "09-students-02",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "ACT-1"],
+    "bargain": "Fix the server and I will give five stars.",
+    "s_now": 3,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: his explicit bargain — P0.1 kills NEW-PAY-WIRE-DRIFT (the Pay error he named as the worst thing, in pair and group) and P0.2 fixes the 'Unknown date' Activity he also named; the evangelist gets his loop back and posts five."
+  },
+  {
+    "id": "09-students-03",
+    "binding_walls": ["FIT-02", "GRP-1", "ACCEPT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: pay fix restores her 1:1 repayments but she was already 2 with those working; p1: P1.1+P1.2 let her track a 24-person collection without demanding installs and mark 'received' herself (FLOW-01 gone), a real workflow relief; capped at 3 in all phases because FIT-02 (no fund/target/who-paid list) and GRP-1 (the unremovable member) — her title complaint — never ship."
+  },
+  {
+    "id": "09-students-04",
+    "binding_walls": ["PROOF-DEPLOY", "FLOW-01", "DUE-1"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 makes the agreement screen load (PROOF-DEPLOY) and willing debtors can finally pay — the evidentiary record he installed for is in his hands; p1: P1.2 mark-received + P1.6 remind button + P1.8 chat fix the whole 'collecting' half he named, but six of nine debtors remain non-evidentiary placeholders and EDIT-1 stands, so 4; p2: P2.1 web-accept makes all nine corridor loans acceptance-backed and P2.5 adds witnesses — the law student's full scenario."
+  },
+  {
+    "id": "09-students-05",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "DEBT-1", "NET-01"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: her 4-to-3 drop was fully attributed to the Pay regression, so the settle-to-zero cycle returning restores 4; p1: P1.3 fixes the empty-kitchen offline (NET-01) and P1.1 moves the two Android roommates off the wardrobe door — the exact two residual walls in her review; her core Malika loop plus those = fully served, and her netting-delight narrative supports 5."
+  },
+  {
+    "id": "09-students-06",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "Fix that [the cash-confirm error] and it is five stars.",
+    "s_now": 4,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: her stated bargain — the cash-confirm error was the one star she docked from her July 5, and P0.1 restores the settle-to-zero loop; she gave 5 in July with English pushes, so unfixed PUSH-LANG does not cap her."
+  },
+  {
+    "id": "09-students-07",
+    "binding_walls": ["FIT-GATE-1", "NEW-SKIP-NEEDS-PASSPORT", "DEBT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "p0: consent translation (P0.5) touches a side gripe but the gate stands — churner stays put; p1: P1.7 kills the passport-before-skip lie he mocked and the phone tier finally holds real value, worth one honest star; capped at 2 forever — two-sided splits still require the MyID he refuses as a category error, and Splitwise already serves all five friends on both platforms."
+  },
+  {
+    "id": "09-students-08",
+    "binding_walls": ["FIT-GATE-1", "ONB-15", "ONB-4"],
+    "bargain": "A passport and a face scan for a 3,000-som photocopy is too much — let her write a name and an amount with no MyID.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: nothing passes her dark-room scan or removes the requirement — churner stays put; p1: P1.1+P1.7 are exactly her price — a name and an amount with no passport, no face scan, no failing liveness; the room's xerox list moves off the wall paper and her stated threshold is met in full."
+  },
+  {
+    "id": "09-students-09",
+    "binding_walls": ["DEBT-1", "NEW-PAY-WIRE-DRIFT", "DEBT-13"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0: the Sanjar settlement works again but that is July parity, and 'who do I split with?' still has no answer; p1: P1.1 lets the six-bed kassa be recorded against the four Android names; p2: P2.2 puts the whole room on the app so the six-way splits and settlements are finally real — DEBT-13's five-step self-signed IOU is never fixed and keeps him at 4."
+  },
+  {
+    "id": "09-students-10",
+    "binding_walls": ["FIT-01", "EFF-01", "FIT-GATE-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: nothing for her — churner stays put; p1: P1.1 records all six parents with zero installs and zero passport scans (her first named wall) and P1.4 repeat-last covers the identical monthly entry (her second) — notebook parity achieved; capped at 4: no true recurring/auto entry, and reminders to non-user parents stay manual Telegram in every phase."
+  },
+  {
+    "id": "09-students-11",
+    "binding_walls": ["ONB-10", "FIT-GATE-1"],
+    "bargain": "Should I buy a biometric passport to record a 15,000-som debt? — let him in without one.",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: the ID-karta regex stands — churner stays put; p1: P1.7 gets him in with no document at all, so a 15,000-som debt no longer costs a trip to the Davlat xizmatlari markazi — his rhetorical price answered; capped at 4 because ID-karta acceptance never ships, so evidenced two-sided flows as initiator stay behind a document he does not have."
+  },
+  {
+    "id": "09-students-12",
+    "binding_walls": ["FIT-GATE-1", "DEBT-1", "PAY-20"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0: ACT-1's date fix is the one thing he'd credit and it moves nothing binding; p1: P1.8 gives the chat UI its missing text field and placeholders cover the refusers one-sidedly; p2: P2.2 Android plus P2.1 web-OTP accept (no face scan) make the five-friend group actually workable — PAY-20 (every Click transfer recorded as cash) and no import (EFF-02) are never fixed, so Splitwise keeps a claim and he caps at 4."
+  },
+  {
+    "id": "09-students-13",
+    "binding_walls": ["FIT-02", "GRP-1", "ACCEPT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "no movement in any phase: her decisive walls — no common fund (FIT-02), the permanently unremovable same-surname stranger (GRP-1/DEBT-14), no in-app accept route (ACCEPT-1) — never ship; P2.1's real invite link fixes her smallest complaint only, and she said 'deleted and not coming back'."
+  },
+  {
+    "id": "09-students-14",
+    "binding_walls": ["DEBT-1", "NET-01", "LOC-KAA"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: nothing touches Nukus; p1: P1.1 finally holds the one debt that matters (the 8 mln to his Android brother), P1.3 makes the ledger readable in the village with no signal, and P1.5 attaches the Uzcard screenshots; p2: P2.2 puts his brother on the ledger for real and P2.4 ships Karakalpak — every wall he named, gone, and 'a notebook works in the village too' is finally beaten."
+  },
+  {
+    "id": "09-students-15",
+    "binding_walls": ["ACCEPT-1", "NEW-PAY-WIRE-DRIFT", "EDIT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: P0.1 turns the open group-cash error into a settlement that actually completes — the loop that stranded three pending handovers in July can now close; capped at 3 in all phases: ACCEPT-1 (the roommate who swiped the push still cannot find Accept anywhere in-app) and EDIT-1 (the 148,000-as-14,800 mistype with no correction) are never fixed, and the nail by the door keeps winning on those."
+  },
+  {
+    "id": "09-students-16",
+    "binding_walls": ["FLOW-01", "DUE-1", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: cooperative debtors can finally pay from the app (one of his three named walls); p1: P1.2 'received' + P1.6 due-date push and remind button + P1.8 chat are the exact three things he raged about since July, and P1.1 records the five Android/unverified dormmates — repaid money stops sitting as debt and the corridor lender is fully armed; his week-1 four stars show the delight capacity, so a fully served scenario earns 5."
+  },
+  {
+    "id": "09-students-17",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-20", "CHAT-1"],
+    "bargain": "Fix payments and I will raise the stars.",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: her stated bargain — the payment-recording error was the whole regression, and fixing it restores her July 4; p1: P1.8 chat removes her other named minus ('you can't write a message inside at all'); Click still gets recorded as cash (PAY-20 never ships) but she called that mildly annoying, her scenario is 100% of what she installed for, and her 41-entry daily-use narrative supports delight."
+  },
+  {
+    "id": "09-students-18",
+    "binding_walls": ["ONB-10", "FIT-01", "NO-PHOTO"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: nothing reaches Kazan — churner stays put; p1: P1.1 (name-only placeholder, no +998 needed) finally holds the 8 mln kontrakt debt, P1.5 attaches the transfer screenshots he named, P1.4 repeats the monthly 500,000; p2: P2.3 accepts the +7 number and P2.1 lets Alisher view and confirm from a Telegram link in Kazan with no iPhone — the only account that matters becomes a shared, timestamped, screenshot-backed record."
+  }
+]

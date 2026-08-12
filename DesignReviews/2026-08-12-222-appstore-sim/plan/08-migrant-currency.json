@@ -1,0 +1,192 @@
+[
+  {
+    "id": "08-migrant-currency-01",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-9", "ONB-10"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 revives the settle half of his record-then-immediately-settle loop, restoring July's 3; p1: P1.1 puts his mother in the ledger as a placeholder at last, P1.4 kills retyping the same 30k RUB form every month (EFF-01) and P1.3 the empty metro app (NET-01); p2: P2.3 admits his own Beeline-RU number, but PAY-9 is in no phase — he still converts roubles by hand, 'the exact thing I wanted the app for', so 4 is his ceiling."
+  },
+  {
+    "id": "08-migrant-currency-02",
+    "binding_walls": ["FIT-GATE-1", "ONB-15"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 1,
+    "why": "No phase names her actual wall — a PINFL already bound to another account is never ruled fixed — she declared 'I'm not reinstalling', and a phone-only daftar (P1.7) is no value to a woman who never wanted an app and only ever needed to see her son's money arrive; 1 holds through every phase."
+  },
+  {
+    "id": "08-migrant-currency-03",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "\"Tuzatishsa 5 qo'yaman, hozircha 2\" — fix Pay and I'll give 5; for now 2.",
+    "s_now": 2,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 is his bargain met verbatim — the Pay wire heals, the 40-to-29-mln loop with his uncle resumes, and the betrayed promoter's stated price is 5; DUE-1/CHAT-1/PUSH-GENERIC were already priced into his July 5 and don't cap him."
+  },
+  {
+    "id": "08-migrant-currency-04",
+    "binding_walls": ["DEBT-1", "FIT-01", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 fixes the nephew's erroring repayment but 32 of 34 customers still can't exist, so the notebook stays behind the counter — 3 holds; p1: P1.1+P1.2 move the whole do'kon daftar in-app as one-sided nasiya he writes and settles himself; p2: P2.1 web-accept makes customers confirm from an SMS link — 'it becomes a proper debt once the customer confirms — that is the right way', his own words — and P2.5's staff role covers the nephew: both jobs he installed for fully served, 5."
+  },
+  {
+    "id": "08-migrant-currency-05",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PUSH-LANG", "PAY-3"],
+    "bargain": "\"Пока не почините — две звезды\" — two stars until payments record again.",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: his bargain honored — P0.1 restores the clean USD-debt/USD-payment cadence and with it his stable July 4; p1/p2: no movement, because his stated July caps — English notifications (PUSH-LANG) and the som confirm dialog for handed dollars (PAY-3) — appear in no phase, and P1.8's chat alone doesn't buy the fifth star."
+  },
+  {
+    "id": "08-migrant-currency-06",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FIT-02", "DEBT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 means her husband's handovers arrive for her to confirm again — back to July's 3; p1: P1.1 finally records the colleague's 800k loan (DEBT-1/FIT-01), her own named use case; p2: no lift — FIT-02, the school gap fund she is treasurer of, is in no phase, so 'it works for my husband, not for me' stays half-true and caps her at 4."
+  },
+  {
+    "id": "08-migrant-currency-07",
+    "binding_walls": ["PAY-9", "EDIT-1", "NEW-FORGIVE-PROD-404"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: Forgive now answers (P0.1) so the stuck 120-mln typo is finally clearable, but dirhams still don't exist — his lead complaint — and it nets to the same 3; p1: P1.1 records the envelope legs carried by unregistered workmates plus his mother, and P1.5 photographs the envelope (NO-PHOTO); p2: P2.2 reaches the Android cousin and P2.1 offers his refusing mother a no-scan link, but PAY-9 never ships AED so he keeps converting in his head — capped at 4."
+  },
+  {
+    "id": "08-migrant-currency-08",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 3,
+    "why": "p1: P1.7 removes her objection verbatim — Skip appears before a single passport digit and the tier behind it holds a real daftar — worth a 2 from a considered refuser who never wanted an app; p2: P2.1 lets her confirm her son's remittances from a link with an OTP, no face scan, no passport, no install — genuine fit for her actual role, 3; temperament and zero personal ledger need cap the rest."
+  },
+  {
+    "id": "08-migrant-currency-09",
+    "binding_walls": ["ONB-10", "NET-01", "PAY-9"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 2,
+    "why": "p0/p1: an angry day-2 churner ('I'm not coming back') whose lead wall — +7 wholesalers, 70% of his ledger — is untouched stays gone; p2: P2.3+P2.2 finally let the Kazakh partners register and P1.3 fills the container dead-zone (NET-01), but settling tenge still 503s because PAY-9 is in no phase and PAY-7's mixed-currency trap stands — a grudging 2 at best."
+  },
+  {
+    "id": "08-migrant-currency-10",
+    "binding_walls": ["ACT-1", "NEW-PAY-WIRE-DRIFT", "FLOW-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1+P0.2 kill both leads of her review — payments record and every row carries its real date, so the export is finally a ledger and beats her July 3; p1: P1.2 ends her passenger status (FLOW-01) — she marks the money arrived herself; but ACT-2/PAY-18 (settled items vanish, no consolidated statement) and GRP-1 are in no phase, and this bank operations specialist will not call that 5."
+  },
+  {
+    "id": "08-migrant-currency-11",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-9"],
+    "bargain": "\"One star until the backend ships\" — and from July: \"for a remittance ledger the currency layer is the product. Two stars until it is.\"",
+    "s_now": 1,
+    "s_p0": 2,
+    "s_p1": 2,
+    "s_p2": 2,
+    "why": "p0: P0.1 is exactly 'the backend ships', returning his July 2; p1/p2: no movement despite P1.2 fixing his wife's FLOW-01 complaint, because his July verdict is an explicit standing price — the currency layer IS the product for a remittance ledger — and PAY-9/PAY-8 (real RUB/KZT/KRW rates, a timestamped source) appear in no phase of this plan."
+  },
+  {
+    "id": "08-migrant-currency-12",
+    "binding_walls": ["FLOW-01", "DUE-1", "ONB-10"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: nothing names her wall, and she didn't reinstall — 2 holds; p1: P1.2 is her churn-quote reversed — she writes 'I received the money' herself the moment the Uzcard SMS lands — and P1.6's reminders end the four-day wrong-number silences that made the app 'worse than a notebook'; p2: P2.3/P2.1 finally make the Yekaterinburg son representable, but a nurse who twice said notebook-and-a-call suffice is satisfied, not delighted — 4."
+  },
+  {
+    "id": "08-migrant-currency-13",
+    "binding_walls": ["EFF-03", "DUE-1", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 restores repayment recording, back to his July 3 (rated after his mother had already left); p1: P1.6 ships the reminders whose absence lost his mother's trust (EFF-03/DUE-1), P1.4 cuts six taps to one (EFF-01), and P1.2 removes the wall his mother churned on, making her return plausible and the loop whole — 4; the Telegram-receipt habit keeps 5 out of reach."
+  },
+  {
+    "id": "08-migrant-currency-14",
+    "binding_walls": ["DEBT-1", "FIT-01", "FIT-04"],
+    "bargain": "July: \"Hech bo'lmasa o'zim uchun ism yozib qo'yish imkoni bo'lsa edi\" — if only there were at least a way to type a name in for myself; half a notebook is not a notebook.",
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p1: P1.1 grants his July wish verbatim — the button-phone uncle's 8 mln and the Android neighbour's 3 mln become typed placeholder rows, all 18 mln is written, and the half notebook becomes a whole one just as he starts repaying from Ansan; he installed for exactly one thing, a record of who he owes what, and P1.1+P1.7 deliver 100% of it — 5."
+  },
+  {
+    "id": "08-migrant-currency-15",
+    "binding_walls": ["ONB-15", "FIT-GATE-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.7 reverses 'without the face scan nothing opens anyway' — the phone-only tier now holds a real daftar, so her exercise book goes digital without the liveness check her cracked camera and one-window room can never pass; 3, because the confirmed two-sided loop with her Moscow husband stays behind MyID (ONB-15's terminal wall is in no phase) and nothing in p2 changes that."
+  },
+  {
+    "id": "08-migrant-currency-16",
+    "binding_walls": ["LOC-KAA", "PUSH-LANG", "NET-N1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 2,
+    "s_p2": 3,
+    "why": "p1: P1.3 only softens his own 3G reads — his review is about his father, for whom nothing changes; p2: P2.4 ships Karakalpak, his headline wall, so his father can finally read the app that states who owes whom — but lock-screen pushes stay English (PUSH-LANG is in no phase), so the five-day confirm silences persist, tenge still errors (PAY-9), and the old iPhone X stays slow (PERF-N1) — 3."
+  },
+  {
+    "id": "08-migrant-currency-17",
+    "binding_walls": ["FIT-02", "NO-PHOTO", "LOC-N8"],
+    "bargain": "\"Still no target amount, no receipt photo, and wedding money has to be called a 'debt'. So 4.\"",
+    "s_now": 4,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "The cohort's survivor stays a content 4 in every phase: her flow never touched the broken Pay wire, P1.5 gives her the wedding-hall receipt photo — one of her three stated caps — but FIT-02 (a target amount, a fund that isn't called a 'debt') is the load-bearing cap and appears in no phase, so by her own formula the fifth star never unlocks."
+  },
+  {
+    "id": "08-migrant-currency-18",
+    "binding_walls": ["NO-PHOTO", "PAY-18", "PAY-9"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: dated exports (P0.2) and a loadable agreement document (P0.1) arrive, but he churned with 'no reason to return' and the reasons — no waybill, no history, no edit — still stand; p1: P1.5 attaches the nakladnaya, which with dates and the lawyer-showable document earns a retry at 3; p2: P2.5's legal-entity and staff role aim straight at him and P2.3 frees the brother's number, but KRW books (PAY-9), no payment history (PAY-18) and no post-finalize correction keep 'not fit for a firm' half-true — 3."
+  },
+  {
+    "id": "08-migrant-currency-19",
+    "binding_walls": ["ONB-10", "FIT-GATE-2", "FIT-04"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 4,
+    "why": "p1: P1.1/P1.7 give her a one-sided no-MyID daftar of what she sends — but that is mere parity with the Google Sheet she already trusts, 2; p2: P2.3+P2.1 reverse 'my counterparty can never exist' — the Istanbul daughter on a +90 number views and confirms every USD transfer from a browser link with an OTP, no iPhone, no Uzbek storefront — the shared, dated, two-sided ledger her accountant instinct installed for, and USD is the one currency that already works: 4."
+  }
+]

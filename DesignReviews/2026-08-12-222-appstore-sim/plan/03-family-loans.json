@@ -1,0 +1,192 @@
+[
+  {
+    "id": "03-family-loans-01",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "\"The debt sits there and the payment cannot be written. Please fix it\" — the pay-confirm loop is his entire rating",
+    "s_now": 2,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 revives the monthly pay-confirm loop his July 5-star was built on entirely; DUE-1 and PUSH-LANG were both present in July and never capped him."
+  },
+  {
+    "id": "03-family-loans-02",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "ACT-1", "REALTIME-OFF"],
+    "bargain": "\"Fix the server and I will come back\"",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 fixes the client/server drift he correctly diagnosed and P0.2 kills his named Unknown-date bug, restoring his July 4; capped at 4 forever — REALTIME-OFF and the two-balances distrust that keeps him screenshotting receipts to Telegram are addressed in no phase."
+  },
+  {
+    "id": "03-family-loans-03",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "FIT-DEL"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 lets her brother's repayments record, stacking on the notification opt-in fix she already credits; capped at 4 in every phase — FIT-DEL still locks her secret account open until the debt closes (her stated 'they should say that up front' grievance) and no phase touches it, nor MUTE-NO-MUTE."
+  },
+  {
+    "id": "03-family-loans-04",
+    "binding_walls": ["ONB-10", "FIT-01", "PAY-B1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 4,
+    "why": "p2: P2.3 admits the +7 brother in Moscow, P2.2/P2.1 finally reach the Samsung sister, and the already-shipped PAY-B1 fix (unblocked by P0.1) gives her the confirm button she lacked — five siblings can at last all get in; held at 4 by group residue (GRP-1, no netting, ACCEPT-1's missing in-app route) and a family already resettled in Telegram; p0/p1 move nothing because her walls are reach walls."
+  },
+  {
+    "id": "03-family-loans-05",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "DUE-1", "CHAT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 lets his weekly repayments record again so the wives' ledger question has an answer, restoring July's 3; p1: P1.6 reminders and P1.8 messages remove his two named July caps ('no reminders, you can't write a message'); held at 4 — NEW-HANDSHAKE still self-signs his IOU without the creditor's confirmation, the thing the wives actually wanted."
+  },
+  {
+    "id": "03-family-loans-06",
+    "binding_walls": ["ONB-10", "NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-2"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.7 puts Skip in front of the passport form her 2014 non-biometric booklet can never pass, and P1.1 gives the phone-only tier a real daftar for the nephew's 8 mln — her wall falls completely and the nephew is her channel back; capped at 4 — records stay one-sided without MyID and her narrative is exercise-book pragmatism, not delight (P2.4 Cyrillic only matches the Russian she already reads by accident)."
+  },
+  {
+    "id": "03-family-loans-07",
+    "binding_walls": ["FIT-01", "NEW-SKIP-NEEDS-PASSPORT", "FIT-04"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.1 finally puts the 12 million somewhere, and P1.7's no-passport tier removes exactly what the qaynogʻa refused — he can enter on a phone number and claim the record; capped at 4 — without the face scan he will never do, the record stays legally weak, so the neutral-thing-to-point-at is served but not court-grade; p0 moves nothing because Uzbek terms were already tried on him and 'the objection was never the text'."
+  },
+  {
+    "id": "03-family-loans-08",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "PAY-15", "NEW-LOAN-UZS-ONLY"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: P0.1 revives the pay wire and restores her July 3; capped at 3 in every phase — PAY-15's terminal dispute (which already burned her once), the confirm dialog attesting to a currency that never changed hands, and NEW-LOAN-UZS-ONLY are all untouched, so a banker keeps the record here and the settling in Payme."
+  },
+  {
+    "id": "03-family-loans-09",
+    "binding_walls": ["FLOW-01", "NET-01", "DUE-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.2 is his review verbatim — the creditor records the cash he received; P1.3 makes the signal-less lumber yard readable and P1.6 chases the due date, removing all three named walls at once (his kuyov still on the app is the way back); 4 not 5 — a churner whose narrative is daftar-loyal calm, not delight; p0 touches none of his walls."
+  },
+  {
+    "id": "03-family-loans-10",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "GRP-1", "ACCEPT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 restores the sisters' instalment pay-confirm loop her July 4 was built on (the 1:1 workaround is the product working for her); capped at 4 — the undeletable zombie group (GRP-1) and the missing in-app accept route (ACCEPT-1) are fixed in no phase."
+  },
+  {
+    "id": "03-family-loans-11",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NO-PHOTO", "CHAT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 revives the sister-confirms-my-repayment loop he named as the thing he liked, restoring July's 4; p1: P1.5 attaches the ijara shartnoma photo and P1.8 lets the thread carry 'I'll bring it Saturday' — every complaint he ever filed (note field already shipped) is now closed."
+  },
+  {
+    "id": "03-family-loans-12",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-2", "FIT-01"],
+    "bargain": "\"Let me write a name and an amount with no MyID and I will change this to five stars\"",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p1: P1.1+P1.7 are her bargain verbatim — a name and an amount, no MyID, Skip before the passport form, a real ledger in the skipped tier — and P0.5 closes her English-only-consent point; she set the price at five stars and 'your loudest customer' herself; p0 alone leaves the deal unchanged, so 1."
+  },
+  {
+    "id": "03-family-loans-13",
+    "binding_walls": ["ACT-1", "NET-N1", "NET-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: no move — P0.2 fixes his decisive Unknown-date wall but every between-fares session still spins for a minute and errors, and he is not returning for half a fix; p1: P1.3 ends the road spin-then-error for reading and queues his writes, and P1.6 adds the reminders he missed; 4 not 5 — a hard 'I am not coming back' churner with four settled years in Telegram Saved Messages."
+  },
+  {
+    "id": "03-family-loans-14",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NEW-AGREEMENT-PROD-404"],
+    "bargain": "\"Fix it and I will put five back\" — 'it' being the pay error and the agreement button",
+    "s_now": 2,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 fixes both things she named — the pay error on every cash handover and the agreement document that would not open for her lawyer nephew — and she stated the price herself; DUE-1 and NO-PHOTO never kept her from 5 in July."
+  },
+  {
+    "id": "03-family-loans-15",
+    "binding_walls": ["FIT-01", "DEBT-1", "FIT-04"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.1 writes the 7 million against a button-phone uncle by name — the single thing he installed for and the exact 'does not even manage what a notebook does' gap; 4 not 5 — no delight anywhere in his narrative and Notes already sufficed; p2 adds nothing a Nokia can use (a web-accept link is still unreachable on it)."
+  },
+  {
+    "id": "03-family-loans-16",
+    "binding_walls": ["EFF-01", "DUE-1"],
+    "bargain": "\"Add it [a repeat button] and it is five stars, I promise\"",
+    "s_now": 3,
+    "s_p0": 3,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p1: P1.4 is her named bargain, stated identically in July and September, and P1.6 replaces the pharmacy-calendar tranche reminders (DUE-1); p0 moves nothing — she never hits the pay wire and her walls are creation-side."
+  },
+  {
+    "id": "03-family-loans-17",
+    "binding_walls": ["ONB-10", "FIT-01", "PAY-9-MULTICUR"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 4,
+    "why": "p1: P1.1+P1.7 let him keep the running total in-app with no MyID — the tracking he retypes by hand in Telegram — but only a partial lift, since the pochchoyi still cannot get in and 'the person I need to record with' was his stated wall; p2: P2.3 admits the +7 number and P2.1/P2.2 reach Novosibirsk, so the two-sided record finally exists (his MyID refusal was value-conditional, not principled); capped at 4 — rouble legs stay second-class because PAY-9's RUB gap is fixed in no phase."
+  },
+  {
+    "id": "03-family-loans-18",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "LOC-KAA", "EFF-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 gives her brother's cash marks back so she finally has something to confirm, restoring July's 3; p1: P1.4 kills the monthly retyping of the dialysis split and P1.2 lets her record cash taken at the centre herself; p2: P2.4 ships Karakalpak, her last named gap — the fair itemiser who thanks every fix gets her entire list served."
+  },
+  {
+    "id": "03-family-loans-19",
+    "binding_walls": ["NEW-AGREEMENT-PROD-404", "NO-PHOTO", "NO-ECP"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1/PROOF-DEPLOY makes the agreement document actually open — the legal-evidence line was 'exactly what I asked for', it just errored when tapped; capped at 4 in every phase — P1.5 adds the tilxat photo he wants and P2.5 adds witnesses, but NO-ECP is never fixed, so it still is not court evidence and the paper in the safe keeps first place."
+  }
+]

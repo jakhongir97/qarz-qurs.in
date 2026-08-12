@@ -1,0 +1,182 @@
+[
+  {
+    "id": "12-access-rural-01",
+    "binding_walls": ["DEBT-1", "FIT-01", "ACT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.1 writes the five notebook lines (brother's Redmi, neighbour's keypad) he was told couldn't be written — DEBT-1/FIT-01 was his cap; ACT-1 dates (P0.2) alone couldn't move a one-entry ledger; mild pensioner served, not delighted — caps at 4."
+  },
+  {
+    "id": "12-access-rural-02",
+    "binding_walls": ["FIT-GATE-1", "LOC-CYR", "ONB-5"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 4,
+    "why": "p1: P1.7 bypasses the liveness scan her dim room defeats, but the UI is still Latin — a daftar she cannot read stays 1; p2: P2.4 Cyrillic Uzbek plus the phone-only tier removes both walls and she can finally write the 4.5 mln; marginal fit (was replacing nothing) caps at 4."
+  },
+  {
+    "id": "12-access-rural-03",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "A11Y-N2", "PAY-4"],
+    "bargain": "Fix the digit-by-digit big amounts and say which debt the cash confirms, and I'll give it 5 (July d30)",
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 unbreaks the settlement his review calls the worst, letting the A11Y-ELDER lift land — 4; capped there through p2 because his stated 5-price (A11Y-N2 debt hero, PAY-4 naming the debt) appears in no phase."
+  },
+  {
+    "id": "12-access-rural-04",
+    "binding_walls": ["NET-01", "DEBT-1", "LOC-N4"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.1 gives the place to type 21 customer names and P1.3 makes it work inside the signal-less container — her two hard walls; 'element' terminology (LOC-N4/N3) untouched in any phase keeps a low-literacy icon-navigator at 3."
+  },
+  {
+    "id": "12-access-rural-05",
+    "binding_walls": ["NET-01", "NET-N1", "DEBT-1"],
+    "bargain": "A debt notebook should be readable without internet too",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.3 is his review verbatim — the daftar readable without internet on the field road — and P1.1 records the four Android seed farmers; served pragmatist, no delight evidence — 4."
+  },
+  {
+    "id": "12-access-rural-06",
+    "binding_walls": ["CHAT-1", "DUE-1", "NO-PHOTO"],
+    "bargain": "I cannot hear, I need text: write inside, attach a receipt photo, remind about due dates",
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.8 text in the money chat, P1.5 receipt photos and P1.6 due-date chasing remove exactly the three walls behind her July 3-to-2 drop; English pushes (PUSH-LANG), her only out-of-app channel, are in no phase — caps at 4."
+  },
+  {
+    "id": "12-access-rural-07",
+    "binding_walls": ["FIT-02", "FIT-01", "EFF-01"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p1: P1.1 reaches the nine unreachable women and P1.4 kills the monthly retype (P0.2 the dates) — but no phase adds a pot model (FIT-02), so a gap is still N debts-to-herself 'which is wrong' — caps at 3."
+  },
+  {
+    "id": "12-access-rural-08",
+    "binding_walls": ["EDIT-1", "PAY-15"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 1,
+    "why": "No phase adds undo, edit, or a dispute reason (EDIT-1/PAY-15) — the one-touch traps that erased a real 300k and ejected him; churner over an unfixed wall, 1 throughout."
+  },
+  {
+    "id": "12-access-rural-09",
+    "binding_walls": ["ACT-1", "ACT-2"],
+    "bargain": "Fix the unknown date in Activity, that is the only thing",
+    "s_now": 5,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "Already 5 with 4/4 coverage; P0.2 grants her single named ask (Activity dates) and nothing later can add more."
+  },
+  {
+    "id": "12-access-rural-10",
+    "binding_walls": ["LOC-KAA", "LOC-CYR", "DEBT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 2,
+    "s_p2": 5,
+    "why": "p1: P1.1 writes the eleven flour relatives, but the UI is still a script he doesn't read — 2; p2: P2.4 Karakalpak/Cyrillic plus P2.1/P2.2/P2.3 reaching the relatives removes every wall he named — the Nukus scenario fully served, 5."
+  },
+  {
+    "id": "12-access-rural-11",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-1", "ONB-5"],
+    "bargain": "If I can't read what I'm agreeing to, I don't sign — and a debt notebook is not a bank, no passport",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: consent readable at last (P0.5) but the passport gate stands — 1; p1: P1.7 skip-before-passport with the P1.1 daftar inside is exactly her demand, a notebook without a passport; a principled biometrics refuser never enters the two-sided legal tier — caps at 4."
+  },
+  {
+    "id": "12-access-rural-12",
+    "binding_walls": ["ONB-10", "NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-1"],
+    "bargain": "A simple place to type a name would have been enough",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.7+P1.1 deliver his grandson's sentence — a simple place to type a name — for the four memorial debts, no biometric passport ever needed; 'enough' is satisfaction not delight, and he reads no running text in any script — caps at 4."
+  },
+  {
+    "id": "12-access-rural-13",
+    "binding_walls": ["FLOW-01", "DEBT-1", "NET-01"],
+    "bargain": "If a shopkeeper cannot record that she received the money, what kind of debt notebook is this",
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p1: every friction she named is a P1 line item — P1.1 (61 unwritable names), P1.2 (mark received, the line that ended her), P1.3 (counter dead-spots), P1.4 (retype) — the 64-name daftar's second copy is 100% of what she installed for; earned 5."
+  },
+  {
+    "id": "12-access-rural-14",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "ACT-1"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 unbreaks the month-end settle and P0.2 the dates — with July's split fix that closes his whole list, 4; 'normalniy' temperament and no stated 5-price hold him there through p2."
+  },
+  {
+    "id": "12-access-rural-15",
+    "binding_walls": ["FIT-GATE-1", "NEW-SKIP-NEEDS-PASSPORT", "ONB-10"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.7 means her tremor never faces the liveness scan or the passport format field again — the 'closed door' opens onto the phone-only daftar for six instalment customers; the plan never adds undo (EDIT-1), a standing trap for her hands — caps at 4."
+  },
+  {
+    "id": "12-access-rural-16",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NET-01", "PAY-6"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 restores the brigade settle whose regression cost the star and P0.2 fixes ACT-1 — back to his fair July 3; p1: P1.3 makes the ledger readable during the eight underground hours, his oldest wall — 4; English cash pushes (PAY-6) in no phase keep 5 off the table."
+  },
+  {
+    "id": "12-access-rural-17",
+    "binding_walls": ["ONB-10", "DEBT-1", "FIT-01"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p1: P1.1 finally gives her something to record — the gift-vs-repayment ledger, one-sided — 3; p2: P2.3+P2.1 let the +7 son view and confirm from a Moscow browser and P2.2 reaches the Android daughter-in-law — 4; UZS-only leaves the RUB remittance rail unbuilt and the keypad sister stays out."
+  },
+  {
+    "id": "12-access-rural-18",
+    "binding_walls": ["NET-N2", "NET-N1", "PERF-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p1: P1.3 ends the every-open re-download, the data burn and the dead-spot blankness that are his entire review, with queued writes replacing the 60-second spin — 4; PERF-1/PAY-13 waste untouched keeps a data-conscious teacher off 5."
+  }
+]

@@ -1,0 +1,192 @@
+[
+  {
+    "id": "10-bozor-traders-01",
+    "binding_walls": ["DEBT-1", "FLOW-01", "NEW-PAY-WIRE-DRIFT"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the debtor-records workaround and P0.2 gives Activity the dates he named, back to July's 2 — coverage and FLOW-01 still stand; p1: P1.1 puts all 25 accounts in one place, P1.2 lets him mark Friday cash himself, P1.3 works in the container, P1.4 kills the Monday retype, P1.6 chases debtors — every wall in his list falls except two-sided proof for the 18 placeholders; p2: P2.1/P2.2 make the remaining dokon owners confirmable and P2.5 gives his brother the second-container view — his entire day-30 list is served, the 96-page daftar retires."
+  },
+  {
+    "id": "10-bozor-traders-02",
+    "binding_walls": ["DEBT-1", "FIT-GATE-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: nothing touches a zero-coverage churner; p1: P1.1 is her exact ask — 'I just wanted to write down a debt' — all 30 mahalla customers writable by name with no passport asked of them, and P1.3 makes it 'always work' like the notebook; p2: P2.4 Cyrillic UI (she reads Cyrillic much faster than Latin) completes a loss-proof notebook that does 100% of what she installed for."
+  },
+  {
+    "id": "10-bozor-traders-03",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "ACT-2", "NO-PHOTO"],
+    "bargain": "Fix it [payment] and we will come back; (July) fix photos, paid-debt history and dates and it's 5 stars",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 unbreaks the Saturday settlement choreography (and makes PAY-B1's group-cash fix reachable) and P0.2 fixes dates — restores July's 4; p1/p2: P1.5 delivers photos, but his stated 5-star price included paid-debt history and ACT-2 is fixed in no phase, so he caps at 4."
+  },
+  {
+    "id": "10-bozor-traders-04",
+    "binding_walls": ["DEBT-1", "NEW-PAY-WIRE-DRIFT", "DUE-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 5,
+    "why": "p0: P0.1 fixes the niece's payment but only restores July's level — the 10 unreachable women still decide the rating; p1: P1.1 records all 12 women and the Margilon USD supplier as placeholders, P1.2 lets her mark cash at the stall, P1.5 photographs the bolt, P1.6 reminders on the confirmed side; p2: P2.2 Android reaches the smartphone half of her village women so consignments become two-sided and remindable — her whole book fits."
+  },
+  {
+    "id": "10-bozor-traders-05",
+    "binding_walls": ["PAY-3", "ACT-3", "BAL-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 1,
+    "s_p2": 1,
+    "why": "No phase touches his walls: the plan contains no rate-on-confirm fix (PAY-3), no currency-normalised sort (ACT-3) and no per-currency balance (BAL-1), and the loan flow stays soum-only — the dollar wholesaler churned over exactly these and stays 1 throughout."
+  },
+  {
+    "id": "10-bozor-traders-06",
+    "binding_walls": ["FLOW-01", "DEBT-1", "ACT-2"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 makes the signed receipt he already calls 'strong' actually viewable (NEW-AGREEMENT-PROD-404) and unbreaks debtor-recorded settlement — the DEBT-10 fix finally nets positive; p1: P1.2 lets the creditor mark cash received (works with his hired-man setup via async confirm), P1.6 reminders, P1.1 books the 8 holdouts; p2: P2.5 staff role and witness field answer his D22/D25 asks, but closed debts still vanish (ACT-2 never ships) — the Excel-minded owner caps at 4."
+  },
+  {
+    "id": "10-bozor-traders-07",
+    "binding_walls": ["DEBT-1", "FIT-01"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: nothing for a zero-coverage debtor-side churner; p1: P1.1 is literally her review — 'I owe so-and-so 11 million' against a name with no registration — plus P1.5 photos of invoices and P1.2 writes her repayments, ending the double-payment problem; p2: no change — her 55-year-old supplier won't bother even with a web link ('nima kerak menga?'), and the one-sided note is all she ever wanted, served since P1."
+  },
+  {
+    "id": "10-bozor-traders-08",
+    "binding_walls": ["FIT-GATE-1", "FIT-GATE-2", "ONB-4"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: still cannot get past the door without a biometric passport he cannot obtain; p1: P1.7 puts Skip before the passport form and P1.1 puts his page-per-family credit book in the phone-only tier — his only stated complaint ('it did not let me in') is gone; p2: Cyrillic helps his reading but the 26-year notebook man said 'that is enough for me' — temperament caps him at 3."
+  },
+  {
+    "id": "10-bozor-traders-09",
+    "binding_walls": ["NET-01", "NEW-PAY-WIRE-DRIFT", "EFF-01"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 unbreaks the mechanics' fortnightly payments — back to July's 3; p1: P1.3 makes the basement work (his number-one wall), P1.4 kills the fortnightly retype, P1.1 books the 10 holdout garages, P1.5 sends the invoice photo in-thread; p2: Android mechanics can join but he never asked for more — the measured 'normalniy' temperament and unfixed translation quirks hold him at 4."
+  },
+  {
+    "id": "10-bozor-traders-10",
+    "binding_walls": ["DEBT-1", "NET-N1", "GRP-2"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: nothing reaches a zero-coverage drifter; p1: P1.1 finally lists all 20 village women as recordable people (the substance of her 'cannot even add them to a list'), and P1.3's offline read plus queued writes end the minute-long 3G spinner; p2: no change — her women are on button phones, so web-accept and Android add little; the one-sided daftar from P1 is her whole use case."
+  },
+  {
+    "id": "10-bozor-traders-11",
+    "binding_walls": ["EFF-02", "ACT-2", "DEBT-1"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 3,
+    "s_p2": 3,
+    "why": "p0: payment and dates land but his verdict criteria — import and closed-row history for the bookkeeper — stand, so 'not an accounting system' holds at 2; p1: P1.1 gets all 18 lines into the app (re-keyed by hand, EFF-02 never ships) — a fuller notepad, 3; p2: P2.5 finally seats the bookkeeper and P2.6 lifts the cap, but ACT-2 is fixed in no phase — a ledger whose paid rows vanish can never be his system of record, capped at 3, Excel stays."
+  },
+  {
+    "id": "10-bozor-traders-12",
+    "binding_walls": ["ONB-10", "DEBT-1"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0: nothing for her; p1: P1.1 name-only placeholders let her record the Afghan and Tajik suppliers and four local retailers at last — 'could not record a single debt' ends — but the +93 number itself still cannot be entered; p2: P2.3 accepts the +93/+992 numbers and P2.1's Telegram web-accept can make the upstream debts two-sided; USD confirm still shows no rate (PAY-3 unfixed), so the border trader caps at 4."
+  },
+  {
+    "id": "10-bozor-traders-13",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "EDIT-1", "PAY-20"],
+    "bargain": "Fix it fast, work has stalled [payment]; (July) fix dates, edit, repeat and Click and I'll tell everyone at the bozor",
+    "s_now": 2,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 unjams the weekly cafe settlement and P0.2 fixes his loudest July complaint (dates) — back to 4; p1/p2: P1.4 delivers repeat, but his stated four-item price includes editing a mistyped amount (EDIT-1) and recording Click payments (PAY-20), and neither ships in any phase — capped at 4."
+  },
+  {
+    "id": "10-bozor-traders-14",
+    "binding_walls": ["NEW-SKIP-NEEDS-PASSPORT", "FIT-GATE-1", "FIT-GATE-2"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.5 makes the consent readable but the passport form still comes before Skip and the skipped tier is still empty — she stays out; p1: P1.7 plus P1.1 is her exact demand — write the neighbour's 90-thousand debt with no birth date, no passport, no MyID, and the phone-only tier actually holds the daftar; p2: no change — she will never do biometric two-sided agreements, and having been burned twice ('aldash') she settles at 4, not 5."
+  },
+  {
+    "id": "10-bozor-traders-15",
+    "binding_walls": ["DEBT-1", "NO-PHOTO", "LOC-N5"],
+    "bargain": null,
+    "s_now": 2,
+    "s_p0": 2,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: none of his walls move; p1: P1.1 books all 14 shops, P1.5 photos of the loaded lot end the which-lot Telegram arguments, P1.8 lets him write '12-avgust partiyasi' in the thread — his two main walls fall; p2: nothing fixes the raw Uzbek he keeps noticing ('hisoblashtirilgan', 'Anvar ga' — P2.4 adds scripts, not quality) and ACT-2 stands, so the patient man caps at 4."
+  },
+  {
+    "id": "10-bozor-traders-16",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT"],
+    "bargain": "Fix payment and it is 5 stars",
+    "s_now": 3,
+    "s_p0": 5,
+    "s_p1": 5,
+    "s_p2": 5,
+    "why": "p0: P0.1 restores the payer-side cash loop that made her July's only 5 — her explicit bargain ('tuzatilsa 5 yulduz') is honored the moment the wire works; p1/p2: nothing left to want, her one-counterparty scenario was already 100% served."
+  },
+  {
+    "id": "10-bozor-traders-17",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "NET-N2", "EDIT-1"],
+    "bargain": "2 stars until the server catches up",
+    "s_now": 2,
+    "s_p0": 3,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 is his stated condition — the server catches up (pay, agreement, forgive all live) and P0.2 dates land — back to 3; p1: P1.3 answers his biggest structural gripe ('a ledger app should open without a network') plus photos and repeat; p2: P2.6 lifts CAP-200 and P2.1 finally puts a link in the invite, but no edit (EDIT-1) and raw-minor-unit sorting (ACT-3) survive every phase — the changelog reader caps at 4."
+  },
+  {
+    "id": "10-bozor-traders-18",
+    "binding_walls": ["FIT-GATE-1", "FIT-GATE-2", "LOC-KAA"],
+    "bargain": null,
+    "s_now": 1,
+    "s_p0": 1,
+    "s_p1": 3,
+    "s_p2": 4,
+    "why": "p0: skip exists but the tier is still empty for her; p1: P1.7 makes the phone-only tier hold the daftar and P1.1 records her 19 regulars — two of her three stated walls ('could not get in', 'empty inside') fall, with P1.3 easing Nukus 3G; p2: P2.4 delivers the Karakalpak she named — full use in her first language, though age, an iPhone 8 and zero registered counterparties keep it a working tool, not a delight: 4."
+  },
+  {
+    "id": "10-bozor-traders-19",
+    "binding_walls": ["NEW-PAY-WIRE-DRIFT", "ACT-2", "PAY-20"],
+    "bargain": null,
+    "s_now": 3,
+    "s_p0": 4,
+    "s_p1": 4,
+    "s_p2": 4,
+    "why": "p0: P0.1 fixes this month's payment error and loads the agreement screen he shows accountants — back to July's 4; p1: reminders (P1.6), repeat (P1.4) and the delivery-note photo (P1.5) land, but the 310-mln line still vanishes on settlement; p2: P2.5 seats his accountant and legal-entity counterparties, yet two of his four named fixes — closed-debt history (ACT-2) and bank-transfer method (PAY-20) — never ship, so the grain wholesaler holds at 4."
+  }
+]
