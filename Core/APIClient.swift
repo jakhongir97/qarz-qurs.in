@@ -27,7 +27,19 @@ class APIClient: ObservableObject {
         var waiters: [UUID: CheckedContinuation<Data, Error>] = [:]
     }
 
+#if DEBUG
+    /// Swappable in DEBUG only, for the `-ui-state-debug` harness.
+    ///
+    /// The rig's states seed an `AppState` with a stub transport, but every
+    /// screen the tab shell builds constructs its OWN view models against
+    /// `.shared` — so the phone-only lane was rendering real, unauthenticated
+    /// requests against dev and showing a "session expired" banner that the
+    /// product state it demonstrates never produces. A lane that has to be
+    /// explained is not a lane. Release keeps the immutable singleton.
+    static var shared = APIClient()
+#else
     static let shared = APIClient()
+#endif
     private let tokenStore: SessionTokenStore
     private let dataLoader: (URLRequest) async throws -> (Data, URLResponse)
     private let inFlightGETLock = NSLock()

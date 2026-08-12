@@ -885,6 +885,7 @@
 "error_code_identity_verification_required" = "Подтвердите личность через MyID, чтобы продолжить.";
 "identity_readonly_banner" = "Подтвердите личность через MyID, чтобы создавать, принимать и платить.";
 "duplicate_action" = "Создать копию";
+"debt_more_actions" = "Другие действия";
 "ledger_form_private_notice" = "Только в вашей тетради. Второй стороне ничего не отправляется, и она ничего не видит.";
 "ledger_create_title" = "Записать";
 "ledger_edit_title" = "Изменить запись";
@@ -901,6 +902,7 @@
 "ledger_settle_title" = "Возврат";
 "ledger_settle_button" = "Я получил деньги";
 "ledger_settle_confirm" = "Записать возврат";
+"ledger_settle_amount_invalid" = "Введите сумму или оставьте поле пустым, чтобы закрыть весь остаток.";
 "ledger_edit_action" = "Изменить";
 "ledger_void_action" = "Отменить запись";
 "ledger_void_confirm_title" = "Отменить эту запись?";

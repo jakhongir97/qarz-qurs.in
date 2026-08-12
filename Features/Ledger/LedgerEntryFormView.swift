@@ -82,6 +82,10 @@ struct LedgerEntryFormView: View {
     @ObservedObject private var store: LedgerStore
     @State private var draft: LedgerEntryDraft
     @State private var isSubmitting = false
+    /// Identifies THIS form instance for the create idempotency key, so every
+    /// retry from this sheet replays one write while a deliberately identical
+    /// second entry (typed in a new sheet) is its own intent.
+    @State private var formToken = UUID().uuidString
     @State private var showDiscardDialog = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -177,6 +181,14 @@ struct LedgerEntryFormView: View {
                 preferredRaw: draft.currencyCode,
                 supportedRaw: supportedCurrencyCodesStorage
             )
+            // A duplicate of a EUR entry opened while EUR is not in the
+            // supported list lands here with the code rewritten to UZS and the
+            // prefilled "150.50" untouched. Re-run the fraction rule over the
+            // amount under whatever currency actually survived.
+            draft.amount = MoneyInput.normalizedForDisplay(
+                draft.amount,
+                currencyCode: draft.currencyCode
+            )
         }
     }
 
@@ -220,6 +232,22 @@ struct LedgerEntryFormView: View {
                                 currencyCode: draft.currencyCode
                             )
                             if normalized != newValue {
+                                draft.amount = normalized
+                            }
+                        }
+                        // The currency is half of what makes an amount valid,
+                        // so switching it has to re-run the same pass — every
+                        // other amount field in the app pairs these two. Typing
+                        // "12.34" under USD and then picking UZS otherwise left
+                        // the tiyin in the field and sent them, earning
+                        // `422 amount.sub_unit_not_allowed` or, worse, recording
+                        // a different number than the one on screen.
+                        .onChange(of: draft.currencyCode) { newCurrency in
+                            let normalized = MoneyInput.normalizedForDisplay(
+                                draft.amount,
+                                currencyCode: newCurrency
+                            )
+                            if normalized != draft.amount {
                                 draft.amount = normalized
                             }
                         }
@@ -317,7 +345,8 @@ struct LedgerEntryFormView: View {
                 amountMinor: amountMinor,
                 currency: MoneyCodec.normalizedCurrencyCode(draft.currencyCode) ?? "UZS",
                 dueDate: dueDate,
-                note: note.isEmpty ? nil : note
+                note: note.isEmpty ? nil : note,
+                formToken: formToken
             )
         case .edit(let entry):
             succeeded = await store.update(

@@ -1101,6 +1101,7 @@
 "error_code_identity_verification_required" = "Verify your identity with MyID to continue.";
 "identity_readonly_banner" = "Verify with MyID to create, accept or pay.";
 "duplicate_action" = "Duplicate";
+"debt_more_actions" = "More actions";
 "ledger_form_private_notice" = "Only in your notebook. The other person is never notified and sees nothing.";
 "ledger_create_title" = "Write it down";
 "ledger_edit_title" = "Edit entry";
@@ -1117,6 +1118,7 @@
 "ledger_settle_title" = "Repayment";
 "ledger_settle_button" = "I received money";
 "ledger_settle_confirm" = "Record repayment";
+"ledger_settle_amount_invalid" = "Enter an amount, or leave it empty to settle the whole remainder.";
 "ledger_edit_action" = "Edit";
 "ledger_void_action" = "Cancel entry";
 "ledger_void_confirm_title" = "Cancel this entry?";

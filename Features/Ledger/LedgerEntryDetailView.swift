@@ -122,6 +122,13 @@ struct LedgerEntryDetailView: View {
                         .foregroundStyle(palette.textSecondary)
                 }
 
+                if !isSettleAmountValid {
+                    Text("ledger_settle_amount_invalid".localized)
+                        .font(.footnote)
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 Button {
                     Task { await performSettle(entry: entry) }
                 } label: {
@@ -134,7 +141,7 @@ struct LedgerEntryDetailView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(AppColors.primary)
-                .disabled(isWorking)
+                .disabled(isWorking || !isSettleAmountValid)
             } else {
                 Button {
                     settleAmountText = ""
@@ -204,14 +211,35 @@ struct LedgerEntryDetailView: View {
         .disabled(isWorking)
     }
 
+    /// Whether the typed figure can be sent. An EMPTY field is valid and means
+    /// "the remainder"; anything typed must parse to a positive amount.
+    ///
+    /// The distinction is load-bearing: `amount_minor: null` tells the server to
+    /// settle the WHOLE remainder, so letting a stray "0", a lone ".", or a
+    /// mid-keystroke "12." collapse to nil would silently close a 500 000 soʻm
+    /// entry — with the success haptic — and status 4 is terminal, so nothing in
+    /// Cut 1 could undo it.
+    private var isSettleAmountValid: Bool {
+        let trimmed = settleAmountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return true }
+        guard let parsed = MoneyCodec.minorUnits(fromMajorString: trimmed), parsed > 0 else {
+            return false
+        }
+        return true
+    }
+
     @MainActor
     private func performSettle(entry: PersonalLedgerEntry) async {
+        guard isSettleAmountValid else { return }
         isWorking = true
         defer { isWorking = false }
 
-        // Empty field = the remainder, the server's own default.
-        let amountMinor = MoneyCodec.minorUnits(fromMajorString: settleAmountText)
-        let requested = amountMinor.flatMap { $0 > 0 ? $0 : nil }
+        // ONLY an empty field means the remainder. A typed figure that failed to
+        // parse never reaches here (`isSettleAmountValid` blocks the button).
+        let trimmed = settleAmountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requested = trimmed.isEmpty
+            ? nil
+            : MoneyCodec.minorUnits(fromMajorString: trimmed)
         let settlesInFull = requested == nil || requested == entry.remainingMinor
 
         if await store.settle(entryId: entry.id, amountMinor: requested) {

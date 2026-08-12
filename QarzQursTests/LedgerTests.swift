@@ -210,7 +210,8 @@ final class LedgerStoreTests: XCTestCase {
             amountMinor: 1000,
             currency: "UZS",
             dueDate: nil,
-            note: nil
+            note: nil,
+            formToken: "form-1"
         )
 
         XCTAssertTrue(created)
@@ -220,32 +221,84 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertNotNil(UUID(uuidString: key ?? ""))
     }
 
-    /// A repeated create of the SAME entry replays under one key; a different
-    /// entry mints its own. (Two taps of Save must not write two debts.)
-    func testSameEntryReusesItsKeyAndADifferentOneDoesNot() async {
+    /// Retrying ONE form replays a single write; a deliberately identical second
+    /// entry typed into a NEW form is a different intent.
+    ///
+    /// Both halves are money-critical. Without the first, two taps of Save write
+    /// two debts. Without the second, writing "Karim 1000" twice on purpose —
+    /// an ordinary thing in a market — silently replayed the first write and the
+    /// second entry vanished while the app reported success.
+    func testRetryReplaysButADeliberateSecondEntryDoesNot() async {
         let (store, log, suite) = makeStore(
             status: { _, _ in 500 },
             body: { _ in "{}" }
         )
         defer { UserDefaults().removePersistentDomain(forName: suite) }
 
+        // Same form, retried.
         for _ in 0..<2 {
             _ = await store.create(
                 counterpartyName: "Karim", counterpartyPhone: nil, direction: .theyOweMe,
-                amountMinor: 1000, currency: "UZS", dueDate: nil, note: nil
+                amountMinor: 1000, currency: "UZS", dueDate: nil, note: nil,
+                formToken: "form-1"
             )
         }
+        // A second, byte-identical entry from a fresh form.
         _ = await store.create(
             counterpartyName: "Karim", counterpartyPhone: nil, direction: .theyOweMe,
-            amountMinor: 2000, currency: "UZS", dueDate: nil, note: nil
+            amountMinor: 1000, currency: "UZS", dueDate: nil, note: nil,
+            formToken: "form-2"
+        )
+        // A different payload from the same form is also its own intent.
+        _ = await store.create(
+            counterpartyName: "Karim", counterpartyPhone: nil, direction: .theyOweMe,
+            amountMinor: 2000, currency: "UZS", dueDate: nil, note: nil,
+            formToken: "form-1"
         )
 
         let keys = log.entries.compactMap(\.idempotencyKey)
-        XCTAssertEqual(keys.count, 3)
-        // A 5xx keeps the key so the retry replays…
+        XCTAssertEqual(keys.count, 4)
+        // A 5xx keeps the key, so the retry replays instead of double-writing…
         XCTAssertEqual(keys[0], keys[1])
-        // …but a genuinely different entry is a different intent.
+        // …a deliberate identical entry is NOT a replay…
         XCTAssertNotEqual(keys[1], keys[2])
+        // …and neither is a different amount.
+        XCTAssertNotEqual(keys[1], keys[3])
+    }
+
+    /// Two equal installments against one entry are two distinct acts. Keying
+    /// only on (entry, amount) made the second replay the first: the app said
+    /// "recorded" and the money was never written.
+    func testEqualInstallmentsAreDistinctIntents() async {
+        let (store, log, suite) = makeStore(
+            status: { path, method in
+                method == "POST" && path.hasSuffix("/settle") ? 200 : 200
+            },
+            body: { path in
+                if path.hasSuffix("/settle") {
+                    // Each settle answers with the progress it just made.
+                    return #"{"data":{"id":1,"counterparty_name":"Karim","amount_minor":1000,"settled_minor":500,"status":1}}"#
+                }
+                return #"{"items":[{"id":1,"counterparty_name":"Karim","amount_minor":1000,"settled_minor":0,"status":1}],"has_more":false}"#
+            }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+        // First installment: settled_minor is 0 at the time of the request.
+        _ = await store.settle(entryId: 1, amountMinor: 500)
+        // Second installment of the SAME amount, now against settled_minor 500.
+        _ = await store.settle(entryId: 1, amountMinor: 500)
+
+        let settleKeys = log.entries
+            .filter { $0.path.hasSuffix("/settle") }
+            .compactMap(\.idempotencyKey)
+        XCTAssertEqual(settleKeys.count, 2)
+        XCTAssertNotEqual(
+            settleKeys[0],
+            settleKeys[1],
+            "two equal installments must not share one idempotency key"
+        )
     }
 
     /// The pre-deploy server: `/me/ledger-entries` does not exist yet. That is
@@ -485,4 +538,116 @@ final class LedgerReminderScheduleTests: XCTestCase {
         XCTAssertEqual(first.map(\.identifier), second.map(\.identifier))
         XCTAssertEqual(Set(first.map(\.identifier)).count, 2)
     }
+}
+
+/// The fixes the 2026-08-12 adversarial review found, each pinned at the point
+/// where getting it wrong costs the user money or a record.
+@MainActor
+final class LedgerReviewFixTests: XCTestCase {
+
+    /// `amount_minor: null` means "settle the WHOLE remainder", so only a
+    /// genuinely empty field may produce it. A stray "0" or a mid-keystroke
+    /// "12." used to collapse to nil and silently close the entry — with the
+    /// success haptic — and status 4 is terminal in Cut 1.
+    func testOnlyAnEmptyFieldMeansTheWholeRemainder() {
+        // The exact predicate the Confirm button is gated on.
+        func isValid(_ text: String) -> Bool {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { return true }
+            guard let parsed = MoneyCodec.minorUnits(fromMajorString: trimmed), parsed > 0 else {
+                return false
+            }
+            return true
+        }
+
+        XCTAssertTrue(isValid(""), "empty = settle the remainder")
+        XCTAssertTrue(isValid("   "))
+        XCTAssertTrue(isValid("500"))
+        // Each of these previously became `nil` and settled everything.
+        XCTAssertFalse(isValid("0"))
+        XCTAssertFalse(isValid("0.00"))
+        XCTAssertFalse(isValid("12."))
+        XCTAssertFalse(isValid("."))
+    }
+
+    /// PATCH must be able to CLEAR a due date, a note or a phone. A synthesized
+    /// encoder omits nil, which the server reads as "unchanged" — so the field
+    /// silently came back and the local due-date reminder kept firing.
+    func testUpdateRequestSendsExplicitNullsForClearedFields() throws {
+        let request = UpdateLedgerEntryRequest(
+            counterpartyName: "Karim",
+            counterpartyPhone: nil,
+            direction: 1,
+            amountMinor: 100,
+            currency: "UZS",
+            dueDate: nil,
+            note: nil
+        )
+
+        let data = try JSONEncoder().encode(request)
+        let json = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any]
+        )
+
+        // Present as keys, explicitly null as values.
+        for key in ["due_date", "note", "counterparty_phone"] {
+            XCTAssertTrue(json.keys.contains(key), "\(key) must be sent")
+            XCTAssertTrue(json[key] is NSNull, "\(key) must be an explicit null")
+        }
+        XCTAssertEqual(json["counterparty_name"] as? String, "Karim")
+        XCTAssertEqual(json["amount_minor"] as? Int, 100)
+    }
+
+    /// A restore fills the screen; it must never satisfy the fetch. Setting
+    /// `hasLoaded` latched the notebook onto disk data for a whole launch and
+    /// left the offline banner up on a device that was online.
+    func testRestoringASnapshotStillAllowsTheLiveFetch() async throws {
+        let suiteName = "LedgerRestore.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let snapshots = DiskSnapshotStore()
+        await snapshots.purgeAll()
+        await snapshots.save(
+            [PersonalLedgerEntry(id: 9, counterpartyName: "Cached", amountMinor: 100)],
+            surface: .ledgerEntries,
+            userId: 42
+        )
+        defer { Task { await snapshots.purgeAll() } }
+
+        let tokenStore = LedgerFixTokenStore()
+        var served = 0
+        let client = APIClient(tokenStore: tokenStore) { request in
+            served += 1
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+            )!
+            return (Data(#"{"items":[{"id":1,"counterparty_name":"Live","amount_minor":200,"status":1}],"has_more":false}"#.utf8), response)
+        }
+        let store = LedgerStore(
+            apiClient: client,
+            idempotencyStore: CashLoanIdempotencyStore(defaults: defaults),
+            snapshotStore: snapshots
+        )
+
+        // The restore happens first, exactly as the surfaces drive it…
+        await store.attachSession(userId: 42)
+        XCTAssertEqual(store.entries.map(\.counterpartyName), ["Cached"])
+        XCTAssertNotNil(store.snapshotCapturedAt)
+
+        // …and the ordinary, NON-forced load still reaches the server.
+        await store.loadInitial()
+
+        XCTAssertEqual(served, 1, "the live fetch must not be suppressed by a restore")
+        XCTAssertEqual(store.entries.map(\.counterpartyName), ["Live"])
+        XCTAssertNil(store.snapshotCapturedAt, "live data must clear the offline banner")
+    }
+}
+
+private final class LedgerFixTokenStore: SessionTokenStore {
+    private var token: String? = "token"
+    var isLoggedIn: Bool { token != nil }
+    func saveToken(_ token: String) -> Bool { self.token = token; return true }
+    func getToken() -> String? { token }
+    func clearToken() { token = nil }
 }

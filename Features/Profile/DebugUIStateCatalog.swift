@@ -4740,9 +4740,34 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func phoneOnlySessionAppState() -> AppState {
         let tokenStore = DebugPhoneOnlyTokenStore()
-        let client = APIClient(tokenStore: tokenStore) { _ in
-            throw URLError(.notConnectedToInternet)
+        let client = APIClient(tokenStore: tokenStore) { request in
+            // Answers the READS a phone-only session is served (the point of
+            // the lane) and refuses everything else the way an offline device
+            // would — never a 401, which would tear the seeded session down and
+            // paint an error banner the real state never shows.
+            let path = request.url?.path ?? ""
+            let body: String
+            if path.hasSuffix("/pairs") || path.hasSuffix("/groups") {
+                body = #"{"data":[]}"#
+            } else if path.hasSuffix("/me/balances") {
+                body = #"{"data":{"type":1,"totals":{},"items":[]}}"#
+            } else if path.hasSuffix("/me/ledger-entries") {
+                body = #"{"items":[],"has_more":false,"total_count":0}"#
+            } else {
+                throw URLError(.notConnectedToInternet)
+            }
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (Data(body.utf8), response)
         }
+        // Every screen in the tab shell builds its own view models against
+        // `.shared`, so seeding AppState alone left the lane making real
+        // network calls. DEBUG-only swap; see `APIClient.shared`.
+        APIClient.shared = client
         let appState = AppState(apiClient: client, tokenStore: tokenStore)
         let user: User = decode("""
         {"id":9001,"phone":"998901112233","status":1,

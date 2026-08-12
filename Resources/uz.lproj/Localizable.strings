@@ -1101,6 +1101,7 @@
 "error_code_identity_verification_required" = "Davom etish uchun MyID orqali shaxsingizni tasdiqlang.";
 "identity_readonly_banner" = "Yozish, tasdiqlash yoki toʻlash uchun MyID orqali tasdiqdan oʻting.";
 "duplicate_action" = "Nusxa yaratish";
+"debt_more_actions" = "Boshqa amallar";
 "ledger_form_private_notice" = "Faqat sizning daftaringizda. Ikkinchi tomonga hech narsa yuborilmaydi va u hech narsa koʻrmaydi.";
 "ledger_create_title" = "Yozib qoʻyish";
 "ledger_edit_title" = "Yozuvni tahrirlash";
@@ -1117,6 +1118,7 @@
 "ledger_settle_title" = "Qaytarilgan pul";
 "ledger_settle_button" = "Pul oldim";
 "ledger_settle_confirm" = "Qaytarilganini yozish";
+"ledger_settle_amount_invalid" = "Summani kiriting yoki qolganini toʻliq yopish uchun boʻsh qoldiring.";
 "ledger_edit_action" = "Tahrirlash";
 "ledger_void_action" = "Yozuvni bekor qilish";
 "ledger_void_confirm_title" = "Bu yozuv bekor qilinsinmi?";

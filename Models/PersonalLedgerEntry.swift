@@ -173,6 +173,13 @@ struct CreateLedgerEntryRequest: Encodable {
 
 /// Body of `PATCH /me/ledger-entries/{id}` — any §3.1 writable field; only
 /// status-1 entries accept it (else 409 `ledger.not_editable`).
+///
+/// The three nullable fields are encoded as EXPLICIT nulls rather than omitted.
+/// Swift's synthesized encoder skips a nil optional entirely, which the server
+/// reads as "not supplied" — so clearing a due date, a note or a phone number
+/// in the edit form silently kept the old value, and the local due-date
+/// reminder went on firing for a date the user had just deleted. The form
+/// always shows every field, so sending the whole record is the honest shape.
 struct UpdateLedgerEntryRequest: Encodable {
     var counterpartyName: String?
     var counterpartyPhone: String?
@@ -190,6 +197,32 @@ struct UpdateLedgerEntryRequest: Encodable {
         case currency
         case dueDate = "due_date"
         case note
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        // Required-by-the-form fields: omitted when absent, never nulled.
+        try container.encodeIfPresent(counterpartyName, forKey: .counterpartyName)
+        try container.encodeIfPresent(direction, forKey: .direction)
+        try container.encodeIfPresent(amountMinor, forKey: .amountMinor)
+        try container.encodeIfPresent(currency, forKey: .currency)
+
+        // Clearable fields: an explicit null IS the instruction.
+        if let counterpartyPhone {
+            try container.encode(counterpartyPhone, forKey: .counterpartyPhone)
+        } else {
+            try container.encodeNil(forKey: .counterpartyPhone)
+        }
+        if let dueDate {
+            try container.encode(dueDate, forKey: .dueDate)
+        } else {
+            try container.encodeNil(forKey: .dueDate)
+        }
+        if let note {
+            try container.encode(note, forKey: .note)
+        } else {
+            try container.encodeNil(forKey: .note)
+        }
     }
 }
 

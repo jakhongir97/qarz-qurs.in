@@ -1184,6 +1184,12 @@ class AuthViewModel: ObservableObject {
             return
         }
 
+        // Still the same onboarding, after the await. The back chevron and the
+        // start-over dialog stay live during the POST (only the Skip button
+        // disables), so a user who backed out mid-request must not be logged
+        // into the session they just abandoned.
+        guard case .onboarding = appState.sessionState, currentStep == 3 else { return }
+
         // The row exists; the on-device pre-auth tick has done its job (same
         // cleanup the `myid/session` 201 performs, for the same reason).
         PreAuthLegalAcceptanceStore.clear()

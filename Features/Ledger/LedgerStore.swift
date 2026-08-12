@@ -75,10 +75,14 @@ final class LedgerStore: ObservableObject {
         }
         entries = snapshot.value
         snapshotCapturedAt = snapshot.capturedAt
-        hasLoaded = true
-        // Deliberately NOT `hasMore`: a restored page cannot be paged from,
-        // and claiming otherwise would fetch against a cursor from another
-        // session.
+        // Deliberately NOT `hasLoaded`: that flag means "the server has
+        // answered", and it is the guard `loadInitial` reads. Setting it here
+        // latched the notebook onto disk data for the whole launch — the
+        // offline banner staying up on a device that was perfectly online.
+        // A restore fills the screen; it never satisfies the fetch.
+        //
+        // Nor `hasMore`: a restored page cannot be paged from, and claiming
+        // otherwise would fetch against a cursor from another session.
         hasMore = false
         return true
     }
@@ -154,6 +158,12 @@ final class LedgerStore: ObservableObject {
     // MARK: - Writes (all phone-only tier)
 
     /// Create writes immediately — no draft/finalize/accept ceremony (spec §4).
+    /// - Parameter formToken: identifies the FORM the entry was typed into, so
+    ///   two deliberately identical entries (the same person, the same amount,
+    ///   twice — a real thing in a market) are two intents, while every retry
+    ///   from one form replays a single write. Without it the payload alone was
+    ///   the intent, and a duplicated entry silently vanished into a replay of
+    ///   the original while reporting success.
     func create(
         counterpartyName: String,
         counterpartyPhone: String?,
@@ -161,7 +171,8 @@ final class LedgerStore: ObservableObject {
         amountMinor: Int,
         currency: String,
         dueDate: String?,
-        note: String?
+        note: String?,
+        formToken: String
     ) async -> Bool {
         let request = CreateLedgerEntryRequest(
             counterpartyName: counterpartyName,
@@ -176,7 +187,7 @@ final class LedgerStore: ObservableObject {
         // same entry replays it, while a genuinely different entry (any field
         // changed) mints its own key.
         let intent = [
-            "ledger-create", "v1", counterpartyName, counterpartyPhone ?? "-",
+            "ledger-create", "v2", formToken, counterpartyName, counterpartyPhone ?? "-",
             "\(direction.rawValue)", "\(amountMinor)", currency,
             dueDate ?? "-", note ?? "-"
         ].joined(separator: "|")
@@ -196,7 +207,18 @@ final class LedgerStore: ObservableObject {
     /// own default). The key clears on every resolved answer, so tomorrow's
     /// second partial settle of the same figure is a new intent, not a replay.
     func settle(entryId: Int, amountMinor: Int?) async -> Bool {
-        let intent = "ledger-settle|v1|\(entryId)|\(amountMinor.map(String.init) ?? "remaining")"
+        // The progress ALREADY recorded is part of the intent. Two equal
+        // installments on the same entry — the normal repayment pattern — are
+        // two different acts, and keying only on (entry, amount) made the
+        // second one replay the first's stored response: the app reported
+        // success and the money was never recorded. Settled-to-date differs
+        // between them, while a retry of one installment keeps it constant,
+        // so the key stays replay-safe exactly where it should be.
+        let settledSoFar = entries.first { $0.id == entryId }?.settledMinor ?? 0
+        let intent = [
+            "ledger-settle", "v2", "\(entryId)", "\(settledSoFar)",
+            amountMinor.map(String.init) ?? "remaining"
+        ].joined(separator: "|")
         return await performMutation(intent: intent) {
             let response: APIResponse<PersonalLedgerEntry> = try await self.apiClient.request(
                 .settleLedgerEntry(id: entryId),
@@ -231,6 +253,11 @@ final class LedgerStore: ObservableObject {
             )
             upsert(response.data)
             await rescheduleReminders()
+            // PATCH carries no Idempotency-Key so it does not go through
+            // `performMutation`, but the offline snapshot must still follow the
+            // edit — otherwise a corrected amount reverts to its old value the
+            // next time the notebook is restored from disk.
+            await snapshotStore.save(entries, surface: .ledgerEntries, userId: snapshotUserId)
             return true
         } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
