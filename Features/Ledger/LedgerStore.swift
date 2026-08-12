@@ -24,6 +24,7 @@ final class LedgerStore: ObservableObject {
     @Published var errorMessage: String?
 
     private let apiClient: APIClient
+    private let reminderScheduler: LedgerReminderScheduler
     /// The same persisted key-per-intent store the cash-loan commands use — the
     /// mechanism is generic (UserDefaults dict of intent → UUID) even though
     /// the class carries its first user's name.
@@ -32,10 +33,16 @@ final class LedgerStore: ObservableObject {
 
     init(
         apiClient: APIClient = .shared,
-        idempotencyStore: CashLoanIdempotencyStore = .shared
+        idempotencyStore: CashLoanIdempotencyStore = .shared,
+        reminderScheduler: LedgerReminderScheduler = .shared
     ) {
         self.apiClient = apiClient
         self.idempotencyStore = idempotencyStore
+        self.reminderScheduler = reminderScheduler
+    }
+
+    private func rescheduleReminders() async {
+        await reminderScheduler.rescheduleAll(for: entries)
     }
 
     var openEntries: [PersonalLedgerEntry] {
@@ -63,6 +70,7 @@ final class LedgerStore: ObservableObject {
             hasMore = page.hasMore
             hasLoaded = true
             isUnavailable = false
+            await rescheduleReminders()
         } catch {
             if Self.isFeatureMissing(error) {
                 isUnavailable = true
@@ -169,6 +177,7 @@ final class LedgerStore: ObservableObject {
                 body: request
             )
             upsert(response.data)
+            await rescheduleReminders()
             return true
         } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
@@ -179,6 +188,7 @@ final class LedgerStore: ObservableObject {
     /// Session end: the notebook is one user's private data and must not
     /// survive into the next session (`AppState.resetSessionScopedCaches`).
     func reset() {
+        Task { await reminderScheduler.cancelAll() }
         entries = []
         hasMore = false
         hasLoaded = false
@@ -208,6 +218,9 @@ final class LedgerStore: ObservableObject {
         do {
             try await work()
             idempotencyStore.clear(for: intent)
+            // Due-day reminders follow the entries: a settle or void cancels
+            // them, a new or re-dated entry earns them (§6's local half).
+            await rescheduleReminders()
             return true
         } catch {
             // Same discipline as the cash-loan commands: a terminal refusal

@@ -358,3 +358,131 @@ private final class LedgerTokenStore: SessionTokenStore {
         token = nil
     }
 }
+
+/// §6's local half: due-day reminders for notebook entries, which the backend's
+/// reminder job can never send because the entries never reach it.
+@MainActor
+final class LedgerReminderScheduleTests: XCTestCase {
+    private let calendar = Calendar(identifier: .gregorian)
+
+    private func entry(
+        id: Int,
+        due: String?,
+        status: PersonalLedgerEntry.Status? = .unconfirmed,
+        settled: Int = 0
+    ) -> PersonalLedgerEntry {
+        PersonalLedgerEntry(
+            id: id,
+            counterpartyName: "Karim",
+            direction: .theyOweMe,
+            amountMinor: 500_000,
+            currency: "UZS",
+            settledMinor: settled,
+            dueDate: due,
+            status: status,
+            createdAt: "2026-08-01T00:00:00Z"
+        )
+    }
+
+    private func date(_ iso: String) -> Date {
+        DateParser.parse(iso)!
+    }
+
+    func testOpenEntryEarnsADueAndAnOverdueReminder() {
+        let reminders = LedgerReminderScheduler.reminders(
+            for: [entry(id: 1, due: "2026-08-20")],
+            now: date("2026-08-12T10:00:00Z"),
+            calendar: calendar
+        )
+
+        XCTAssertEqual(reminders.count, 2)
+        XCTAssertEqual(reminders.map(\.entryId), [1, 1])
+        // 09:00 local on the due day, then +3 days.
+        let hours = reminders.map { calendar.component(.hour, from: $0.fireDate) }
+        XCTAssertEqual(hours, [9, 9])
+        let days = reminders.map { calendar.component(.day, from: $0.fireDate) }
+        XCTAssertEqual(days, [20, 23])
+        // Nearest first.
+        XCTAssertLessThan(reminders[0].fireDate, reminders[1].fireDate)
+    }
+
+    func testSettledAndVoidEntriesEarnNothing() {
+        let entries = [
+            entry(id: 1, due: "2026-08-20", status: .settled, settled: 500_000),
+            entry(id: 2, due: "2026-08-20", status: .void),
+            // An unknown status is never acted on.
+            entry(id: 3, due: "2026-08-20", status: nil)
+        ]
+        XCTAssertTrue(
+            LedgerReminderScheduler.reminders(
+                for: entries,
+                now: date("2026-08-12T10:00:00Z"),
+                calendar: calendar
+            ).isEmpty
+        )
+    }
+
+    func testEntriesWithoutADueDateEarnNothing() {
+        XCTAssertTrue(
+            LedgerReminderScheduler.reminders(
+                for: [entry(id: 1, due: nil)],
+                now: date("2026-08-12T10:00:00Z"),
+                calendar: calendar
+            ).isEmpty
+        )
+    }
+
+    /// A reminder whose moment has passed is dropped, never delivered late —
+    /// but the overdue one still fires if it is ahead.
+    func testPastFireDatesAreDropped() {
+        let reminders = LedgerReminderScheduler.reminders(
+            for: [entry(id: 1, due: "2026-08-11")],
+            now: date("2026-08-12T10:00:00Z"),
+            calendar: calendar
+        )
+        XCTAssertEqual(reminders.count, 1)
+        XCTAssertTrue(reminders[0].identifier.hasSuffix("-overdue"))
+
+        // Both in the past: nothing at all.
+        XCTAssertTrue(
+            LedgerReminderScheduler.reminders(
+                for: [entry(id: 1, due: "2026-07-01")],
+                now: date("2026-08-12T10:00:00Z"),
+                calendar: calendar
+            ).isEmpty
+        )
+    }
+
+    /// The OS drops whatever exceeds its 64-pending ceiling arbitrarily, so the
+    /// app caps and sorts nearest-first: the soonest reminders survive.
+    func testScheduleIsCappedNearestFirst() {
+        let entries = (1...60).map { index in
+            entry(id: index, due: "2026-\(index <= 15 ? "09" : "12")-\(String(format: "%02d", (index % 27) + 1))")
+        }
+
+        let reminders = LedgerReminderScheduler.reminders(
+            for: entries,
+            now: date("2026-08-12T10:00:00Z"),
+            calendar: calendar
+        )
+
+        XCTAssertEqual(reminders.count, LedgerReminderScheduler.maxPendingReminders)
+        XCTAssertLessThan(reminders.count, 64)
+        XCTAssertEqual(reminders, reminders.sorted { $0.fireDate < $1.fireDate })
+    }
+
+    func testIdentifiersAreStablePerEntryAndKind() {
+        let first = LedgerReminderScheduler.reminders(
+            for: [entry(id: 7, due: "2026-08-20")],
+            now: date("2026-08-12T10:00:00Z"),
+            calendar: calendar
+        )
+        let second = LedgerReminderScheduler.reminders(
+            for: [entry(id: 7, due: "2026-08-20")],
+            now: date("2026-08-12T11:00:00Z"),
+            calendar: calendar
+        )
+        XCTAssertEqual(first.map(\.identifier), second.map(\.identifier))
+        XCTAssertEqual(Set(first.map(\.identifier)).count, 2)
+    }
+}
