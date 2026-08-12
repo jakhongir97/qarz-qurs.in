@@ -154,8 +154,10 @@ struct ActivityView: View {
                         onAction: performCashPaymentRequestAction
                     )
 
-                    // §7: what is on screen came off disk, and says so.
-                    if let capturedAt = ledgerStore.snapshotCapturedAt {
+                    // §7: what is on screen came off disk, and says so — the
+                    // balances restore and the notebook restore share the line.
+                    if let capturedAt = viewModel.snapshotCapturedAt
+                        ?? ledgerStore.snapshotCapturedAt {
                         OfflineSnapshotBanner(capturedAt: capturedAt)
                     }
 

@@ -263,8 +263,10 @@ struct HomeView: View {
 
                     frequentContactsSection
 
-                    // §7: what is on screen came off disk, and says so.
-                    if let capturedAt = ledgerStore.snapshotCapturedAt {
+                    // §7: what is on screen came off disk, and says so — the
+                    // balances restore and the notebook restore share the line.
+                    if let capturedAt = viewModel.balancesSnapshotCapturedAt
+                        ?? ledgerStore.snapshotCapturedAt {
                         OfflineSnapshotBanner(capturedAt: capturedAt)
                     }
 
@@ -553,9 +555,10 @@ struct HomeView: View {
 
     @MainActor
     private func loadHomeContent(forceRefresh: Bool) async {
-        // Scoping the notebook's disk snapshot to this user must happen before
-        // any restore can (§7).
+        // Scoping the disk snapshots to this user must happen before any
+        // restore can (§7) — the notebook's and the balances'.
         await ledgerStore.attachSession(userId: appState.currentUser?.id)
+        viewModel.attachSession(userId: appState.currentUser?.id)
         async let ledgerTask: Void = ledgerStore.loadInitial(force: forceRefresh)
         async let obligationsTask: Void = viewModel.fetchRecentObligations(limit: 8, forceRefresh: forceRefresh)
         // Pairs are a read too: fetched for every non-suspended session since

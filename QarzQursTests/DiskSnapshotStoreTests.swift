@@ -156,3 +156,51 @@ final class ConnectivityFailureTests: XCTestCase {
         XCTAssertFalse(ConnectivityFailure.isOffline(APIError.decodingError))
     }
 }
+
+/// §7's balances slice: the snapshot is the RAW WIRE BYTES, re-decoded by the
+/// same lenient path on restore — so the persisted form can never drift from
+/// the Decodable-only models.
+final class BalancesSnapshotTests: XCTestCase {
+
+    func testRawBytesRoundTripThroughTheStoreAndDecoder() async throws {
+        let store = DiskSnapshotStore()
+        await store.purgeAll()
+        defer { Task { await store.purgeAll() } }
+
+        let wire = Data("""
+        {"data":{"type":"pay","totals":{"pay":180000,"receive":0},
+         "items":[{"obligation_id":41,"type":"pay","amount":"1800.00",
+                   "created_at":"2026-08-12T10:00:00+00:00","pending_receipt":true}],
+         "items_count":1}}
+        """.utf8)
+
+        await store.save(wire, surface: .balances, userId: 7, scopeId: 1)
+
+        let restored = await store.load(Data.self, surface: .balances, userId: 7, scopeId: 1)
+        let decoded = try JSONDecoder().decode(
+            APIResponse<MeBalancesData>.self,
+            from: try XCTUnwrap(restored?.value)
+        )
+
+        XCTAssertEqual(decoded.data.items.count, 1)
+        XCTAssertEqual(decoded.data.items.first?.obligationId, 41)
+        XCTAssertEqual(decoded.data.items.first?.pendingReceipt, true)
+        XCTAssertEqual(decoded.data.itemsCount, 1)
+    }
+
+    /// Pay and receive are two files: one direction's save must never
+    /// overwrite the other's.
+    func testDirectionsSnapshotSeparately() async throws {
+        let store = DiskSnapshotStore()
+        await store.purgeAll()
+        defer { Task { await store.purgeAll() } }
+
+        await store.save(Data("pay".utf8), surface: .balances, userId: 7, scopeId: 1)
+        await store.save(Data("receive".utf8), surface: .balances, userId: 7, scopeId: 2)
+
+        let pay = await store.load(Data.self, surface: .balances, userId: 7, scopeId: 1)
+        let receive = await store.load(Data.self, surface: .balances, userId: 7, scopeId: 2)
+        XCTAssertEqual(pay.map { String(decoding: $0.value, as: UTF8.self) }, "pay")
+        XCTAssertEqual(receive.map { String(decoding: $0.value, as: UTF8.self) }, "receive")
+    }
+}

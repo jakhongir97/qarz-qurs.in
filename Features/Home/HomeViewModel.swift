@@ -1,6 +1,15 @@
 import Foundation
 import SwiftUI
 
+/// What a balances fetch produced, and where it came from. `snapshotCapturedAt`
+/// is non-nil ONLY when the rows were restored from the offline disk snapshot
+/// (§7) — the surfaces render the "offlayn — oxirgi holat" banner off it, and
+/// nothing restored is ever presented as live.
+struct MeBalancesFetchOutcome {
+    let data: MeBalancesData
+    let snapshotCapturedAt: Date?
+}
+
 actor MeBalancesRepository {
     static let shared = MeBalancesRepository()
 
@@ -18,10 +27,16 @@ actor MeBalancesRepository {
     }
 
     private var cache: [RequestKey: CacheEntry] = [:]
-    private var inFlight: [RequestKey: Task<Result<MeBalancesData, Error>, Never>] = [:]
+    private var inFlight: [RequestKey: Task<Result<(MeBalancesData, Data), Error>, Never>] = [:]
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
     private let cacheTTL: TimeInterval
+    /// §7: raw wire bytes per direction, per user. The decoded models are
+    /// Decodable-only with heavy normalizing inits, so the BYTES are what
+    /// persists — a restore re-runs the exact same decode, and the snapshot can
+    /// never drift from the models.
+    private let snapshotStore: DiskSnapshotStore
+    private var snapshotUserId: Int?
     /// How long a cached page may still stand in for an answer the network failed to
     /// deliver. Much longer than `cacheTTL`, which governs a *successful* read, and
     /// deliberately finite: unbounded, the fallback below went on reporting the
@@ -32,11 +47,25 @@ actor MeBalancesRepository {
     init(
         apiClient: APIClient = .shared,
         tokenStore: SessionTokenStore = TokenManager.shared,
-        cacheTTL: TimeInterval = 12
+        cacheTTL: TimeInterval = 12,
+        snapshotStore: DiskSnapshotStore = .shared
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
         self.cacheTTL = cacheTTL
+        self.snapshotStore = snapshotStore
+    }
+
+    /// The LedgerStore pattern: the surfaces attach the user id as it becomes
+    /// known, because snapshots are refused without one (per-user scoping is
+    /// what keeps one account's money out of another's session).
+    func attachSession(userId: Int?) {
+        snapshotUserId = userId
+    }
+
+    /// The two directions are two files; the scope id keeps them apart.
+    private static func snapshotScopeId(for type: BalanceType) -> Int {
+        type == .pay ? 1 : 2
     }
 
     /// `page`/`perPage` are accepted and deliberately ignored: the route reads neither
@@ -48,6 +77,14 @@ actor MeBalancesRepository {
         page: Int = 1,
         perPage: Int? = nil
     ) async -> Result<MeBalancesData, Error> {
+        await fetchOutcome(type: type, forceRefresh: forceRefresh).map(\.data)
+    }
+
+    /// The outcome-carrying variant: same behavior, plus the snapshot marker.
+    func fetchOutcome(
+        type: BalanceType,
+        forceRefresh: Bool
+    ) async -> Result<MeBalancesFetchOutcome, Error> {
         let requestSession = tokenStore.captureSessionIdentity()
         let currentToken = requestSession.token ?? ""
         if cachedToken != currentToken {
@@ -65,7 +102,7 @@ actor MeBalancesRepository {
         if !forceRefresh,
            let cached = cache[key],
            now.timeIntervalSince(cached.timestamp) < cacheTTL {
-            return .success(cached.data)
+            return .success(MeBalancesFetchOutcome(data: cached.data, snapshotCapturedAt: nil))
         }
 
         if let task = inFlight[key] {
@@ -76,15 +113,28 @@ actor MeBalancesRepository {
             guard tokenStore.isCurrentSession(requestSession) else {
                 return .failure(APIError.staleSession)
             }
-            return result
+            return result.map { MeBalancesFetchOutcome(data: $0.0, snapshotCapturedAt: nil) }
         }
 
-        let task = Task<Result<MeBalancesData, Error>, Never> {
+        let task = Task<Result<(MeBalancesData, Data), Error>, Never> {
             do {
-                let response: APIResponse<MeBalancesData> = try await self.apiClient.request(
+                // Raw bytes first, decoded locally with the same plain decoder
+                // `request<T>` uses — behaviorally identical, and the bytes are
+                // what the offline snapshot persists (§7).
+                let bytes = try await self.apiClient.requestData(
                     .meBalances(type: type, limit: APIEndpoints.meBalancesMaxLimit)
                 )
-                return .success(response.data)
+                do {
+                    let response = try JSONDecoder().decode(
+                        APIResponse<MeBalancesData>.self,
+                        from: bytes
+                    )
+                    return .success((response.data, bytes))
+                } catch {
+                    // The same mapping request<T> applies, so error surfaces
+                    // downstream see the shape they have always seen.
+                    return .failure(APIError.decodingError)
+                }
             } catch {
                 return .failure(error)
             }
@@ -102,9 +152,15 @@ actor MeBalancesRepository {
         }
 
         switch result {
-        case .success(let data):
+        case .success(let (data, bytes)):
             cache[key] = CacheEntry(data: data, timestamp: Date())
-            return .success(data)
+            await snapshotStore.save(
+                bytes,
+                surface: .balances,
+                userId: snapshotUserId,
+                scopeId: Self.snapshotScopeId(for: type)
+            )
+            return .success(MeBalancesFetchOutcome(data: data, snapshotCapturedAt: nil))
         case .failure(let error):
             // A cached page may stand in for a lost network answer, but never for an
             // explicit refresh and never indefinitely. Someone who pulled to refresh
@@ -113,7 +169,27 @@ actor MeBalancesRepository {
             if !forceRefresh,
                let stale = cache[key],
                Date().timeIntervalSince(stale.timestamp) < Self.staleFallbackMaxAge {
-                return .success(stale.data)
+                return .success(MeBalancesFetchOutcome(data: stale.data, snapshotCapturedAt: nil))
+            }
+            // §7's read slice: with no network at all, the last known state
+            // renders — marked with its capture time, never as live, and NEVER
+            // written into the memory cache, which would block the next live
+            // retry for a TTL.
+            if ConnectivityFailure.isOffline(error),
+               let snapshot = await snapshotStore.load(
+                   Data.self,
+                   surface: .balances,
+                   userId: snapshotUserId,
+                   scopeId: Self.snapshotScopeId(for: type)
+               ),
+               let restored = try? JSONDecoder().decode(
+                   APIResponse<MeBalancesData>.self,
+                   from: snapshot.value
+               ) {
+                return .success(MeBalancesFetchOutcome(
+                    data: restored.data,
+                    snapshotCapturedAt: snapshot.capturedAt
+                ))
             }
             return .failure(error)
         }
@@ -143,6 +219,10 @@ class HomeViewModel: ObservableObject {
     /// hero must fall back to its unnumbered label rather than reuse a stale figure.
     @Published private(set) var payItemsTotalCount: Int?
     @Published private(set) var receiveItemsTotalCount: Int?
+    /// §7: non-nil when the rows on screen were restored from the offline disk
+    /// snapshot. Cleared the moment live data lands. HomeView renders the
+    /// "offlayn — oxirgi holat" banner from it.
+    @Published private(set) var balancesSnapshotCapturedAt: Date?
     private let balancesRepository: MeBalancesRepository
     private let tokenStore: SessionTokenStore
 
@@ -306,11 +386,14 @@ class HomeViewModel: ObservableObject {
         var payBalancesData: MeBalancesData?
         var receiveBalancesData: MeBalancesData?
 
+        var snapshotCapturedAt: Date?
+
         let payItems: [MeBalanceItem]
         switch payBalances {
-        case .success(let data):
-            payBalancesData = data
-            payItems = data.items
+        case .success(let outcome):
+            payBalancesData = outcome.data
+            payItems = outcome.data.items
+            snapshotCapturedAt = outcome.snapshotCapturedAt ?? snapshotCapturedAt
         case .failure(let error):
             payItems = []
             collectedErrors.append(
@@ -320,15 +403,21 @@ class HomeViewModel: ObservableObject {
 
         let receiveItems: [MeBalanceItem]
         switch receiveBalances {
-        case .success(let data):
-            receiveBalancesData = data
-            receiveItems = data.items
+        case .success(let outcome):
+            receiveBalancesData = outcome.data
+            receiveItems = outcome.data.items
+            snapshotCapturedAt = outcome.snapshotCapturedAt ?? snapshotCapturedAt
         case .failure(let error):
             receiveItems = []
             collectedErrors.append(
                 (message: ErrorMessageResolver.readableMessage(for: error), payload: APIErrorPayload.from(error))
             )
         }
+
+        // Either direction restored from disk marks the whole surface; two live
+        // directions clear it. Restored data never satisfies `hasLoadedStats` —
+        // the LedgerStore latch lesson.
+        balancesSnapshotCapturedAt = snapshotCapturedAt
 
         updateStatsFromGlobalBalanceTotals(payData: payBalancesData, receiveData: receiveBalancesData)
 
@@ -339,11 +428,11 @@ class HomeViewModel: ObservableObject {
         payItemsTotalCount = Self.exactItemCount(from: payBalancesData)
         receiveItemsTotalCount = Self.exactItemCount(from: receiveBalancesData)
 
-        if payBalancesData != nil || receiveBalancesData != nil {
+        if (payBalancesData != nil || receiveBalancesData != nil), snapshotCapturedAt == nil {
             hasLoadedStats = true
             statsErrorMessage = nil
         } else if !hasLoadedStats {
-            statsErrorMessage = collectedErrors.first?.message
+            statsErrorMessage = snapshotCapturedAt == nil ? collectedErrors.first?.message : nil
         }
 
         let merged = ObligationProjectionSupport.makeObligations(
@@ -496,8 +585,20 @@ class HomeViewModel: ObservableObject {
         return count >= APIEndpoints.meBalancesMaxLimit ? nil : count
     }
 
-    private func fetchBalancesResult(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {
-        await balancesRepository.fetch(type: type, forceRefresh: forceRefresh)
+    private func fetchBalancesResult(
+        type: BalanceType,
+        forceRefresh: Bool
+    ) async -> Result<MeBalancesFetchOutcome, Error> {
+        await balancesRepository.attachSession(userId: sessionUserIdForSnapshots)
+        return await balancesRepository.fetchOutcome(type: type, forceRefresh: forceRefresh)
+    }
+
+    /// The id snapshots are scoped by. Kept on the view model (set from the
+    /// surfaces via `attachSession`) because the repository holds only a token.
+    private var sessionUserIdForSnapshots: Int?
+
+    func attachSession(userId: Int?) {
+        sessionUserIdForSnapshots = userId
     }
 
     func balanceItem(for obligationID: Int) -> MeBalanceItem? {

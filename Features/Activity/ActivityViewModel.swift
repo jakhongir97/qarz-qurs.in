@@ -29,6 +29,8 @@ class ActivityViewModel: ObservableObject {
     /// A load that *failed* deliberately leaves this false, so re-entering the tab
     /// still retries rather than freezing the reader on a stale error.
     @Published private(set) var hasCompletedInitialLoad = false
+    /// §7: non-nil when balances rows were restored from the offline snapshot.
+    @Published private(set) var snapshotCapturedAt: Date?
     /// Whether the server cut the ledger off rather than running out of rows.
     ///
     /// `ListCurrentUserBalanceItemsAction` applies `limit($limit)` with
@@ -129,13 +131,16 @@ class ActivityViewModel: ObservableObject {
         defer { isLoading = false }
 
         resetPagination()
+        snapshotCapturedAt = nil
         let collectedErrors = await fetchNextPages(forceRefresh: forceRefresh)
         errorMessage = resolveLoadErrorMessage(from: collectedErrors)
 
         // Only a load that ran to completion AND succeeded counts as resolved. A
         // cancelled one (the user left the tab mid-flight) holds incomplete pages,
-        // and a failed one must stay retryable on the next visit.
-        if errorMessage == nil, !Task.isCancelled {
+        // a failed one must stay retryable on the next visit — and a
+        // snapshot-backed one (§7) fills the screen without satisfying the
+        // fetch, or the offline banner latches on an online device.
+        if errorMessage == nil, !Task.isCancelled, snapshotCapturedAt == nil {
             hasCompletedInitialLoad = true
         }
     }
@@ -352,12 +357,18 @@ class ActivityViewModel: ObservableObject {
             return .success(response.data)
         } catch {
             if !forceRefresh, page == 1 {
-                return await balancesRepository.fetch(
+                let outcome = await balancesRepository.fetchOutcome(
                     type: type,
-                    forceRefresh: false,
-                    page: page,
-                    perPage: perPage
+                    forceRefresh: false
                 )
+                if case .success(let restored) = outcome {
+                    // §7: a snapshot-backed page fills the screen but must not
+                    // satisfy `hasCompletedInitialLoad` — the restore latch bug.
+                    if let capturedAt = restored.snapshotCapturedAt {
+                        snapshotCapturedAt = capturedAt
+                    }
+                    return .success(restored.data)
+                }
             }
             return .failure(error)
         }
