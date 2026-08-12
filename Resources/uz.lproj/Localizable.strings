@@ -1102,6 +1102,8 @@
 "identity_readonly_banner" = "Yozish, tasdiqlash yoki toʻlash uchun MyID orqali tasdiqdan oʻting.";
 "duplicate_action" = "Nusxa yaratish";
 "debt_more_actions" = "Boshqa amallar";
+"debt_creditor_excluded_caption" = "Kreditor qarzdorlarga kirmaydi — uning ulushi boʻlinishdan chiqariladi.";
+"debt_split_headcount" = "%d kishi boʻlinadi";
 "ledger_form_private_notice" = "Faqat sizning daftaringizda. Ikkinchi tomonga hech narsa yuborilmaydi va u hech narsa koʻrmaydi.";
 "ledger_create_title" = "Yozib qoʻyish";
 "ledger_edit_title" = "Yozuvni tahrirlash";

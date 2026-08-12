@@ -886,6 +886,8 @@
 "identity_readonly_banner" = "Подтвердите личность через MyID, чтобы создавать, принимать и платить.";
 "duplicate_action" = "Создать копию";
 "debt_more_actions" = "Другие действия";
+"debt_creditor_excluded_caption" = "Кредитор не входит в число должников — его доля исключается из деления.";
+"debt_split_headcount" = "Делится на %d человек";
 "ledger_form_private_notice" = "Только в вашей тетради. Второй стороне ничего не отправляется, и она ничего не видит.";
 "ledger_create_title" = "Записать";
 "ledger_edit_title" = "Изменить запись";

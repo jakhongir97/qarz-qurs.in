@@ -422,6 +422,18 @@ struct CreateDebtCreditorPicker: View {
             }
             .pickerStyle(.menu)
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            // §11.3: naming a creditor removes them from the debtor list — the
+            // server refuses a debt where they are both — and that used to
+            // happen SILENTLY: the tick vanished, the per-head share jumped,
+            // and nothing said why. The rule is now stated where the choice is
+            // made. ("Kreditor qarzdorlarga kirmaydi.")
+            if selection != nil {
+                Text("debt_creditor_excluded_caption".localized)
+                    .font(.footnote)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .debtSelectionFeedback(selection)
     }

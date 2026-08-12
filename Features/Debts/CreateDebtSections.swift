@@ -127,6 +127,22 @@ struct CreateDebtFormSection: View {
                     }
                 }
 
+                // §11.3's explicit headcount: the denominator in plain words
+                // ("N kishi boʻlinadi"), so a creditor choice that shrinks the
+                // debtor list changes a NUMBER the user can see, never just a
+                // silently different share. No +1 — unlike the expense form's
+                // payer, a group-debt creditor is not a participant.
+                if !draft.selectedLenderIds.isEmpty {
+                    Text(String(
+                        format: "debt_split_headcount".localized,
+                        draft.selectedLenderIds.count
+                    ))
+                    .font(.footnote)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 // The total does not divide into identical legal shares, so the
                 // debt has to be recorded as a custom split — the EQUAL wire
                 // shape carries one `per_member_amount` for everybody
@@ -272,6 +288,9 @@ struct CreateDebtFormSection: View {
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.perMemberAmountPreviewText)
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.equalSplitRemainderNotice)
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.selectedMemberIds)
+        // §11.3: the creditor choice reshuffles the debtor list; the summary
+        // row's shrink must move, not jump.
+        .animation(reduceMotion ? nil : AppMotion.standard, value: draft.creditorId)
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.mode)
     }
 

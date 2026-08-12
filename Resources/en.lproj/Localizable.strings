@@ -1102,6 +1102,8 @@
 "identity_readonly_banner" = "Verify with MyID to create, accept or pay.";
 "duplicate_action" = "Duplicate";
 "debt_more_actions" = "More actions";
+"debt_creditor_excluded_caption" = "The lender is not one of the borrowers — their share is removed from the split.";
+"debt_split_headcount" = "Split between %d people";
 "ledger_form_private_notice" = "Only in your notebook. The other person is never notified and sees nothing.";
 "ledger_create_title" = "Write it down";
 "ledger_edit_title" = "Edit entry";
