@@ -263,6 +263,11 @@ struct HomeView: View {
 
                     frequentContactsSection
 
+                    // §7: what is on screen came off disk, and says so.
+                    if let capturedAt = ledgerStore.snapshotCapturedAt {
+                        OfflineSnapshotBanner(capturedAt: capturedAt)
+                    }
+
                     // §4: the private notebook, merged client-side and clearly
                     // marked. Never part of any server-derived total above.
                     LedgerEntriesSection(
@@ -548,6 +553,9 @@ struct HomeView: View {
 
     @MainActor
     private func loadHomeContent(forceRefresh: Bool) async {
+        // Scoping the notebook's disk snapshot to this user must happen before
+        // any restore can (§7).
+        await ledgerStore.attachSession(userId: appState.currentUser?.id)
         async let ledgerTask: Void = ledgerStore.loadInitial(force: forceRefresh)
         async let obligationsTask: Void = viewModel.fetchRecentObligations(limit: 8, forceRefresh: forceRefresh)
         // Pairs are a read too: fetched for every non-suspended session since

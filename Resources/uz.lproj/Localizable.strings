@@ -1137,6 +1137,7 @@
 "ledger_reminder_due_body" = "%1$@ — %2$@ muddati bugun.";
 "ledger_reminder_overdue_title" = "Hali yopilmagan";
 "ledger_reminder_overdue_body" = "%1$@ — %2$@ muddati uch kun oldin oʻtdi.";
+"offline_snapshot_banner" = "Offlayn — oxirgi holat, %@";
 "error_code_ledger_not_editable" = "Bu yozuvni endi tahrirlab boʻlmaydi.";
 "error_code_ledger_not_voidable" = "Bu yozuvni endi bekor qilib boʻlmaydi.";
 "error_code_ledger_settle_exceeds" = "Bu yozuvda qolgan summadan koʻproq.";

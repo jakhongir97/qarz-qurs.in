@@ -150,6 +150,11 @@ struct ActivityView: View {
                         onAction: performCashPaymentRequestAction
                     )
 
+                    // §7: what is on screen came off disk, and says so.
+                    if let capturedAt = ledgerStore.snapshotCapturedAt {
+                        OfflineSnapshotBanner(capturedAt: capturedAt)
+                    }
+
                     // §4: notebook entries ride the same tab, chip-marked and
                     // outside every server-derived figure.
                     LedgerEntriesSection(
@@ -257,6 +262,7 @@ struct ActivityView: View {
             LedgerEntryFormView()
         }
         .task {
+            await ledgerStore.attachSession(userId: appState.currentUser?.id)
             await ledgerStore.loadInitial()
         }
         .onReceive(NotificationCenter.default.publisher(for: .cashPaymentRequestsCreated)) { notification in

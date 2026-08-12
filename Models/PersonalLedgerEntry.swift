@@ -19,8 +19,11 @@ enum LedgerDirection: Int, Codable, Hashable, CaseIterable {
 /// Every field except `id` decodes tolerantly (`try?` per field — the §19.1
 /// rule): one bad row must never empty the notebook, and an unknown status or
 /// direction costs its caption, not the screen.
-struct PersonalLedgerEntry: Decodable, Identifiable, Hashable {
-    enum Status: Int, Hashable {
+/// `Codable`, not merely `Decodable`: the offline snapshot store (§7) writes
+/// these rows back out. `encode(to:)` synthesizes from the same CodingKeys the
+/// tolerant decoder reads, so a round trip through disk is lossless.
+struct PersonalLedgerEntry: Codable, Identifiable, Hashable {
+    enum Status: Int, Codable, Hashable {
         case unconfirmed = 1
         case claimPending = 2
         case converted = 3

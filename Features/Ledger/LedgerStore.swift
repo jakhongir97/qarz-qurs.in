@@ -22,9 +22,18 @@ final class LedgerStore: ObservableObject {
     /// ledger UI and no error; the next session retries.
     @Published private(set) var isUnavailable = false
     @Published var errorMessage: String?
+    /// Non-nil when what is on screen came off disk rather than the wire, and
+    /// carries the moment it was captured (§7). The surfaces render
+    /// `OfflineSnapshotBanner` from it; nothing is ever shown as live.
+    @Published private(set) var snapshotCapturedAt: Date?
 
     private let apiClient: APIClient
     private let reminderScheduler: LedgerReminderScheduler
+    private let snapshotStore: DiskSnapshotStore
+    /// Which user's notebook is being cached. Set by the surfaces from
+    /// `AppState.currentUser?.id` — a snapshot without it is never written, so
+    /// one account's rows can never be restored into another's session.
+    private var snapshotUserId: Int?
     /// The same persisted key-per-intent store the cash-loan commands use — the
     /// mechanism is generic (UserDefaults dict of intent → UUID) even though
     /// the class carries its first user's name.
@@ -34,11 +43,44 @@ final class LedgerStore: ObservableObject {
     init(
         apiClient: APIClient = .shared,
         idempotencyStore: CashLoanIdempotencyStore = .shared,
-        reminderScheduler: LedgerReminderScheduler = .shared
+        reminderScheduler: LedgerReminderScheduler = .shared,
+        snapshotStore: DiskSnapshotStore = .shared
     ) {
         self.apiClient = apiClient
         self.idempotencyStore = idempotencyStore
         self.reminderScheduler = reminderScheduler
+        self.snapshotStore = snapshotStore
+    }
+
+    /// Called by the surfaces as the session becomes known. Restoring here
+    /// rather than in `init` keeps the store constructible before login.
+    func attachSession(userId: Int?) async {
+        guard snapshotUserId != userId else { return }
+        snapshotUserId = userId
+        guard !hasLoaded, userId != nil else { return }
+        await restoreSnapshot()
+    }
+
+    /// Renders the last-known-good notebook, marked as such. Returns whether
+    /// anything was restored, so the caller can decide between the banner and
+    /// an error.
+    @discardableResult
+    private func restoreSnapshot() async -> Bool {
+        guard let snapshot = await snapshotStore.load(
+            [PersonalLedgerEntry].self,
+            surface: .ledgerEntries,
+            userId: snapshotUserId
+        ), !snapshot.value.isEmpty else {
+            return false
+        }
+        entries = snapshot.value
+        snapshotCapturedAt = snapshot.capturedAt
+        hasLoaded = true
+        // Deliberately NOT `hasMore`: a restored page cannot be paged from,
+        // and claiming otherwise would fetch against a cursor from another
+        // session.
+        hasMore = false
+        return true
     }
 
     private func rescheduleReminders() async {
@@ -70,11 +112,22 @@ final class LedgerStore: ObservableObject {
             hasMore = page.hasMore
             hasLoaded = true
             isUnavailable = false
+            // Live data replaces whatever the banner was explaining.
+            snapshotCapturedAt = nil
+            await snapshotStore.save(page.items, surface: .ledgerEntries, userId: snapshotUserId)
             await rescheduleReminders()
         } catch {
             if Self.isFeatureMissing(error) {
                 isUnavailable = true
                 hasLoaded = true
+                return
+            }
+            // Offline: render the snapshot with its timestamp instead of an
+            // error, but ONLY when there is nothing on screen already — a
+            // failed refresh over live rows keeps the live rows (the
+            // keep-stale rule every other surface follows).
+            if ConnectivityFailure.isOffline(error), entries.isEmpty,
+               await restoreSnapshot() {
                 return
             }
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
@@ -189,6 +242,8 @@ final class LedgerStore: ObservableObject {
     /// survive into the next session (`AppState.resetSessionScopedCaches`).
     func reset() {
         Task { await reminderScheduler.cancelAll() }
+        snapshotUserId = nil
+        snapshotCapturedAt = nil
         entries = []
         hasMore = false
         hasLoaded = false
@@ -221,6 +276,7 @@ final class LedgerStore: ObservableObject {
             // Due-day reminders follow the entries: a settle or void cancels
             // them, a new or re-dated entry earns them (§6's local half).
             await rescheduleReminders()
+            await snapshotStore.save(entries, surface: .ledgerEntries, userId: snapshotUserId)
             return true
         } catch {
             // Same discipline as the cash-loan commands: a terminal refusal

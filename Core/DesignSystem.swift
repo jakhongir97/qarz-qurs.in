@@ -810,6 +810,44 @@ struct IdentityReadOnlyBanner: View {
     }
 }
 
+/// "Offlayn — oxirgi holat": what is on screen was read from disk, not from the
+/// server, and it says so with the moment it was captured (spec §7).
+///
+/// Deliberately NOT `AppErrorBanner`: being offline is a state, not a failure,
+/// so it wears neutral chrome rather than error tinting, carries no Retry
+/// (there is nothing to retry until the network returns) and does not inherit
+/// the 403/429 recovery grammar. It also does not re-announce itself on every
+/// scroll-in the way the error banner does.
+struct OfflineSnapshotBanner: View {
+    let capturedAt: Date
+
+    private var timestampText: String {
+        // The receipt format — date, time and zone — because "how old is this"
+        // is the entire question this banner exists to answer.
+        String(format: "offline_snapshot_banner".localized, AppDateFormat.receipt(capturedAt))
+    }
+
+    var body: some View {
+        HStack(spacing: AppSpacing.small) {
+            Image(systemName: "wifi.slash")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(AppColors.textSecondary)
+                .accessibilityHidden(true)
+
+            Text(timestampText)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, AppSpacing.medium)
+        .padding(.vertical, AppSpacing.small)
+        .appSurface(cornerRadius: AppRadius.medium, shadow: .none)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("offline_snapshot_banner")
+    }
+}
+
 /// The one error surface: message plus an in-place Retry. The container itself
 /// carries the error identity — a neutral card stacked under neutral rows scans
 /// as one more row. The message still reads in primary ink per the

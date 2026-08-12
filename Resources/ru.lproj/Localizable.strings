@@ -921,6 +921,7 @@
 "ledger_reminder_due_body" = "%1$@ — %2$@, срок сегодня.";
 "ledger_reminder_overdue_title" = "Ещё не закрыто";
 "ledger_reminder_overdue_body" = "%1$@ — %2$@, срок был три дня назад.";
+"offline_snapshot_banner" = "Офлайн — последнее известное состояние, %@";
 "error_code_ledger_not_editable" = "Эту запись больше нельзя изменить.";
 "error_code_ledger_not_voidable" = "Эту запись больше нельзя отменить.";
 "error_code_ledger_settle_exceeds" = "Это больше, чем осталось по этой записи.";
