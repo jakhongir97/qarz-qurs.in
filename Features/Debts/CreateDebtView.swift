@@ -358,11 +358,21 @@ struct CreateDebtView: View {
             guard viewModel.errorMessage != nil else { return }
             viewModel.errorMessage = nil
         }
+        // The author is only knowable here — `draft` is built in `init`, where
+        // `appState` does not exist yet — and the debtor set has to be reconciled
+        // against the creditor it resolves to, not only against the picker's raw
+        // value. Covers the late-arriving `currentUser` as well as every switch
+        // back to "Siz", which used to leave the author ticked as a debtor of
+        // their own debt and halve every previewed share.
+        .onChange(of: resolvedCreditorId) { _ in
+            reconcileCreditorExclusion()
+        }
         .onAppear {
             // errorMessage is shared with the chat-scoped view model, so a
             // failed list fetch must not greet a brand-new form.
             viewModel.errorMessage = nil
             viewModel.objectionableFields = []
+            reconcileCreditorExclusion()
             ensureValidCurrency()
             guard autoFocusTitleField else { return }
             // The form arrives in a sheet: focus claimed during the presentation
@@ -476,6 +486,16 @@ struct CreateDebtView: View {
                     ?? ErrorMessageResolver.fallbackMessage
             }
         }
+    }
+
+    /// Hands the draft the author's id and lets it drop whoever is now the
+    /// creditor out of the debtor set. Idempotent on purpose: it runs on every
+    /// creditor change and on appear, and it must not un-say the caption a real
+    /// removal put on screen, so it only ever prunes — `setCreditor` owns the
+    /// reset.
+    private func reconcileCreditorExclusion() {
+        draft.authorUserId = appState.currentUser?.id
+        draft.pruneResolvedCreditorFromDebtors()
     }
 
     private func ensureValidCurrency() {

@@ -124,7 +124,11 @@
 "debt_rejected" = "Rad etilgan";
 "cash_status_handed_over" = "Topshirilgan";
 "cash_status_cancelled" = "Bekor qilingan";
-"cash_status_disputed" = "Nizolangan";
+/* «Disputed» butun ilovada bitta soʻz bilan atalsin: holat — «Nizoli», amal —
+   «Eʼtiroz bildirish». Ilgari kvitansiya ekranida «Rad etilgan» ishlatilgan edi,
+   bu esa rad etilgan qarz/xarajat holati bilan bitta soʻzga tushib qolar va
+   butunlay boshqa natijani anglatardi. */
+"cash_status_disputed" = "Nizoli";
 "due_date_value" = "Muddat: %@";
 "obligation_terms" = "Majburiyat shartlari";
 "button_reject" = "Rad etish";
@@ -138,7 +142,7 @@
 "cash_request_confirm_title" = "Naqd pul olinganini tasdiqlaysizmi?";
 "cash_request_confirm_message" = "Bu toʻlovni qayd etadi va balanslarni yangilaydi. Faqat naqd pulni olganingizdan keyin tasdiqlang.";
 "cash_request_dispute_title" = "Ushbu naqd pul soʻroviga eʼtiroz bildirasizmi?";
-"cash_request_dispute_message" = "Naqd pul soʻrovi nizolangan deb belgilanadi va balans yopilmaydi.";
+"cash_request_dispute_message" = "Naqd pul soʻrovi nizoli deb belgilanadi va balans yopilmaydi.";
 "cash_request_cancel_title" = "Naqd pul soʻrovi bekor qilinsinmi?";
 "cash_request_cancel_message" = "Soʻrov bekor qilinadi va uni keyin tasdiqlab boʻlmaydi.";
 "cash_request_action_unavailable" = "Bu naqd pul soʻrovini endi oʻzgartirib boʻlmaydi. Yangilang va qayta urinib koʻring.";
@@ -167,8 +171,11 @@
 "select_participant" = "Kamida bitta ishtirokchini tanlang";
 "enter_custom_shares" = "Maxsus ulushlarni kiriting";
 "custom_share_invalid" = "Har bir ishtirokchi toʻgʻri ulushga ega boʻlishi kerak";
-"pair_split_both" = "Maxsus boʻlishish uchun ushbu toʻgʻridan-toʻgʻri chatdagi ikkala kishini aniqlab boʻlmadi.";
-"pair_split_inclusive" = "Maxsus boʻlishish ushbu toʻgʻridan-toʻgʻri chatdagi ikkala kishini ham oʻz ichiga olishi kerak.";
+/* «Direct chat» — «shaxsiy chat». Ilgari yarmi «toʻgʻridan-toʻgʻri chat» deb
+   yozilgan edi: bu inglizchadan soʻzma-soʻz oʻgirma, oʻzbek tilida bunday
+   deyilmaydi va bir roʻyxatning sarlavhasi bilan boʻsh holati ikki xil atalardi. */
+"pair_split_both" = "Maxsus boʻlishish uchun ushbu shaxsiy chatdagi ikkala kishini aniqlab boʻlmadi.";
+"pair_split_inclusive" = "Maxsus boʻlishish ushbu shaxsiy chatdagi ikkala kishini ham oʻz ichiga olishi kerak.";
 
 // MARK: - Enums
 "status_active" = "Faol";
@@ -214,7 +221,9 @@
 "debt_not_found" = "Qarz topilmadi";
 "debt_details" = "Qarz tafsilotlari";
 "finalize_debt" = "Qarzni yakunlash";
-"finalize_debt_desc" = "Kreditor majburiyatlarini va toʻlovlarni kuzatishni faollashtirish uchun yakunlang.";
+/* «Lender/creditor» — «qarz beruvchi», ilovaning qolgan qismidagidek. Bu toʻrt
+   qatorda ruscha «kreditor» turgan edi, yaʼni bitta rol ikki nom bilan atalardi. */
+"finalize_debt_desc" = "Qarz beruvchi majburiyatlarini va toʻlovlarni kuzatishni faollashtirish uchun yakunlang.";
 "record_repayment" = "Toʻlovni qayd etish";
 "record_repayment_desc" = "Toʻlovni qayd eting. Jarayon ushbu mavzuda yangilanadi.";
 "no_open_obligations_debt" = "Hozirda ushbu qarz boʻyicha toʻlanmagan narsa yoʻq.";
@@ -222,13 +231,13 @@
 "group_debt_only_in_groups" = "Guruh qarzini faqat guruhlarda yaratish mumkin";
 "borrower_cannot_be_participant" = "Siz oʻz qarzingizda ishtirokchi boʻla olmaysiz";
 "amount_too_small_equal" = "Summa teng boʻlishish uchun juda kichik";
-"equal_split_divide_evenly" = "Teng boʻlishish uchun umumiy summa kreditorlar oʻrtasida teng taqsimlanishi kerak";
+"equal_split_divide_evenly" = "Teng boʻlishish uchun umumiy summa qarz beruvchilar oʻrtasida teng taqsimlanishi kerak";
 "equal_split_divide_evenly_participants" = "Teng boʻlishish uchun umumiy summa ishtirokchilar oʻrtasida teng taqsimlanishi kerak";
 "error_code_debt_member_left_group" = "Siz tanlagan kishilardan biri endi bu guruh aʼzosi emas. Odamlarni qaytadan tanlang.";
 "enter_custom_amounts" = "Maxsus ishtirokchi summalarini kiriting";
 "custom_amount_invalid" = "Har bir ishtirokchi toʻgʻri summaga ega boʻlishi kerak";
 "custom_amounts_total_mismatch" = "Maxsus ishtirokchi summalari umumiy summaga teng boʻlishi kerak";
-"pair_debt_only_in_pairs" = "Bu yerda qarzlarni faqat toʻgʻridan-toʻgʻri chatda yaratish mumkin.";
+"pair_debt_only_in_pairs" = "Bu yerda qarzlarni faqat shaxsiy chatda yaratish mumkin.";
 
 // MARK: - Activity
 "activity_title" = "Faoliyat";
@@ -351,8 +360,8 @@
 "label_mode" = "Rejim";
 "all_settled" = "Hammasi hisob-kitob qilingan";
 "section_direct_messages" = "Shaxsiy chatlar";
-"loading_direct_chats" = "Toʻgʻridan-toʻgʻri chatlar yuklanmoqda…";
-"no_direct_chats" = "Hozircha toʻgʻridan-toʻgʻri chatlar yoʻq";
+"loading_direct_chats" = "Shaxsiy chatlar yuklanmoqda…";
+"no_direct_chats" = "Hozircha shaxsiy chatlar yoʻq";
 "start_chat_desc" = "Kontakt bilan pul suhbatini boshlang.";
 "start_chat_button" = "Chat boshlash";
 "type_pair" = "Juftlik";
@@ -585,7 +594,7 @@
 "consolidation_original_amount" = "Dastlabki summa";
 "consolidation_converted_amount" = "Konvertatsiya qilingan summa";
 "label_debtor" = "Qarzdor";
-"label_creditor" = "Kreditor";
+"label_creditor" = "Qarz beruvchi";
 "label_default_pay_currency" = "Toʻlov valyutasi";
 "option_backend_default_currency" = "Avtomatik";
 "subtitle_payment_currency_backend" = "Qarzni qaytarganingizda ishlatiladi";
@@ -844,7 +853,7 @@
 /* Fix-fleet strings (2026-07-24, second wave) */
 "cash_request_cancel_action" = "Soʻrovni bekor qilish";
 "cash_request_confirm_message_amount" = "Faqat %@ naqd pulni olganingizdan keyin tasdiqlang. Toʻlov qayd etiladi va balanslar yangilanadi.";
-"cash_request_dispute_message_amount" = "%@ miqdoridagi naqd pul soʻrovi bahsli deb belgilanadi va balansni yopmaydi.";
+"cash_request_dispute_message_amount" = "%@ miqdoridagi naqd pul soʻrovi nizoli deb belgilanadi va balansni yopmaydi.";
 "cash_request_cancel_message_amount" = "%@ miqdoridagi naqd pul soʻrovi bekor qilinadi va uni endi tasdiqlab boʻlmaydi.";
 "pay_cash_request_waiting_for" = "%@ tasdiqlashi kutilmoqda";
 "menu_borrow_request_plain" = "Naqd pul qarz soʻrash";
@@ -950,6 +959,7 @@
 "loading_chats" = "Chatlar yuklanmoqda…";
 "no_chats_yet" = "Hozircha chatlar yoʻq";
 "chats_empty_desc" = "Kontakt bilan shaxsiy chat boshlang yoki umumiy xarajatlarni boʻlish uchun guruh yarating.";
+"chats_empty_notebook_button" = "Shaxsiy daftaringizga yozing";
 "title_you_are_owed" = "Sizga qarzdor";
 "chat_item_details_hint" = "Tafsilotlar va amallarni ochadi.";
 "form_reason_select_lenders" = "Davom etish uchun kamida bitta odamni tanlang";
@@ -976,7 +986,6 @@
 "cash_status_pending" = "Kutilmoqda";
 "cash_status_confirmed" = "Tasdiqlangan";
 "accessibility_clear_search" = "Qidiruvni tozalash";
-"button_skip_for_now" = "Hozircha oʻtkazib yuborish";
 "loading_obligations" = "Harakatlar yuklanmoqda…";
 "activity_empty_go_to_chats" = "Chatlarga oʻtish";
 "button_export" = "Eksport";
@@ -1037,7 +1046,7 @@
 "split_remainder_note" = "Ortib qolgan %@ bir kishining ulushiga qoʻshiladi.";
 "expense_paid_by" = "Kim toʻladi";
 "pay_amount_capped_remaining" = "Qolgan qarz summasigacha kamaytirildi.";
-"auth_welcome_requirements" = "Telefon raqamingizni tasdiqlaydi. MyID xavfsiz kirishni yakunlaydi va profil, kontaktlar, chatlar, qarzlar hamda xarajatlarni ochadi.";
+"auth_welcome_requirements" = "Telefon raqamingiz bilan kirasiz. MyID ixtiyoriy — u faqat boshqa odam bilan kelishish yoki hisob-kitob qilish uchun kerak.";
 "auth_birth_date_input_hint" = "Kun, keyin oy, keyin yilni kiriting: ikki raqam, ikki raqam, toʻrt raqam.";
 "pair_menu_more" = "Yana";
 "pair_menu_mute" = "Bildirishnomalarni oʻchirish";
@@ -1102,7 +1111,7 @@
 "identity_readonly_banner" = "Daftaringiz MyIDsiz ham ishlaydi. Tasdiqlash faqat boshqa odam bilan kelishish yoki toʻlash uchun kerak.";
 "duplicate_action" = "Nusxa yaratish";
 "debt_more_actions" = "Boshqa amallar";
-"debt_creditor_excluded_caption" = "Kreditor qarzdorlarga kirmaydi — uning ulushi boʻlinishdan chiqariladi.";
+"debt_creditor_excluded_caption" = "Qarz beruvchi qarzdorlarga kirmaydi — uning ulushi boʻlinishdan chiqariladi.";
 "debt_split_headcount" = "%d kishi boʻlinadi";
 "ledger_form_private_notice" = "Faqat sizning daftaringizda. Ikkinchi tomonga hech narsa yuborilmaydi va u hech narsa koʻrmaydi.";
 "ledger_create_title" = "Yozib qoʻyish";
@@ -1154,13 +1163,13 @@
 "receipts_section_title" = "Tasdiqlanadigan naqd pul";
 "receipt_card_question" = "siz naqd pul berganingizni yozdi. Berganmisiz?";
 "receipt_confirm_button" = "Toʻladim";
-"receipt_dispute_button" = "Rad etish";
-"receipt_dispute_title" = "Bu yozuv rad etilsinmi?";
+"receipt_dispute_button" = "Eʼtiroz bildirish";
+"receipt_dispute_title" = "Bu yozuvga eʼtiroz bildirilsinmi?";
 "receipt_dispute_message" = "Summa avvalgi holatiga qaytadi va ikkalangizga xabar boradi.";
 "receipt_dispute_note_prompt" = "Sababi? (ixtiyoriy)";
 "receipt_state_pending" = "Tasdiq kutilmoqda";
 "receipt_state_confirmed" = "Tasdiqlangan";
-"receipt_state_disputed" = "Rad etilgan";
+"receipt_state_disputed" = "Nizoli";
 "receipt_state_finalized" = "Yozilgan";
 "receipt_pending_marker" = "Kvitansiya kutilmoqda";
 "debt_remind_button" = "Eslatish";
@@ -1171,11 +1180,14 @@
 "debt_void_request_action" = "Bekor qilishni soʻrash";
 "debt_correct_confirm_title" = "Bu qarz toʻgʻrilansinmi?";
 "debt_correct_action" = "Toʻgʻrilash";
-"debt_correct_explainer" = "Ikkinchi tomon rozi boʻlgach eski yozuv bekor qilinadi va toʻgʻrilangani yaratiladi — imzolangan hujjat hech qachon joyida oʻzgartirilmaydi.";
+"debt_correct_explainer" = "Ikkinchi tomon rozi boʻlgach eski yozuv bekor qilinadi va toʻgʻrilangani yaratiladi — imzolangan hujjat hech qachon joyida oʻzgartirilmaydi. Agar rad etsa, ikkala yozuv ham kuchda qoladi va keraksizini bekor qilishingiz mumkin.";
+"debt_correct_declined_pair_notice" = "Bu qarz uchun toʻgʻrilangan yozuv yaratgansiz, lekin bekor qilish rad etildi — ikkala yozuv ham kuchda. Keraksizini bekor qiling.";
 "debt_void_waiting_counterparty" = "Bekor qilish soʻraldi — ikkinchi tomon tasdigʻi kutilmoqda.";
 "debt_void_asked_of_you" = "Ikkinchi tomon bu qarzni bekor qilishni soʻrayapti. Rozimisiz?";
 "debt_void_agree" = "Bekor qilishga roziman";
 "debt_void_decline" = "Qarz qolsin";
+"debt_void_decide_confirm_title" = "Qarz bekor qilinsinmi?";
+"debt_void_decide_confirm_message" = "Rozilik bildirsangiz, bu yozuv ikkalangiz uchun ham bekor qilinadi. Buni ortga qaytarib boʻlmaydi.";
 "debt_void_was_declined" = "Oxirgi bekor qilish soʻrovi rad etildi.";
 "debt_void_was_confirmed" = "Oʻzaro kelishuv bilan bekor qilindi.";
 "error_code_void_already_requested" = "Bu qarz boʻyicha bekor qilish soʻrovi allaqachon kutmoqda.";
@@ -1185,8 +1197,8 @@
 "settled_archive_segment_settled" = "Yopilganlar";
 "settled_archive_empty_title" = "Hali yopilganlar yoʻq";
 "settled_archive_empty_subtitle" = "Yopilgan qarzlar va xarajatlar shu yerda saqlanadi.";
-"settled_archive_unavailable_title" = "Arxiv server yangilanishini kutmoqda";
-"settled_archive_unavailable_subtitle" = "Yopilgan yozuvlar keyingi server yangilanishidan soʻng shu yerda koʻrinadi.";
+"settled_archive_unavailable_title" = "Yopilganlar mavjud emas";
+"settled_archive_unavailable_subtitle" = "Yopilgan qarz va xarajatlar bu yerda chiqmaydi.";
 "settled_archive_on" = "%@ da yopilgan";
 "settled_archive_agreement_link" = "Kelishuv";
 "settled_archive_load_more" = "Eskilarini koʻrsatish";
@@ -1211,7 +1223,7 @@
 "chat_message_discard" = "Bekor qilish";
 "chat_message_too_long" = "%1$d / %2$d — xabar juda uzun.";
 "chat_earlier_messages" = "Oldingi xabarlarni koʻrsatish";
-"group_manage_unavailable" = "Guruhni tahrirlash hozircha mavjud emas — server yangilanishi bilan keladi.";
+"group_manage_unavailable" = "Guruhni tahrirlash mavjud emas.";
 "copy_action" = "Nusxalash";
 "error_code_ledger_not_editable" = "Bu yozuvni endi tahrirlab boʻlmaydi.";
 "error_code_ledger_not_voidable" = "Bu yozuvni endi bekor qilib boʻlmaydi.";
@@ -1306,7 +1318,7 @@
 "error_code_consolidation_pending_cash" = "Bu qarzlardan biri boʻyicha tasdiq kutayotgan naqd toʻlov bor.";
 "error_code_consolidation_no_obligations" = "Birlashtirish uchun kamida bitta ochiq qarzni tanlang.";
 "error_code_consolidation_repay_exact" = "Aniq qaytariladigan qarzlarni birlashtirib boʻlmaydi — qarama-qarshi talab yoʻqoladi.";
-"error_code_consolidation_cash_loan" = "Naqd qarzlarni birlashtirib bo‘lmaydi — har biri o‘z shartlari bo‘yicha qaytariladi.";
+"error_code_consolidation_cash_loan" = "Naqd qarzlarni birlashtirib boʻlmaydi — har biri oʻz shartlari boʻyicha qaytariladi.";
 
 /* MyID terminal failures — retrying cannot clear these, so the copy sends the user elsewhere */
 "auth_myid_pinfl_conflict" = "Bu telefon raqami boshqa tasdiqlangan shaxsga tegishli. Boshqa raqamdan foydalaning yoki qoʻllab-quvvatlash xizmatiga murojaat qiling.";
@@ -1320,7 +1332,7 @@
 
 /* Profile — only the display name is editable once MyID has verified the legal name */
 "placeholder_display_name" = "Koʻrinadigan ism";
-"edit_display_name_subtitle" = "Bu ism ilovadagi oʻz profilingizda koʻrinadi. Boshqalar — doʻstlar roʻyxati, chatlar va guruh aʼzolari roʻyxati — MyID’dagi pasport ismingizni koʻradi.";
+"edit_display_name_subtitle" = "Bu ism ilovadagi oʻz profilingizda koʻrinadi. Boshqalar — doʻstlar roʻyxati, chatlar va guruh aʼzolari roʻyxati — MyIDʼdagi pasport ismingizni koʻradi.";
 
 /* Activity — the pending cash inbox is per-session, not just per-device: the
    list is rebuilt in memory, so a relaunch on THIS device also empties it. The
@@ -1483,7 +1495,7 @@
 "debt_direction_lend_to" = "%1$@ %2$@ ga qarzdor boʻladi";
 "debt_direction_lend_many_to" = "%1$@ %2$@ ga qarzdor boʻlishadi";
 "form_reason_enter_share_for" = "%@ uchun summa kiriting";
-"caption_period_hint" = "Qarz hujjatida koʻrinadigan erkin matnli yorliq — masalan, “3 oy” yoki “2026-yil aprel”.";
+"caption_period_hint" = "Qarz hujjatida koʻrinadigan erkin matnli yorliq — masalan, «3 oy» yoki «2026-yil aprel».";
 "caption_due_date_hint" = "Toʻlov kutilayotgan aniq sana. Muddati oʻtgani shu sanadan hisoblanadi.";
 "title_with_context" = "%1$@ · %2$@";
 "debt_legalization_note" = "Bu qarz huquqiy dalil rejimi yoqilgan holda yoziladi. Agar u toʻlanmasa, Qarz-Qurs qarz beruvchiga dalillar toʻplamini taqdim etishi mumkin.";
@@ -1492,7 +1504,7 @@
 "split_each_pays_exact" = "Teng boʻlinadi — %1$d kishidan har biri %2$@ toʻlaydi";
 "split_not_divisible_notice" = "%1$@ ni %2$d kishi oʻrtasida teng boʻlib boʻlmaydi — %3$@ ni sinab koʻring yoki maxsus ulushlardan foydalaning.";
 "action_round_amount" = "%@ ga yaxlitlash";
-"form_reason_equal_split_round" = "Umumiy summani %@ ga yaxlitlang yoki “Maxsus” ulushlarga oʻting";
+"form_reason_equal_split_round" = "Umumiy summani %@ ga yaxlitlang yoki «Maxsus» ulushlarga oʻting";
 "action_split_evenly" = "Teng boʻlish";
 "find_people_title" = "Odam topish";
 "action_find_people" = "Odam topish";
@@ -1502,14 +1514,14 @@
 "action_find_this_person" = "Bu odamni topish";
 "label_exchange_rate" = "Ayirboshlash kursi";
 "label_which_debts_to_pay" = "Qaysi qarzlar toʻlanadi";
-"error_code_payment_multi_currency_pick_debts" = "Bu yozuvlar turli valyutalarda. “Qaysi qarzlar toʻlanadi” boʻlimidan bittasini tanlang.";
+"error_code_payment_multi_currency_pick_debts" = "Bu yozuvlar turli valyutalarda. «Qaysi qarzlar toʻlanadi» boʻlimidan bittasini tanlang.";
 "pay_multi_currency_row_hint" = "Faqat oʻsha valyutadagi qarzlarni toʻlash uchun shu yerda valyutani tanlang.";
 "cash_request_dispute_reason_placeholder" = "Nima uchun? (ixtiyoriy)";
-"cash_request_dispute_reason_hint" = "Bu yerga yozganingiz pul bergan odamga koʻrsatiladi. Sababni aytmasdan e'tiroz bildirish uchun boʻsh qoldiring.";
+"cash_request_dispute_reason_hint" = "Bu yerga yozganingiz pul bergan odamga koʻrsatiladi. Sababni aytmasdan eʼtiroz bildirish uchun boʻsh qoldiring.";
 "pay_cash_failure_reason" = "Koʻrsatilgan sabab: %@";
 
 /* MARK: - Cash loans (backend dev@f12525a) */
-"loan_state_requested" = "So‘ralgan";
+"loan_state_requested" = "Soʻralgan";
 "loan_state_declined" = "Rad etilgan";
 "loan_state_awaiting_borrower_receipt" = "Olinganini tasdiqlash kutilmoqda";
 "loan_state_receipt_confirmation_expired" = "Tasdiqlash muddati tugadi";
@@ -1519,26 +1531,26 @@
 "loan_state_disputed" = "Nizoli";
 "loan_state_expired_unconfirmed" = "Tasdiqlanmagan";
 "loan_state_withdrawn_by_lender" = "Qarz beruvchi qaytarib oldi";
-"loan_action_cancel_request" = "So‘rovni qaytarib olish";
+"loan_action_cancel_request" = "Soʻrovni qaytarib olish";
 "loan_action_accept_and_handover_cash" = "Qabul qilib, naqd pulni topshirish";
 "loan_action_decline" = "Rad etish";
 "loan_action_confirm_cash_receipt" = "Naqd pulni olganimni tasdiqlayman";
-"loan_action_dispute_cash_receipt" = "Nizo ochish";
+"loan_action_dispute_cash_receipt" = "Eʼtiroz bildirish";
 "loan_action_withdraw_cash_handover" = "Topshirishni qaytarib olish";
 "loan_dispute_reason_cash_not_received" = "Men naqd pulni olmadim";
-"loan_dispute_reason_amount_wrong" = "Summa noto‘g‘ri";
+"loan_dispute_reason_amount_wrong" = "Summa notoʻgʻri";
 "loan_dispute_reason_other" = "Boshqa sabab";
 "loan_withdraw_reason_recorded_in_error" = "Buni xato bilan yozdim";
 "loan_withdraw_reason_cash_not_handed_over" = "Men naqd pulni topshirmadim";
-"loan_withdraw_reason_wrong_terms" = "Shartlar noto‘g‘ri";
+"loan_withdraw_reason_wrong_terms" = "Shartlar notoʻgʻri";
 "loan_withdraw_reason_duplicate_record" = "Bu takroriy yozuv";
 "loan_withdraw_reason_other" = "Boshqa sabab";
-"loan_reason_detail_required" = "Nima bo‘lganini yozing. Boshqa sabab tanlanganda bu majburiy.";
-"loan_reason_detail_placeholder" = "Nima bo‘ldi?";
-"loan_dispute_explanation" = "Nizo qarz beruvchiga rozi emasligingizni bildiradi. Bu qarzni yopmaydi — pul topilsa, keyinroq ham tasdiqlashingiz mumkin.";
+"loan_reason_detail_required" = "Nima boʻlganini yozing. Boshqa sabab tanlanganda bu majburiy.";
+"loan_reason_detail_placeholder" = "Nima boʻldi?";
+"loan_dispute_explanation" = "Eʼtiroz qarz beruvchiga rozi emasligingizni bildiradi. Bu qarzni yopmaydi — pul topilsa, keyinroq ham tasdiqlashingiz mumkin.";
 "loan_withdraw_explanation" = "Qaytarib olish topshirishni bekor qiladi. Qarz oluvchi endi uni tasdiqlay olmaydi va qarz yozilmaydi.";
-"loan_decline_confirm_message" = "So‘rov yopildi. Sherigingiz yangisini yuborishi mumkin.";
-"loan_cancel_confirm_message" = "So‘rovingiz qaytarib olindi. Istalgan vaqtda yana so‘rashingiz mumkin.";
+"loan_decline_confirm_message" = "Soʻrov yopildi. Sherigingiz yangisini yuborishi mumkin.";
+"loan_cancel_confirm_message" = "Soʻrovingiz qaytarib olindi. Istalgan vaqtda yana soʻrashingiz mumkin.";
 "loan_label_repayment" = "Qaytarish";
 "loan_label_handed_over_on" = "Naqd pul topshirilgan";
 "loan_repayment_on_demand" = "Talab qilinganda";
@@ -1550,11 +1562,11 @@
 "loan_receipt_expired_still_confirmable_you" = "Tasdiqlash muddati tugadi va hali qarz yozilmadi. Siz hamon naqd pulni olganingizni tasdiqlashingiz mumkin. Uni yangi qarz sifatida qayta yozmang.";
 "loan_disputed_still_resolvable" = "Bu topshirish nizoli. Qarz yozilmadi. Uni hamon tasdiqlash yoki qaytarib olish mumkin.";
 "loan_review_expires_in" = "Shartlar muddati %@ dan keyin tugaydi";
-"loan_review_expired_redo" = "Shartlar muddati tugadi. Orqaga qaytib, ularni qayta ko‘rib chiqing.";
+"loan_review_expired_redo" = "Shartlar muddati tugadi. Orqaga qaytib, ularni qayta koʻrib chiqing.";
 "loan_memo_non_binding" = "Izoh — shartlarning bir qismi emas";
-"loan_document_unavailable" = "Shartnomani yuklab bo‘lmadi. Ekranni yangilab, qayta urinib ko‘ring.";
-"loan_record_review_cta" = "Shartlarni ko‘rib chiqish";
-"loan_record_commit_cta" = "Bu qarzni yozib qo‘yish";
+"loan_document_unavailable" = "Shartnomani yuklab boʻlmadi. Ekranni yangilab, qayta urinib koʻring.";
+"loan_record_review_cta" = "Shartlarni koʻrib chiqish";
+"loan_record_commit_cta" = "Bu qarzni yozib qoʻyish";
 "loan_evidence_title" = "Imzolangan shartnoma";
 "loan_evidence_role_lender" = "Qarz beruvchi";
 "loan_evidence_role_borrower" = "Qarz oluvchi";
@@ -1563,54 +1575,54 @@
 "cash_status_receipt_confirmed" = "Olingani tasdiqlandi";
 "cash_status_expired_unconfirmed" = "Tasdiqlanmagan";
 "cash_status_withdrawn" = "Qaytarib olingan";
-"error_code_cash_loan_state" = "Bu qarz holati allaqachon o‘zgargan. Hozirgi holatni ko‘rish uchun yangilang.";
-"error_code_cash_loan_document_stale" = "Siz o‘qiyotganingizda shartnoma o‘zgardi. Uni qayta oching va qabul qilishdan oldin shartlarni qayta o‘qing.";
-"error_code_cash_loan_review_expired" = "Bu shartlar muddati tugadi. Davom etish uchun ularni qayta ko‘rib chiqing.";
+"error_code_cash_loan_state" = "Bu qarz holati allaqachon oʻzgargan. Hozirgi holatni koʻrish uchun yangilang.";
+"error_code_cash_loan_document_stale" = "Siz oʻqiyotganingizda shartnoma oʻzgardi. Uni qayta oching va qabul qilishdan oldin shartlarni qayta oʻqing.";
+"error_code_cash_loan_review_expired" = "Bu shartlar muddati tugadi. Davom etish uchun ularni qayta koʻrib chiqing.";
 "error_code_cash_loan_lender_acceptance_missing" = "Qarz beruvchi bu topshirishni hali imzolamagan.";
 "error_code_cash_loan_party_ineligible" = "Bu qarzni yozishdan oldin biringiz MyID tekshiruvini yakunlashi kerak.";
 "error_code_cash_loan_terms_expired" = "Bu qaytarish shartlari endi amal qilmaydi. Yangi shartlar bilan qaytadan boshlang.";
-"error_code_cash_loan_uzs_only" = "Naqd qarzlarni faqat so‘mda yozib qo‘yish mumkin.";
-"error_code_cash_loan_due_date" = "Qaytarish sanasini tekshiring. U o‘tmishda yoki naqd pul topshirilgan sanadan oldin bo‘lishi mumkin emas.";
-"error_code_cash_loan_handover_date_future" = "Topshirish sanasi kelajakda bo‘lishi mumkin emas.";
+"error_code_cash_loan_uzs_only" = "Naqd qarzlarni faqat soʻmda yozib qoʻyish mumkin.";
+"error_code_cash_loan_due_date" = "Qaytarish sanasini tekshiring. U oʻtmishda yoki naqd pul topshirilgan sanadan oldin boʻlishi mumkin emas.";
+"error_code_cash_loan_handover_date_future" = "Topshirish sanasi kelajakda boʻlishi mumkin emas.";
 "error_code_cash_loan_original_currency" = "Naqd qarz berilgan valyutada qaytarilishi kerak.";
-"error_code_cash_loan_agreements_unavailable" = "Hozircha ko‘rsatiladigan imzolangan shartnoma yo‘q.";
-"error_code_cash_loan_agreements_integrity" = "Imzolangan shartnomani tekshirib bo‘lmadi. Qo‘llab-quvvatlash xizmatiga murojaat qiling va shu ekranni ayting.";
+"error_code_cash_loan_agreements_unavailable" = "Hozircha koʻrsatiladigan imzolangan shartnoma yoʻq.";
+"error_code_cash_loan_agreements_integrity" = "Imzolangan shartnomani tekshirib boʻlmadi. Qoʻllab-quvvatlash xizmatiga murojaat qiling va shu ekranni ayting.";
 "cash_partial_recorded_title" = "Qisman yozildi";
-"cash_partial_recorded_body" = "Qarz allaqachon kamaygan edi, shuning uchun faqat bir qismi qo‘llanildi.";
-"cash_nothing_applied_title" = "Qo‘llash uchun hech narsa qolmagan";
+"cash_partial_recorded_body" = "Qarz allaqachon kamaygan edi, shuning uchun faqat bir qismi qoʻllanildi.";
+"cash_nothing_applied_title" = "Qoʻllash uchun hech narsa qolmagan";
 "cash_nothing_applied_body" = "Siz tasdiqlaganingizda qarz allaqachon yopilgan edi, shuning uchun hech narsa yozilmadi.";
 "cash_marked_settled" = "Yopilgan";
-"identity_passport_expiring_soon" = "Pasportingiz muddati %@ da tugaydi. Ilovadan foydalanishda davom etish uchun undan oldin MyID orqali qayta tasdiqlang.";
-"identity_passport_expired" = "Pasportingiz muddati tugagan. Pul yozishda davom etish uchun MyID orqali qayta tasdiqlang.";
+"identity_passport_expiring_soon" = "Pasportingiz muddati %@ da tugaydi. Boshqalar bilan kelishish va toʻlashda davom etish uchun undan oldin MyID orqali qayta tasdiqlang.";
+"identity_passport_expired" = "Pasportingiz muddati tugagan. Daftaringiz ishlayveradi. Boshqa odam bilan kelishish yoki toʻlash uchun MyID orqali qayta tasdiqlang.";
 "error_reference_label" = "Xatolik havolasi";
 
 /* MARK: - Contract remainder (2026-08-05) */
-"auth_myid_start_over" = "Bu tekshiruvni endi yakunlab bo‘lmaydi. MyID’ni ma’lumotlaringizdan qaytadan boshlang.";
-"error_code_identity_pinfl_missing" = "Bu hisobda kerakli shaxsiy ma’lumot yozuvi yo‘q. Kirishni tiklash uchun qo‘llab-quvvatlash xizmatiga murojaat qiling.";
-"account_suspended_title" = "Hisob to‘xtatilgan";
-"account_suspended_body" = "Hisobingiz to‘xtatilgan, shuning uchun bu mavjud emas. MyID orqali qayta tasdiqlash buni o‘zgartirmaydi.";
-"account_suspended_contact" = "Qo‘llab-quvvatlash xizmatiga murojaat qilish";
+"auth_myid_start_over" = "Bu tekshiruvni endi yakunlab boʻlmaydi. MyIDʼni maʼlumotlaringizdan qaytadan boshlang.";
+"error_code_identity_pinfl_missing" = "Bu hisobda kerakli shaxsiy maʼlumot yozuvi yoʻq. Kirishni tiklash uchun qoʻllab-quvvatlash xizmatiga murojaat qiling.";
+"account_suspended_title" = "Hisob toʻxtatilgan";
+"account_suspended_body" = "Hisobingiz toʻxtatilgan, shuning uchun bu mavjud emas. MyID orqali qayta tasdiqlash buni oʻzgartirmaydi.";
+"account_suspended_contact" = "Qoʻllab-quvvatlash xizmatiga murojaat qilish";
 "loan_record_sheet_title" = "Bergan naqd pulingizni yozish";
-"loan_record_intro" = "Naqd pul allaqachon topshirilgan bo‘lsa, shuni tanlang. Sherigingiz olganini tasdiqlamaguncha hech qanday qarz yuzaga kelmaydi.";
-"loan_record_step_hint" = "Keyin siz shartnomani o‘qib, imzolaysiz.";
+"loan_record_intro" = "Naqd pul allaqachon topshirilgan boʻlsa, shuni tanlang. Sherigingiz olganini tasdiqlamaguncha hech qanday qarz yuzaga kelmaydi.";
+"loan_record_step_hint" = "Keyin siz shartnomani oʻqib, imzolaysiz.";
 "loan_record_partner_confirms_note" = "Qarz yozilishidan oldin sherigingiz naqd pulni olganini tasdiqlashi kerak.";
 "loan_record_partner_confirms_note_named" = "Qarz yozilishidan oldin %@ naqd pulni olganini tasdiqlashi kerak.";
 "loan_record_switch_prompt" = "Naqd pulni allaqachon topshirdingizmi?";
-"loan_record_switch_cta" = "Buning o‘rniga yozib qo‘ying";
+"loan_record_switch_cta" = "Buning oʻrniga yozib qoʻying";
 "label_title_optional" = "Nomi (ixtiyoriy)";
-"loan_reason_due_date_after_handover" = "Qaytarish sanasini naqd pul topshirilgan kundan oldin bo‘lmagan qilib tanlang";
-"loan_reason_handover_not_future" = "Naqd pul haqiqatan topshirilgan kunni tanlang. U kelajakda bo‘lishi mumkin emas.";
+"loan_reason_due_date_after_handover" = "Qaytarish sanasini naqd pul topshirilgan kundan oldin boʻlmagan qilib tanlang";
+"loan_reason_handover_not_future" = "Naqd pul haqiqatan topshirilgan kunni tanlang. U kelajakda boʻlishi mumkin emas.";
 "cash_request_cancel_reason_placeholder" = "Nega? (ixtiyoriy)";
-"cash_request_cancel_reason_hint" = "Bu yerga yozganingizni naqd pulni kutayotgan odam ko‘radi. Sababsiz bekor qilish uchun bo‘sh qoldiring.";
-"loan_evidence_open" = "Imzolangan shartnomani ko‘rish";
+"cash_request_cancel_reason_hint" = "Bu yerga yozganingizni naqd pulni kutayotgan odam koʻradi. Sababsiz bekor qilish uchun boʻsh qoldiring.";
+"loan_evidence_open" = "Imzolangan shartnomani koʻrish";
 "loan_evidence_locale" = "%@ tilida imzolangan";
 "loan_evidence_version" = "Hujjat versiyasi %@";
 "loan_evidence_hash" = "Hujjat xeshi %@";
 "group_cash_handover_incoming_title" = "Sizga topshirilgan naqd pul";
-"identity_check_failed_title" = "Hisobingizni tekshirib bo‘lmadi";
-"identity_check_failed_body" = "Nimalarga ruxsatingiz borligini tasdiqlash uchun serverga ulanib bo‘lmadi. Aloqani tekshirib, qayta urinib ko‘ring.";
-"loan_evidence_case_title" = "Nima bo‘ldi";
-"loan_evidence_case_awaiting" = "Naqd pul topshirilgani e’lon qilingan va qarz oluvchining tasdiqlashini kutmoqda.";
+"identity_check_failed_title" = "Hisobingizni tekshirib boʻlmadi";
+"identity_check_failed_body" = "Nimalarga ruxsatingiz borligini tasdiqlash uchun serverga ulanib boʻlmadi. Aloqani tekshirib, qayta urinib koʻring.";
+"loan_evidence_case_title" = "Nima boʻldi";
+"loan_evidence_case_awaiting" = "Naqd pul topshirilgani eʼlon qilingan va qarz oluvchining tasdiqlashini kutmoqda.";
 "loan_evidence_case_expired" = "Tasdiqlash muddati javobsiz tugadi. Qarz yozilmadi, uni hamon tasdiqlash yoki qaytarib olish mumkin.";
 "loan_evidence_case_disputed" = "Qarz oluvchi bu naqd pulni olganini rad etdi. Qarz yozilmadi.";
 "loan_evidence_case_withdrawn" = "Qarz beruvchi bu topshirishni qaytarib oldi. Qarz yozilmadi.";
@@ -1619,7 +1631,7 @@
 "loan_evidence_case_resolved_at" = "Hal qilingan";
 "loan_evidence_case_reason" = "Sabab";
 "loan_record_already_recorded_title" = "Allaqachon yozilgan";
-"loan_record_already_recorded" = "Bu qarz oldingi urinishda allaqachon yozilgan edi, shuning uchun yangi hech narsa qo‘shilmadi. U suhbatda bir marta ko‘rinadi.";
+"loan_record_already_recorded" = "Bu qarz oldingi urinishda allaqachon yozilgan edi, shuning uchun yangi hech narsa qoʻshilmadi. U suhbatda bir marta koʻrinadi.";
 
 /* MARK: - App Store Review 1.2 — user-generated content (2026-08-06) */
 
@@ -1814,7 +1826,7 @@
 "agreement_verification_revoked" = "Bu nusxa eskirgan — berilganidan keyin yozuv oʻzgargan.";
 /* Hujjat kartasi. Atamalar chop etiladigan nusxa bilan bir xil
    (AgreementHtmlRenderer::LABELS), shunda ekran va odam saqlab qoladigan fayl
-   bir xil narsani bir xil so'z bilan ataydi. */
+   bir xil narsani bir xil soʻz bilan ataydi. */
 "agreement_content_hash" = "Nazorat summasi";
 "agreement_authentic" = "Hujjat haqiqiy";
 "agreement_verification_revoked_title" = "Nusxa eskirgan";

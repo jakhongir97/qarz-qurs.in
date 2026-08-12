@@ -24,8 +24,32 @@ struct CreateGroupDebtDraft: Equatable {
     /// `CreateDebtAction.assertGroupMember` only asserts group membership, so the
     /// limit was purely this client's.
     var creditorId: Int? = nil
+    /// The form's author, seeded by the view because a draft cannot read
+    /// `AppState`. `creditorId == nil` is the "author" convention above, so
+    /// without this the draft could not name the person it had just made
+    /// creditor — and selecting "Siz / You" therefore left the author ticked as
+    /// a debtor of their own debt, a ghost every preview divided by and every
+    /// request dropped.
+    var authorUserId: Int? = nil
     var selectedMemberIds: Set<Int> = []
     var customAmountInputs: [Int: String] = [:]
+    /// Whether the creditor choice on screen actually took somebody OUT of the
+    /// debtor list. Only the picker's own mutator resets it, so the caption that
+    /// explains the removal survives the re-render the removal itself causes.
+    var didExcludeCreditorFromDebtors: Bool = false
+
+    /// Who the request will name as creditor: the picker's choice, or the author
+    /// when it is untouched.
+    ///
+    /// Everything on this form has to agree with THIS id, not with `creditorId`
+    /// alone: the wire drops the creditor from the participants
+    /// (`submission(creditorId:)`, `validateGroupInput`), so a creditor still
+    /// sitting in `selectedMemberIds` previews a split across one more head than
+    /// the debt is actually written for — each debtor signs for double on a
+    /// two-way split.
+    var resolvedCreditorId: Int? {
+        creditorId ?? authorUserId
+    }
 
     var normalizedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -193,9 +217,35 @@ struct CreateGroupDebtDraft: Equatable {
     /// Clearing the selection here means the picker can never build that request.
     mutating func setCreditor(_ newCreditorId: Int?) {
         creditorId = newCreditorId
-        guard let newCreditorId, selectedMemberIds.contains(newCreditorId) else { return }
-        selectedMemberIds.remove(newCreditorId)
-        customAmountInputs.removeValue(forKey: newCreditorId)
+        // Re-decided per choice: the caption below the picker states the removal
+        // this choice performed, not one an earlier choice performed.
+        didExcludeCreditorFromDebtors = false
+        pruneResolvedCreditorFromDebtors()
+    }
+
+    /// Takes the RESOLVED creditor out of the debtor set, whoever they are.
+    ///
+    /// The prune used to key off the picker's raw value, so it did nothing for
+    /// "Siz / You" — `nil`. An author who had ticked themselves while somebody
+    /// else was creditor stayed in `selectedMemberIds` after switching back,
+    /// invisible (the name list resolves through the roster the creditor is
+    /// already filtered out of) and undroppable. The preview then divided the
+    /// total by a head the request would not carry, and every remaining debtor
+    /// was signed up for twice the figure the form had shown them.
+    ///
+    /// Pruning the SET rather than subtracting inside `selectedLenderIds` is
+    /// deliberate: `isFormValid`, `totalAmountForRequestMinor`, the custom-amount
+    /// rows and the acceptance footnote all read `selectedMemberIds` directly,
+    /// so a set that still holds the creditor would keep the CTA enabled over a
+    /// submission that builds nothing.
+    mutating func pruneResolvedCreditorFromDebtors() {
+        guard let resolved = resolvedCreditorId,
+              selectedMemberIds.contains(resolved) else {
+            return
+        }
+        selectedMemberIds.remove(resolved)
+        customAmountInputs.removeValue(forKey: resolved)
+        didExcludeCreditorFromDebtors = true
     }
 
     func submission(creditorId: Int) -> CreateGroupDebtSubmission? {
@@ -396,6 +446,32 @@ enum DuplicateDatePolicy {
     }
 }
 
+/// Duplicate copies the source's WORDS, and a debt whose author the reader has
+/// blocked — or whose text the server refused — carries no words to copy: masking
+/// runs at DECODE (`Debt.init(from:)`), so `title`, `note` and `period` already
+/// hold the redaction placeholder by the time a seeder reads them. Seeding it
+/// would submit the redaction back as the creditor's own words: a real, signed
+/// debt titled "[Content hidden]", shown to the counterparty and copied verbatim
+/// into the acceptance document they sign.
+///
+/// The same guard the group rename already makes (`GroupDetailView.swift`) —
+/// an empty field the user must fill, never a prefilled mask. The sentinel is
+/// checked beside the placeholder because a server older than the
+/// `content_hidden` stamp puts the literal in the field itself.
+private enum DuplicatePrefillText {
+    static func unmasked(_ value: String?) -> String {
+        guard let value else { return "" }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if BlockedContentMasking.isSentinel(trimmed) { return "" }
+        if trimmed == BlockedContentMasking.placeholder
+            .trimmingCharacters(in: .whitespacesAndNewlines) {
+            return ""
+        }
+        return value
+    }
+}
+
 extension CreatePairDebtDraft {
     /// A fresh pair-debt draft carrying the source's TERMS — title, amount,
     /// currency, direction (already viewer-relative on a pair debt), mode, note,
@@ -403,11 +479,14 @@ extension CreatePairDebtDraft {
     /// auto-submitted: the duplicate opens the form for review like any draft.
     static func duplicating(_ debt: Debt) -> CreatePairDebtDraft {
         CreatePairDebtDraft(
-            title: debt.title,
+            // Words the reader cannot see are words they cannot vouch for: a
+            // masked title/note/period arrives here as the redaction itself and
+            // starts empty rather than being signed back as the creator's own.
+            title: DuplicatePrefillText.unmasked(debt.title),
             amount: DuplicateDatePolicy.amountInput(fromMajorString: debt.plannedAmount),
-            note: debt.note ?? "",
+            note: DuplicatePrefillText.unmasked(debt.note),
             currencyCode: debt.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
-            period: debt.period ?? "",
+            period: DuplicatePrefillText.unmasked(debt.period),
             dueDate: DuplicateDatePolicy.rebasedDueDate(
                 sourceDueDate: debt.dueDate,
                 sourceCreatedAt: debt.createdAt
@@ -426,7 +505,7 @@ extension CreatePairDebtDraft {
     /// prefills.
     static func duplicating(_ item: PairHistoryItem) -> CreatePairDebtDraft {
         CreatePairDebtDraft(
-            title: item.title,
+            title: DuplicatePrefillText.unmasked(item.title),
             amount: DuplicateDatePolicy.amountInput(fromMinorUnits: item.amount),
             currencyCode: item.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
             dueDate: DuplicateDatePolicy.rebasedDueDate(
@@ -463,18 +542,24 @@ extension CreateGroupDebtDraft {
             }
         }
         return CreateGroupDebtDraft(
-            title: debt.title,
+            // Never the moderation mask: see `DuplicatePrefillText`.
+            title: DuplicatePrefillText.unmasked(debt.title),
             mode: debt.mode ?? .collectOnly,
             splitType: debt.splitType ?? .equal,
             currencyCode: debt.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
             totalAmount: DuplicateDatePolicy.amountInput(fromMajorString: debt.plannedAmount),
-            note: debt.note ?? "",
-            period: debt.period ?? "",
+            note: DuplicatePrefillText.unmasked(debt.note),
+            period: DuplicatePrefillText.unmasked(debt.period),
             dueDate: DuplicateDatePolicy.rebasedDueDate(
                 sourceDueDate: debt.dueDate,
                 sourceCreatedAt: debt.createdAt
             ),
             creditorId: creditorId,
+            // Carried so the draft can resolve its own creditor from the first
+            // frame: a duplicate opens with participants already ticked, and one
+            // tap on "Siz" would otherwise leave the duplicating user among the
+            // debtors of a debt they are owed.
+            authorUserId: currentUserId,
             selectedMemberIds: participantIds,
             customAmountInputs: customInputs
         )

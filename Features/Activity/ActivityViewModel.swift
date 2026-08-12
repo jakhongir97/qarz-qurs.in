@@ -41,6 +41,14 @@ class ActivityViewModel: ObservableObject {
     /// is really a floor. A page that comes back at the ceiling is evidence of
     /// truncation, not of completeness, so it is recorded here and the chips keep
     /// their "+" form.
+    ///
+    /// Evidence, though — not a verdict. Since §12.5 the client pages PAST the
+    /// ceiling with `before_id`, so a full page followed by a page of FRESH rows
+    /// proves the server honours the cursor and nothing was cut; only a walk that
+    /// ends at the cap is truly truncated. The flag is therefore resolved per
+    /// direction as pages land (`truncatedByType`) rather than latched until the
+    /// next full reset — the latch stamped "cut at 200 rows per direction" onto a
+    /// CSV export that had just drained every row.
     @Published private(set) var isTruncated = false
 
     private let apiClient: APIClient
@@ -84,6 +92,10 @@ class ActivityViewModel: ObservableObject {
     private var hasMoreByType: [BalanceType: Bool] = Dictionary(
         uniqueKeysWithValues: BalanceType.allCases.map { ($0, true) }
     )
+    /// Whether THIS direction's walk currently ends at the server's ceiling. Pay
+    /// and receive are two independent sequences and either one can be the cut
+    /// half, so the published `isTruncated` is the OR of the two.
+    private var truncatedByType: [BalanceType: Bool] = [:]
 
     struct ActivitySection: Identifiable {
         let id: String
@@ -322,12 +334,23 @@ class ActivityViewModel: ObservableObject {
         // guard runs LAST so the forced true can never loop it — at which
         // point the ledger really was cut and the "+" chips keep saying so.
         if incomingItems.count >= Self.serverRowCapPerDirection {
-            isTruncated = true
+            truncatedByType[type] = true
             hasMore = true
         }
         if requestedPage > 1, appendedCount == 0 {
             hasMore = false
         }
+        // A follow-up page that brought rows we did not have — or that came back
+        // under the ceiling at all, an empty page included — is the cursor
+        // working: this direction was paged PAST the cut, not stopped at it. The
+        // pre-cursor server can reach neither test; it answers `before_id` with
+        // the same full page, which appends nothing and is not under the cap, so
+        // its note survives. That server is the only one the note was ever for.
+        if requestedPage > 1,
+           appendedCount > 0 || incomingItems.count < Self.serverRowCapPerDirection {
+            truncatedByType[type] = false
+        }
+        isTruncated = truncatedByType.values.contains(true)
 
         hasMoreByType[type] = hasMore
         nextPageByType[type] = requestedPage + 1
@@ -339,6 +362,7 @@ class ActivityViewModel: ObservableObject {
         // Cleared with the pages it describes: a refresh that comes back under the
         // ceiling must not leave the truncation footnote and the "+" chips
         // standing over a ledger that is now complete.
+        truncatedByType = [:]
         isTruncated = false
         // `itemByObligationID` is rebuilt wholesale at the end of the fetch;
         // clearing it up front only strips Pay Now buttons and counterparty
@@ -458,7 +482,11 @@ class ActivityViewModel: ObservableObject {
     /// code as a red banner was the gate-as-error inconsistency (§2.2); since
     /// the read-tier ungate it can only occur against a pre-deploy server or on
     /// a genuine write.
-    private static func messageUnlessIdentityGate(for error: Error) -> String? {
+    ///
+    /// Not private: the settled half of this same screen has to speak with the
+    /// one voice the open half does, and a second copy of the rule is how the
+    /// two drift apart again.
+    static func messageUnlessIdentityGate(for error: Error) -> String? {
         guard APIErrorPayload.from(error)?.code != "identity.verification_required" else {
             return nil
         }
@@ -708,9 +736,10 @@ class ActivityViewModel: ObservableObject {
             let csv = ActivityCSVExportSupport.makeCSV(
                 obligations: obligations,
                 itemByObligationID: itemByObligationID,
-                // The drain above cannot reach past the server's per-direction
-                // ceiling — there is no second page to ask for — so when the ledger
-                // was cut off, the file has to carry that fact itself.
+                // The drain pages past the per-direction ceiling wherever the
+                // server honours `before_id`, and `isTruncated` now survives only
+                // where it does not — so the note is stamped on exactly the files
+                // that really are short, and never on one holding every row.
                 truncatedAtRowCap: isTruncated ? Self.serverRowCapPerDirection : nil,
                 groupTitlesByScopeId: groupScopeTitlesForExport()
             )

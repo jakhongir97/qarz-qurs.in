@@ -303,13 +303,22 @@ struct PairChatView: View {
                     Task { await messagesModel.retry(outgoingId: id) }
                 },
                 onDiscardOutgoingMessage: { id in
-                    messagesModel.discard(outgoingId: id)
+                    // The words come back to the composer rather than being
+                    // destroyed. When something is already typed there they go
+                    // above it — clobbering a draft to rescue another one would
+                    // just move the loss.
+                    guard let restored = messagesModel.discard(outgoingId: id),
+                          !restored.isEmpty else { return }
+                    messageDraft = messageDraft.isEmpty
+                        ? restored
+                        : restored + "\n" + messageDraft
                 }
             )
         } bottomBar: {
             VStack(spacing: AppSpacing.small) {
-            // §9: words above money verbs. Hidden entirely until the server
-            // has the routes; disabled with the standing blocked copy when
+            // §9: words above money verbs. Hidden until the list load has
+            // answered that the routes are there — never on the optimistic
+            // pre-probe frame; disabled with the standing blocked copy when
             // moderation says so.
             if messagesModel.composerIsAvailable {
                 PairMessageComposer(
@@ -463,6 +472,15 @@ struct PairChatView: View {
             Button("cancel".localized, role: .cancel) {}
         } message: {
             Text("pair_archive_confirm_message".localized)
+        }
+        // The composer is the first TextField this screen ever had, and the
+        // screen is pushed inside the tab shell with the tab bar hidden. Popped
+        // with the keyboard up, the Chats list came back underneath a keyboard
+        // belonging to a thread that no longer exists, with the tab bar
+        // animating in behind it. The house pattern for a pushed screen
+        // carrying a field (`AddMembersView`).
+        .onDisappear {
+            dismissKeyboard()
         }
     }
 
@@ -1041,9 +1059,13 @@ struct PairChatView: View {
 
     /// §5's creditor gate, the consolidate gate's mirror: positive net means
     /// the counterparty owes this user. Hidden entirely until the receipts
-    /// routes exist on the server.
+    /// routes exist on the server — and until the list load has SAID so:
+    /// `isUnavailable` starts false, so reading it alone offered "Pul oldim"
+    /// on entry and withdrew it a round-trip later, which against a pre-deploy
+    /// server was the only time it ever showed.
     private var canCurrentUserReceiveCash: Bool {
-        receiptsStore.isAvailable
+        receiptsStore.hasLoaded
+            && receiptsStore.isAvailable
             && pairNetAmount > 0
             && counterpartyUserId != nil
     }

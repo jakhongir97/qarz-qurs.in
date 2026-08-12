@@ -14,6 +14,11 @@ struct ChatsConversationSection: View {
     var onRetry: (() -> Void)? = nil
     let emptyAction: () -> Void
     let emptySecondaryAction: () -> Void
+    /// The read-tier notebook route, offered above both chat routes because
+    /// those two are write-tier: nil hides it, and the card keeps the two-button
+    /// shape it has always had for a verified session.
+    var emptyNotebookButtonTitle: String? = nil
+    var emptyNotebookAction: (() -> Void)? = nil
 
     /// The rows a blocked counterparty is on, split out of the main list.
     ///
@@ -73,7 +78,9 @@ struct ChatsConversationSection: View {
                     buttonTitle: emptyButtonTitle,
                     secondaryButtonTitle: emptySecondaryButtonTitle,
                     action: emptyAction,
-                    secondaryAction: emptySecondaryAction
+                    secondaryAction: emptySecondaryAction,
+                    notebookButtonTitle: emptyNotebookButtonTitle,
+                    notebookAction: emptyNotebookAction
                 )
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else if !activeItems.isEmpty {
@@ -493,6 +500,8 @@ private struct ChatsEmptyRow: View {
     let secondaryButtonTitle: String
     let action: () -> Void
     let secondaryAction: () -> Void
+    var notebookButtonTitle: String? = nil
+    var notebookAction: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -504,10 +513,28 @@ private struct ChatsEmptyRow: View {
 
             // The copy offers two routes, so the card does too: the toolbar "+"
             // menu was previously the only way to reach group creation.
+            //
+            // A phone-only session gets a third, and it leads: both chat routes
+            // raise the MyID sheet, so on a card that offered only those two the
+            // whole screen resolved to a passport demand. The notebook needs
+            // neither MyID nor anyone else, which is why it takes the primary
+            // slot when it is offered at all.
             VStack(spacing: AppSpacing.small) {
-                Button(buttonTitle, action: action)
-                    .font(.headline)
-                    .buttonStyle(.appPrimary())
+                if let notebookButtonTitle, let notebookAction {
+                    Button(notebookButtonTitle, action: notebookAction)
+                        .font(.headline)
+                        .buttonStyle(.appPrimary())
+
+                    Button(buttonTitle, action: action)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .frame(maxWidth: .infinity)
+                        .appMinimumHitTarget()
+                } else {
+                    Button(buttonTitle, action: action)
+                        .font(.headline)
+                        .buttonStyle(.appPrimary())
+                }
 
                 Button(secondaryButtonTitle, action: secondaryAction)
                     .font(.subheadline.weight(.semibold))

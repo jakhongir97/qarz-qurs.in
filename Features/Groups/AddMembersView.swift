@@ -621,7 +621,7 @@ struct AddMembersView: View {
                 // The continuation from group creation owns the only exit:
                 // "back" would return to a form whose group already exists.
                 if onFinish != nil {
-                    Button("button_skip_for_now".localized) { finish() }
+                    Button("skip_for_now".localized) { finish() }
                         .foregroundStyle(.secondary)
                 }
             }

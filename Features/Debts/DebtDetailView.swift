@@ -19,6 +19,12 @@ struct DebtDetailView: View {
     /// §11.1: the two-sided cancel.
     @ObservedObject private var voidCenter = DebtVoidCenter.shared
     @State private var showVoidRequestConfirmation = false
+    /// The DECIDING side's dialog. The party who asks for the void has always
+    /// had one; the party whose tap actually cancels the obligation — the
+    /// irreversible half, with no un-void endpoint anywhere — had none. It lives
+    /// here rather than inside `DebtVoidSection` because that subview is wrapped
+    /// in `.disabled` while a call is in flight.
+    @State private var showVoidConfirmDecision = false
     @State private var showCorrectConfirmation = false
     @State private var showRejectConfirmation = false
     @State private var actionFailureMessage: String?
@@ -96,20 +102,33 @@ struct DebtDetailView: View {
     private func performVoidRequest(thenCorrect: Bool) {
         appState.performAfterIdentityVerification {
             Task {
-                if await voidCenter.requestVoid(debtId: debtId) {
+                switch await voidCenter.requestVoid(debtId: debtId) {
+                case .succeeded:
                     AppHaptics.success()
                     await loadDebtDetails()
                     if thenCorrect, let debt = viewModel.selectedDebt {
                         // §11.1's "correct": the old record is cancelled (once
                         // the counterparty agrees), a corrected one is created
                         // — never an in-place edit of a signed obligation.
+                        //
+                        // The replacement is written off the REQUEST, so a
+                        // declined void leaves two live records for one debt.
+                        // Remembered here so the original can say so instead of
+                        // letting both quietly count into the same balance.
+                        voidCenter.recordCorrection(debtId: debtId)
                         duplicateSource = debt
                     }
-                } else {
+                case .failed:
                     AppHaptics.error()
-                    if let message = voidCenter.errorMessage {
+                    if let message = voidCenter.errorMessage(debtId: debtId) {
                         actionFailureMessage = message
                     }
+                case .unavailable:
+                    // The route is not on this deploy. `canOfferVoid` has already
+                    // gone false, so the section withdraws on this same frame —
+                    // and it withdraws in silence: neither an error buzz nor an
+                    // alert, because nothing the user did failed.
+                    break
                 }
             }
         }
@@ -118,20 +137,38 @@ struct DebtDetailView: View {
     private func performVoidDecision(confirm: Bool) {
         appState.performAfterIdentityVerification {
             Task {
-                let succeeded = confirm
+                let outcome = confirm
                     ? await voidCenter.confirmVoid(debtId: debtId)
                     : await voidCenter.declineVoid(debtId: debtId)
-                if succeeded {
+                switch outcome {
+                case .succeeded:
                     confirm ? AppHaptics.warning() : AppHaptics.selection()
                     await loadDebtDetails()
-                } else {
+                case .failed:
                     AppHaptics.error()
-                    if let message = voidCenter.errorMessage {
+                    if let message = voidCenter.errorMessage(debtId: debtId) {
                         actionFailureMessage = message
                     }
+                case .unavailable:
+                    break
                 }
             }
         }
+    }
+
+    /// The deciding tap, taken only if the request is still the one the card was
+    /// drawn from. A background refresh can confirm or decline it while the
+    /// dialog sits on screen — the same hazard `deleteDraftDebt` re-checks for —
+    /// and firing anyway earns a 409 (`debt.void_already_requested` /
+    /// `debt.not_voidable`) for a decision the server has already recorded.
+    private func confirmVoidIfStillAsked() {
+        guard let request = viewModel.selectedDebt?.voidRequest,
+              request.status == .pending else {
+            return
+        }
+        let isMine = request.requestedBy != nil && request.requestedBy == currentUserId
+        guard !isMine else { return }
+        performVoidDecision(confirm: true)
     }
 
     private func performRemind() {
@@ -148,6 +185,11 @@ struct DebtDetailView: View {
                 case .failed(let message):
                     AppHaptics.error()
                     actionFailureMessage = message
+                case .unavailable:
+                    // The feature is absent from this server, not refused: the
+                    // bell withdraws itself and says nothing. An error haptic
+                    // here would leave "the app is broken, minus the words".
+                    break
                 }
             }
         }
@@ -273,7 +315,7 @@ struct DebtDetailView: View {
                                 voidCenter: voidCenter,
                                 onRequestVoid: { showVoidRequestConfirmation = true },
                                 onCorrect: { showCorrectConfirmation = true },
-                                onConfirmVoid: { performVoidDecision(confirm: true) },
+                                onConfirmVoid: { showVoidConfirmDecision = true },
                                 onDeclineVoid: { performVoidDecision(confirm: false) }
                             )
                             .appScreenGutter()
@@ -439,6 +481,22 @@ struct DebtDetailView: View {
         } message: {
             Text("debt_void_two_sided_rule".localized)
         }
+        // The deciding side's friction. Its own strings, not the requester's:
+        // "Ask to cancel this debt?" / "The other side will be asked to confirm"
+        // are written in the asking voice and read as nonsense to the person
+        // being asked.
+        .confirmationDialog(
+            "debt_void_decide_confirm_title".localized,
+            isPresented: $showVoidConfirmDecision,
+            titleVisibility: .visible
+        ) {
+            Button("debt_void_agree".localized, role: .destructive) {
+                confirmVoidIfStillAsked()
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("debt_void_decide_confirm_message".localized)
+        }
         .confirmationDialog(
             "debt_correct_confirm_title".localized,
             isPresented: $showCorrectConfirmation,
@@ -481,7 +539,16 @@ struct DebtDetailView: View {
     }
 
     private func loadDebtDetails() async {
+        // A void refusal describes the state this fetch is about to replace, so
+        // it must not survive it — the center is app-wide and clears nothing on
+        // its own.
+        voidCenter.clearError(debtId: debtId)
         await viewModel.fetchDebtDetails(debtId: debtId)
+        // A confirmed void means the replacement is now the only live record, so
+        // the correction has nothing left to reconcile.
+        if viewModel.selectedDebt?.voidRequest?.status == .confirmed {
+            voidCenter.clearCorrection(debtId: debtId)
+        }
     }
 
     private func reloadDebtDetailsAfterSheet() {
@@ -638,7 +705,11 @@ private struct DebtRemindButton: View {
                 Label(
                     String(
                         format: "debt_remind_cooldown".localized,
-                        AppDateFormat.receipt(cooldownEnd)
+                        // The receipt format — date, time and GMT offset — is
+                        // for figures somebody may have to prove later. This is
+                        // "you can nudge again tomorrow", and it read as a
+                        // timestamp on a court document.
+                        DateParser.shortDateLabel(from: cooldownEnd)
                     ),
                     systemImage: "clock"
                 )
@@ -722,21 +793,32 @@ private struct DebtVoidSection: View {
                         .font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
 
+                    // Emphasis follows consequence, not grammar. Agreeing erases
+                    // a live money claim with no un-void endpoint anywhere;
+                    // keeping the debt changes nothing and is reversible — a
+                    // declined request re-arms the offer. So "keep" leads and
+                    // carries the weight, and the destructive verb is the quiet,
+                    // red, trailing one, exactly as forgive does it.
                     HStack(spacing: AppSpacing.small) {
-                        Button(action: onConfirmVoid) {
-                            Label("debt_void_agree".localized, systemImage: "checkmark.circle")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppColors.primary)
-
                         Button(action: onDeclineVoid) {
                             Label("debt_void_decline".localized, systemImage: "xmark.circle")
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 44)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(AppColors.primary)
+
+                        Button(role: .destructive, action: onConfirmVoid) {
+                            Label("debt_void_agree".localized, systemImage: "checkmark.circle")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
                         }
                         .buttonStyle(.bordered)
+                        .tint(AppColors.error)
                     }
                 }
 
@@ -754,6 +836,20 @@ private struct DebtVoidSection: View {
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(AppColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+
+                    // "Correct" wrote the replacement off the REQUEST, and the
+                    // request was refused — so this debt and its corrected twin
+                    // are both live and both counting into the same balance,
+                    // with nothing on either record naming the other.
+                    if voidCenter.hasCorrectionAwaitingVoid(debtId: debt.id) {
+                        Label(
+                            "debt_correct_declined_pair_notice".localized,
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(AppColors.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 HStack(spacing: AppSpacing.small) {
@@ -761,6 +857,8 @@ private struct DebtVoidSection: View {
                         Label("debt_void_request_action".localized, systemImage: "arrow.uturn.backward.circle")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
                     }
                     .buttonStyle(.bordered)
 
@@ -768,6 +866,8 @@ private struct DebtVoidSection: View {
                         Label("debt_correct_action".localized, systemImage: "pencil.circle")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -778,7 +878,10 @@ private struct DebtVoidSection: View {
                 EmptyView()
             }
 
-            if let error = voidCenter.errorMessage {
+            // This debt's refusal only. The center is app-wide, so an unkeyed
+            // sentence followed the reader from the debt that earned it onto the
+            // next one they opened.
+            if let error = voidCenter.errorMessage(debtId: debt.id) {
                 Text(error)
                     .font(.footnote)
                     .foregroundStyle(AppColors.textSecondary)

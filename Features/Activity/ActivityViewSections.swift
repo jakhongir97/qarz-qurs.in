@@ -408,6 +408,10 @@ struct ActivityContentSection: View {
     var truncationNotice: String? = nil
     var onRetry: (() -> Void)? = nil
     var onLoadMore: (() -> Void)? = nil
+    /// §4's phone-only path, offered from this tab as well as Home. Nil outside
+    /// the tab shell (previews, the DEBUG catalog), where the card degrades to
+    /// the chats-only empty state rather than to a dead button.
+    var onWriteFirstLedgerEntry: (() -> Void)? = nil
     let itemForObligation: (Obligation) -> MeBalanceItem?
     let makePayRequest: (Obligation) -> ActivityQuickPayRequest?
     let onSelectPayRequest: (ActivityQuickPayRequest) -> Void
@@ -425,7 +429,19 @@ struct ActivityContentSection: View {
         } else if filteredSections.isEmpty, let loadErrorMessage {
             // A failed load is not an empty ledger; never claim "no activity"
             // while the failure is unresolved.
-            AppErrorBanner(message: loadErrorMessage, onRetry: onRetry)
+            //
+            // The notebook stands BESIDE the banner rather than behind it. This
+            // chain is exclusive, so an error used to delete the one call to
+            // action on the screen — and the read that fails here is exactly the
+            // gated one a phone-only session cannot make, i.e. precisely when the
+            // on-device notebook is the only thing that works.
+            VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                AppErrorBanner(message: loadErrorMessage, onRetry: onRetry)
+
+                if let onWriteFirstLedgerEntry {
+                    ActivityNotebookFirstEntryCard(action: onWriteFirstLedgerEntry)
+                }
+            }
         } else if filteredSections.isEmpty, activeFilter != .all, hasMorePages {
             // The loaded pages have no match for this filter, but deeper pages
             // may. Without a visible last row nothing drives pagination, so
@@ -450,7 +466,7 @@ struct ActivityContentSection: View {
             .frame(maxWidth: .infinity)
             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         } else if filteredSections.isEmpty, showsEmptyState {
-            ActivityEmptyState()
+            ActivityEmptyState(onWriteFirstLedgerEntry: onWriteFirstLedgerEntry)
         } else {
             VStack(alignment: .leading, spacing: AppSpacing.medium) {
                 ActivityListSection(
@@ -1020,26 +1036,81 @@ private struct ActivityListSection: View {
 }
 
 private struct ActivityEmptyState: View {
+    /// Nil outside the tab shell (previews, the DEBUG catalog), where the card
+    /// falls back to its chats-only shape rather than to a dead button.
+    var onWriteFirstLedgerEntry: (() -> Void)? = nil
+
     /// Nil outside the tab shell (previews, the DEBUG catalog), where the button
     /// degrades to a no-op instead of crashing.
     @Environment(\.mainTabRouter) private var mainTabRouter
 
     var body: some View {
-        // Activity is only ever born in a chat. Explaining the emptiness
-        // without offering the way out leaves the reader in a cul-de-sac, so
-        // the shared empty state carries its one call to action.
+        // Activity used to be "only ever born in a chat", and this card said so
+        // by offering one way out: the Chats tab. Both doors on that tab are
+        // write-tier, so for a phone-only session the whole screen resolved to a
+        // passport demand. The notebook (§4) is the one path that needs no
+        // counterparty and no MyID — it works on-device even when the server has
+        // no route for it — so it leads, and the two-sided path stays second.
         //
-        // It hands the user to the Chats *tab* rather than pushing `ChatsView()`
-        // onto this stack. A push would leave two live Chats lists with their own
-        // scroll position, refresh state and unread badges, under a back button
-        // that contradicts the highlighted tab — the hazard `MainTabRouter` was
-        // introduced to prevent, and which Home already avoids the same way.
+        // The chats route still hands the user to the Chats *tab* rather than
+        // pushing `ChatsView()` onto this stack. A push would leave two live
+        // Chats lists with their own scroll position, refresh state and unread
+        // badges, under a back button that contradicts the highlighted tab — the
+        // hazard `MainTabRouter` was introduced to prevent, and which Home
+        // already avoids the same way.
+        VStack(spacing: 0) {
+            AppEmptyState(
+                systemImage: onWriteFirstLedgerEntry == nil
+                    ? "clock.arrow.circlepath"
+                    : "square.and.pencil",
+                title: "no_activity".localized,
+                subtitle: onWriteFirstLedgerEntry == nil
+                    ? "no_activity_desc".localized
+                    : "ledger_empty_first_run_subtitle".localized,
+                actionTitle: onWriteFirstLedgerEntry == nil
+                    ? "activity_empty_go_to_chats".localized
+                    : "ledger_write_first_entry".localized,
+                action: onWriteFirstLedgerEntry ?? goToChats
+            )
+
+            if onWriteFirstLedgerEntry != nil {
+                Button(action: goToChats) {
+                    Text("activity_empty_go_to_chats".localized)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        // Padding before `contentShape`, never after: the shape
+                        // is what the tap tests against.
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.bottom, AppSpacing.small)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+    }
+
+    private func goToChats() {
+        mainTabRouter?.select(.chat)
+    }
+}
+
+/// The notebook offer in its compact form, for the branches where something else
+/// already owns the top of the screen — today the failed-load banner, which is
+/// where a phone-only session lands against a server that gates the balances
+/// read. The empty-state card above says the same thing at full size.
+private struct ActivityNotebookFirstEntryCard: View {
+    let action: () -> Void
+
+    var body: some View {
         AppEmptyState(
-            systemImage: "clock.arrow.circlepath",
-            title: "no_activity".localized,
-            subtitle: "no_activity_desc".localized,
-            actionTitle: "activity_empty_go_to_chats".localized,
-            action: { mainTabRouter?.select(.chat) }
+            systemImage: "square.and.pencil",
+            title: "ledger_section_title".localized,
+            subtitle: "ledger_empty_first_run_subtitle".localized,
+            actionTitle: "ledger_write_first_entry".localized,
+            action: action
         )
         .frame(maxWidth: .infinity)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)

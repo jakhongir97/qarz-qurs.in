@@ -170,6 +170,7 @@ struct CreateDebtFormSection: View {
                 ),
                 members: creditorCandidates,
                 currentUserId: currentUserId,
+                didExcludeDebtor: draft.didExcludeCreditorFromDebtors,
                 palette: palette
             )
 

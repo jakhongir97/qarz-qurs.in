@@ -104,6 +104,8 @@ struct ReceiptActionCard: View {
                     Label("receipt_confirm_button".localized, systemImage: "checkmark.circle")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(AppColors.primary)
@@ -112,6 +114,8 @@ struct ReceiptActionCard: View {
                     Label("receipt_dispute_button".localized, systemImage: "xmark.circle")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
                 }
                 .buttonStyle(.bordered)
             }

@@ -194,10 +194,17 @@ struct RecordAttachmentsSection: View {
                         }
 
                         if model.attachments.count < RecordAttachmentsModel.perRecordLimit {
+                            // No `photoLibrary: .shared()`: that argument opts
+                            // into the in-process library and makes iOS demand a
+                            // photo-library permission. This picker only ever
+                            // calls `loadTransferable(type: Data.self)` and never
+                            // touches an asset identifier, so the out-of-process
+                            // PHPicker serves it exactly as well while asking the
+                            // user for nothing — which is the whole posture this
+                            // build is arguing for.
                             PhotosPicker(
                                 selection: $pickerItem,
-                                matching: .images,
-                                photoLibrary: .shared()
+                                matching: .images
                             ) {
                                 VStack(spacing: 4) {
                                     if model.isUploading {

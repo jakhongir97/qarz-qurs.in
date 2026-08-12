@@ -628,7 +628,7 @@
 /* Fix-fleet strings (2026-07-24, second wave) */
 "cash_request_cancel_action" = "Отменить запрос";
 "cash_request_confirm_message_amount" = "Подтверждайте только после получения %@ наличными. Платёж будет записан, а балансы обновлены.";
-"cash_request_dispute_message_amount" = "Запрос на %@ наличными будет помечен как спорный и не изменит баланс.";
+"cash_request_dispute_message_amount" = "Запрос на %@ наличными будет помечен как оспоренный и не изменит баланс.";
 "cash_request_cancel_message_amount" = "Запрос на %@ наличными будет отменён, и его больше нельзя будет подтвердить.";
 "pay_cash_request_waiting_for" = "Ожидается подтверждение от %@";
 "menu_borrow_request_plain" = "Попросить наличные в долг";
@@ -734,6 +734,7 @@
 "loading_chats" = "Загрузка чатов…";
 "no_chats_yet" = "Чатов пока нет";
 "chats_empty_desc" = "Начните личный чат с контактом или создайте группу, чтобы делить общие расходы.";
+"chats_empty_notebook_button" = "Записать в свою тетрадь";
 "title_you_are_owed" = "Вам должны";
 "chat_item_details_hint" = "Открывает детали и действия.";
 "form_reason_select_lenders" = "Выберите хотя бы одного человека, чтобы продолжить";
@@ -760,7 +761,8 @@
 "cash_status_pending" = "Ожидает";
 "cash_status_confirmed" = "Подтверждено";
 "accessibility_clear_search" = "Очистить поиск";
-"button_skip_for_now" = "Пропустить";
+/* Дубликат skip_for_now (строка 17): держим текст идентичным, пока вызов в
+   AddMembersView не переведён на основной ключ. */
 "loading_obligations" = "Загрузка действий…";
 "activity_empty_go_to_chats" = "Перейти в чаты";
 "button_export" = "Экспорт";
@@ -806,7 +808,11 @@
 /* MARK: 33-persona audit remediation (2026-07-25) */
 "debt_direction_prompt" = "Кто кому должен?";
 "debt_dir_they_owe" = "Мне должны";
-"debt_dir_i_owe" = "Я должен";
+/* Первое лицо в прошедшем времени и краткие прилагательные требуют рода.
+   В файле уже принята форма с «(а)» — legal_accept_fallback, receipt_card_question,
+   receipt_sheet_subtitle. Ниже те строки, которые её не соблюдали и читались
+   как мужской род для всех. */
+"debt_dir_i_owe" = "Я должен(на)";
 "debt_dir_they_owe_desc" = "Вы будете получать эти деньги обратно.";
 "debt_dir_i_owe_desc" = "Вы будете возвращать эти деньги.";
 "pair_debt_direction_lend" = "Партнёр будет должен вам эту сумму.";
@@ -821,7 +827,7 @@
 "split_remainder_note" = "Остаток %@ добавляется к доле одного участника.";
 "expense_paid_by" = "Кто оплатил";
 "pay_amount_capped_remaining" = "Уменьшено до суммы остатка долга.";
-"auth_welcome_requirements" = "Телефон подтверждает номер. MyID завершает безопасный вход и открывает профиль, контакты, чаты, долги и расходы.";
+"auth_welcome_requirements" = "Вход — по номеру телефона. MyID необязателен: он нужен только для соглашений и расчётов с другим человеком.";
 "auth_birth_date_input_hint" = "Введите день, затем месяц, затем год: две цифры, две цифры, четыре цифры.";
 "pair_menu_more" = "Ещё";
 "pair_menu_mute" = "Отключить уведомления";
@@ -902,8 +908,8 @@
 "ledger_entry_title" = "Запись в тетради";
 "ledger_entry_missing" = "Эта запись не найдена.";
 "ledger_settle_title" = "Возврат";
-"ledger_settle_button" = "Я получил деньги";
-"ledger_settle_button_paid" = "Я отдал деньги";
+"ledger_settle_button" = "Я получил(а) деньги";
+"ledger_settle_button_paid" = "Я отдал(а) деньги";
 "ledger_settle_full_confirm_title" = "Закрыть запись?";
 "ledger_settle_full_confirm_message" = "Это запишет весь оставшийся %@ и закроет запись. Отменить будет нельзя.";
 "ledger_settle_confirm" = "Записать возврат";
@@ -929,7 +935,7 @@
 "ledger_reminder_overdue_title" = "Ещё не закрыто";
 "ledger_reminder_overdue_body" = "%1$@ — %2$@, срок был три дня назад.";
 "offline_snapshot_banner" = "Офлайн — последнее известное состояние, %@";
-"receipt_sheet_title" = "Я получил деньги";
+"receipt_sheet_title" = "Я получил(а) деньги";
 "receipt_sheet_subtitle" = "Запишите наличные, которые передал(а) %@. Мы попросим подтверждение.";
 "receipt_amount_label" = "Сколько вы получили?";
 "receipt_preview_title" = "Будет зачтено в счёт";
@@ -937,7 +943,7 @@
 "receipt_record_button" = "Записать полученные деньги";
 "receipts_section_title" = "Наличные на подтверждение";
 "receipt_card_question" = "записал(а), что вы передали эту сумму наличными. Это так?";
-"receipt_confirm_button" = "Я заплатил";
+"receipt_confirm_button" = "Я заплатил(а)";
 "receipt_dispute_button" = "Оспорить";
 "receipt_dispute_title" = "Оспорить эту запись?";
 "receipt_dispute_message" = "Сумма вернётся к прежнему состоянию, и вы оба получите уведомление.";
@@ -955,11 +961,14 @@
 "debt_void_request_action" = "Попросить отмену";
 "debt_correct_confirm_title" = "Исправить этот долг?";
 "debt_correct_action" = "Исправить";
-"debt_correct_explainer" = "После согласия второй стороны старая запись отменяется и создаётся исправленная — подписанное никогда не редактируется на месте.";
+"debt_correct_explainer" = "После согласия второй стороны старая запись отменяется и создаётся исправленная — подписанное никогда не редактируется на месте. Если вторая сторона откажет, обе записи останутся действующими и лишнюю можно будет отменить.";
+"debt_correct_declined_pair_notice" = "Вы создали исправленную запись по этому долгу, но отмену отклонили — обе записи действуют. Отмените лишнюю.";
 "debt_void_waiting_counterparty" = "Отмена запрошена — ждём подтверждения второй стороны.";
 "debt_void_asked_of_you" = "Вторая сторона просит отменить этот долг. Вы согласны?";
 "debt_void_agree" = "Согласен отменить";
 "debt_void_decline" = "Оставить долг";
+"debt_void_decide_confirm_title" = "Отменить этот долг?";
+"debt_void_decide_confirm_message" = "Согласие аннулирует запись для обеих сторон. Вернуть её обратно нельзя.";
 "debt_void_was_declined" = "Последний запрос на отмену был отклонён.";
 "debt_void_was_confirmed" = "Отменено по взаимному согласию.";
 "error_code_void_already_requested" = "По этому долгу уже ждёт запрос на отмену.";
@@ -969,8 +978,8 @@
 "settled_archive_segment_settled" = "Закрытые";
 "settled_archive_empty_title" = "Закрытых пока нет";
 "settled_archive_empty_subtitle" = "Завершённые долги и расходы хранятся здесь.";
-"settled_archive_unavailable_title" = "Архиву нужно обновление сервера";
-"settled_archive_unavailable_subtitle" = "Закрытые записи появятся здесь после следующего релиза сервера.";
+"settled_archive_unavailable_title" = "Закрытые записи недоступны";
+"settled_archive_unavailable_subtitle" = "Завершённые долги и расходы здесь не показываются.";
 "settled_archive_on" = "Закрыто %@";
 "settled_archive_agreement_link" = "Соглашение";
 "settled_archive_load_more" = "Показать более старые";
@@ -995,7 +1004,7 @@
 "chat_message_discard" = "Убрать";
 "chat_message_too_long" = "%1$d / %2$d — сообщение слишком длинное.";
 "chat_earlier_messages" = "Показать более ранние сообщения";
-"group_manage_unavailable" = "Редактирование группы пока недоступно — появится с обновлением сервера.";
+"group_manage_unavailable" = "Редактирование группы недоступно.";
 "copy_action" = "Копировать";
 "error_code_ledger_not_editable" = "Эту запись больше нельзя изменить.";
 "error_code_ledger_not_voidable" = "Эту запись больше нельзя отменить.";
@@ -1300,7 +1309,7 @@
 "loan_state_active" = "Активный заём";
 "loan_state_settled" = "Погашено";
 "loan_state_cancelled" = "Отменено";
-"loan_state_disputed" = "Спор";
+"loan_state_disputed" = "Оспорено";
 "loan_state_expired_unconfirmed" = "Не подтверждено";
 "loan_state_withdrawn_by_lender" = "Отозвано кредитором";
 "loan_action_cancel_request" = "Отозвать запрос";
@@ -1312,7 +1321,7 @@
 "loan_dispute_reason_cash_not_received" = "Я не получил наличные";
 "loan_dispute_reason_amount_wrong" = "Сумма неверна";
 "loan_dispute_reason_other" = "Другая причина";
-"loan_withdraw_reason_recorded_in_error" = "Я записал это по ошибке";
+"loan_withdraw_reason_recorded_in_error" = "Я записал(а) это по ошибке";
 "loan_withdraw_reason_cash_not_handed_over" = "Я не передавал наличные";
 "loan_withdraw_reason_wrong_terms" = "Условия неверны";
 "loan_withdraw_reason_duplicate_record" = "Это дубликат";
@@ -1364,8 +1373,8 @@
 "cash_nothing_applied_title" = "Применять нечего";
 "cash_nothing_applied_body" = "К моменту подтверждения долг уже был погашен, поэтому ничего не записано.";
 "cash_marked_settled" = "Погашено";
-"identity_passport_expiring_soon" = "Срок действия паспорта истекает %@. Пройдите проверку MyID заранее, чтобы продолжить пользоваться приложением.";
-"identity_passport_expired" = "Срок действия паспорта истёк. Пройдите проверку MyID заново, чтобы продолжить записывать деньги.";
+"identity_passport_expiring_soon" = "Срок действия паспорта истекает %@. Пройдите проверку MyID заранее, чтобы и дальше заключать соглашения и платить другим людям.";
+"identity_passport_expired" = "Срок действия паспорта истёк. Ваша тетрадь продолжает работать. Пройдите проверку MyID заново, чтобы заключать соглашения и платить другому человеку.";
 "error_reference_label" = "Код ошибки для поддержки";
 
 /* MARK: - Contract remainder (2026-08-05) */

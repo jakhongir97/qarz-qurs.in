@@ -15,7 +15,10 @@ extension AgreementRequest: Identifiable {
 /// that predates the parameter ignores it and returns the same OPEN rows, and
 /// filing live money as settled would be the worst kind of lie — so rows
 /// without the marker are dropped, and when any were dropped the section says
-/// the archive needs a server update instead of claiming emptiness.
+/// the list is not available yet instead of claiming emptiness. It says that in
+/// the reader's terms: what a deploy carries is our problem, not theirs, and a
+/// user who is told the backend is out of date has been handed a fact they can
+/// do nothing with.
 ///
 /// Settled notebook entries (§4) merge in client-side, chip-marked, exactly as
 /// they do on the open surfaces.
@@ -27,6 +30,12 @@ final class SettledArchiveModel: ObservableObject {
     @Published private(set) var hasMore = false
     @Published private(set) var hasLoaded = false
     @Published var errorMessage: String?
+    /// The typed error behind `errorMessage`, kept so the banner can obey
+    /// contract §1 instead of drawing a Retry on everything. A 403 resolves to
+    /// `.notAllowed`, whose whole point is that trying again cannot help — and
+    /// on this screen a live Retry did worse than fail: each tap re-fired the
+    /// gated read, and with it the MyID sheet.
+    @Published private(set) var errorPayload: APIErrorPayload?
 
     private let apiClient: APIClient
     private let pageSize = 50
@@ -47,6 +56,7 @@ final class SettledArchiveModel: ObservableObject {
         guard !isLoading, force || !hasLoaded else { return }
         isLoading = true
         errorMessage = nil
+        errorPayload = nil
         defer { isLoading = false }
 
         do {
@@ -58,13 +68,18 @@ final class SettledArchiveModel: ObservableObject {
             }
             hasLoaded = true
         } catch {
-            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            adopt(failure: error)
         }
     }
 
     func loadMore() async {
         guard !isLoading, hasMore else { return }
         isLoading = true
+        // Cleared with the page it describes: a failure here used to leave its
+        // banner sitting over live rows until the next initial load, long after
+        // the retry that fixed it.
+        errorMessage = nil
+        errorPayload = nil
         defer { isLoading = false }
         do {
             for direction in [BalanceType.receive, .pay] {
@@ -77,8 +92,19 @@ final class SettledArchiveModel: ObservableObject {
                 adopt(rows: response.data.items, direction: direction, replacing: false)
             }
         } catch {
-            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            adopt(failure: error)
         }
+    }
+
+    /// One place where a failure becomes what the reader sees — and where the
+    /// identity 403 is dropped rather than printed, exactly as the open half
+    /// does (`ActivityViewModel.messageUnlessIdentityGate`). That code is a
+    /// gate, not an error: the read-tier banner at the top of this tab already
+    /// states it calmly, and printing it again in red beside a Retry offered a
+    /// phone-only reader a button whose only effect was to raise the MyID sheet.
+    private func adopt(failure error: Error) {
+        errorMessage = ActivityViewModel.messageUnlessIdentityGate(for: error)
+        errorPayload = APIErrorPayload.from(error)
     }
 
     private func adopt(rows: [MeBalanceItem], direction: BalanceType, replacing: Bool) {
@@ -128,13 +154,16 @@ struct SettledArchiveSection: View {
             } else if let error = model.errorMessage, mergedIsEmpty {
                 AppErrorBanner(
                     message: error,
-                    onRetry: { Task { await model.loadInitial(force: true) } }
+                    onRetry: { Task { await model.loadInitial(force: true) } },
+                    serverError: model.errorPayload
                 )
             } else if mergedIsEmpty {
                 if model.droppedUnmarkedRows {
                     // The server answered but without the settled_at contract:
                     // the archive is not available yet, and saying "empty"
-                    // would be untrue.
+                    // would be untrue. The copy stays on the reader's side of
+                    // that — their closed debts are safe, we simply cannot list
+                    // them here — and never names a release.
                     AppEmptyState(
                         systemImage: "archivebox",
                         title: "settled_archive_unavailable_title".localized,
@@ -155,7 +184,8 @@ struct SettledArchiveSection: View {
                 if let error = model.errorMessage {
                     AppErrorBanner(
                         message: error,
-                        onRetry: { Task { await model.loadInitial(force: true) } }
+                        onRetry: { Task { await model.loadInitial(force: true) } },
+                        serverError: model.errorPayload
                     )
                 }
 

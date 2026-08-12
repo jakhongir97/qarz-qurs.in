@@ -64,8 +64,17 @@ final class PairMessagesModel: ObservableObject {
         self.idempotencyStore = idempotencyStore
     }
 
+    /// The composer waits for the probe to ANSWER, not merely to fail to refuse.
+    ///
+    /// `isUnavailable` starts false and the list load runs from `.task`, so
+    /// gating on it alone painted a working composer on entry and took it away a
+    /// round-trip later — and against today's prod, where the messages routes do
+    /// not exist, that window was the only time it was ever on screen. Anything
+    /// typed and sent inside it became a `.failed` bubble stranded under a
+    /// composer that had just vanished. `hasLoaded` is set only by a 200 or by
+    /// the 404 that latches the feature off, so this is a positive signal.
     var composerIsAvailable: Bool {
-        !isUnavailable
+        hasLoaded && !isUnavailable
     }
 
     func loadInitial(force: Bool = false) async {
@@ -98,6 +107,15 @@ final class PairMessagesModel: ObservableObject {
             if case APIError.serverError(let payload) = error, payload.status == 404 {
                 isUnavailable = true
                 hasLoaded = true
+                // The feature is withdrawn, so nothing in flight can ever land:
+                // a POST to the same missing resource answers the same 404.
+                // Leaving the bubbles would leave Retry and Discard behind on a
+                // timeline whose composer is gone. Their keys are spent with
+                // them — a key nobody can replay is just a stale entry.
+                for message in outgoing {
+                    idempotencyStore.clear(for: intent(for: message.id))
+                }
+                outgoing.removeAll()
             }
             // Other failures: the thread's money content is the screen's job;
             // a failed message load stays quiet and retries on next entry.
@@ -148,9 +166,21 @@ final class PairMessagesModel: ObservableObject {
         await deliver(localId: outgoingId)
     }
 
-    func discard(outgoingId: String) {
+    /// Returns the words that were in the bubble, so the caller can put them
+    /// back in the composer.
+    ///
+    /// Discard used to be a destroy: one mis-tap on an 11pt word next to Retry
+    /// and the typed message was gone with no undo — and in uz the label reads
+    /// as "cancel", i.e. the destructive control was the one that looked safe.
+    /// Handing the body back makes the mis-tap cost a re-tap instead of the
+    /// message. The key is still spent: the restored draft is a new intent and
+    /// must not replay the old one.
+    @discardableResult
+    func discard(outgoingId: String) -> String? {
+        let body = outgoing.first { $0.id == outgoingId }?.body
         outgoing.removeAll { $0.id == outgoingId }
         idempotencyStore.clear(for: intent(for: outgoingId))
+        return body
     }
 
     func reset() {
@@ -240,8 +270,18 @@ struct PairMessageBubble: View {
                         in: RoundedRectangle(cornerRadius: AppRadius.small)
                     )
 
-                if let date = DateParser.parse(message.createdAt) {
-                    Text(AppDateFormat.receipt(date))
+                // The thread's own time grammar, the one the money cards beside
+                // these bubbles already use ("Bugun 17:23"). It used to be
+                // `AppDateFormat.receipt`, which is built for a settlement
+                // proof and spells out month, day, clock AND zone — so twenty
+                // messages sent minutes apart carried twenty "12 avg 17:23
+                // GMT+5" captions.
+                if let timestamp = MoneyChatFormatSupport.timeLabel(
+                    message.createdAt,
+                    todayLocalizationKey: "today",
+                    yesterdayLocalizationKey: "yesterday"
+                ) {
+                    Text(timestamp)
                         .font(.caption2)
                         .foregroundStyle(palette.textSecondary)
                 }
@@ -301,21 +341,39 @@ struct PairOutgoingMessageBubble: View {
                         .font(.caption2)
                         .foregroundStyle(palette.textSecondary)
                 case .failed:
-                    HStack(spacing: AppSpacing.small) {
-                        Text("chat_message_failed".localized)
-                            .font(.caption2)
-                            .foregroundStyle(palette.textSecondary)
+                    // Two 11pt words ten points apart is not a choice a thumb
+                    // can make: a miss on Retry landed on Discard, and in uz
+                    // the discarding one ("Bekor qilish") is the one that reads
+                    // as "cancel this prompt". Each control now carries a real
+                    // 44pt target, and the status keeps its own line so they
+                    // can — the bubble column is only (width − 48), which two
+                    // bordered buttons could not have shared with it.
+                    Text("chat_message_failed".localized)
+                        .font(.caption2)
+                        .foregroundStyle(palette.textSecondary)
+                    HStack(spacing: AppSpacing.medium) {
                         Button("retry".localized, action: onRetry)
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(AppColors.primary)
+                            .appMinimumHitTarget(AppIconSize.medium)
                         Button("chat_message_discard".localized, action: onDiscard)
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(palette.textSecondary)
+                            .appMinimumHitTarget(AppIconSize.medium)
                     }
                 }
             }
         }
-        .accessibilityElement(children: .combine)
+        // A failed bubble carries two controls, and merging them into one
+        // element leaves VoiceOver with a blob plus a rotor menu instead of two
+        // labelled buttons. A sending one has nothing to reach into, so it
+        // still reads as a single sentence.
+        .accessibilityElement(children: isFailed ? .contain : .combine)
+    }
+
+    private var isFailed: Bool {
+        if case .failed = message.state { return true }
+        return false
     }
 }
 
@@ -358,13 +416,21 @@ struct PairMessageComposer: View {
                 .padding(.vertical, AppSpacing.small)
                 .appSurface(cornerRadius: AppRadius.medium, shadow: .none)
 
+                // The helper goes on the LABEL so the Button's frame grows with
+                // it; `.contentShape` on the Button reshaped a hit region that
+                // was still only the glyph's ~26pt box. 44 rather than the
+                // helper's 48 default: 48 is taller than the one-line field
+                // beside it and would visibly inflate the composer row. This
+                // arrow is the ONLY way to send — the field is `axis: .vertical`
+                // so Return inserts a newline — which makes its size
+                // load-bearing rather than cosmetic.
                 Button(action: onSend) {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.title2)
                         .foregroundStyle(canSend ? AppColors.primary : AppColors.textSecondary)
+                        .appMinimumHitTarget(AppIconSize.medium)
                 }
                 .disabled(!canSend)
-                .contentShape(Rectangle())
                 .accessibilityLabel("chat_send_message".localized)
             }
 

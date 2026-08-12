@@ -401,6 +401,12 @@ struct CreateDebtCreditorPicker: View {
     @Binding var selection: Int?
     let members: [GroupMember]
     let currentUserId: Int?
+    /// Whether this creditor choice actually removed somebody from the debtor
+    /// list. Switching BACK to "You" removes the author if they were ticked, and
+    /// that shrinks both the name list and the per-head share with `selection`
+    /// at `nil` — so the rule has to be stated on that branch too, not only when
+    /// a name is picked.
+    var didExcludeDebtor: Bool = false
     let palette: ChatPalette
 
     private var otherMembers: [GroupMember] {
@@ -428,7 +434,7 @@ struct CreateDebtCreditorPicker: View {
             // happen SILENTLY: the tick vanished, the per-head share jumped,
             // and nothing said why. The rule is now stated where the choice is
             // made. ("Kreditor qarzdorlarga kirmaydi.")
-            if selection != nil {
+            if selection != nil || didExcludeDebtor {
                 Text("debt_creditor_excluded_caption".localized)
                     .font(.footnote)
                     .foregroundStyle(palette.textSecondary)

@@ -16,15 +16,34 @@ class GroupDetailViewModel: ObservableObject {
     /// status: the detail banner must not offer Retry on a 403 (the user is simply
     /// not in this group) or during a 429's window.
     @Published private(set) var errorPayload: APIErrorPayload?
-    /// §11.4: rename/remove latched off for the session after the server
-    /// answered "no such route" (404/405) — see
-    /// `markManageUnavailableIfRouteMissing`.
-    @Published private(set) var manageIsUnavailable = false
+    /// §11.4: whether the rename/remove entry points may render at all.
+    ///
+    /// Starts CLOSED, off `manageRoutesAreDeployed`, because no server has the
+    /// routes; `markManageUnavailableIfRouteMissing` then latches it closed for
+    /// this screen if a deployed-looking server still answers 404/405.
+    @Published private(set) var manageIsUnavailable = !GroupDetailViewModel.manageRoutesAreDeployed
     /// Per-row refusals from the most recent `addMembers` call. They arrive inside a
     /// **200** (AddGroupMemberAction.php:78-95), so they cannot travel out on the
     /// thrown-error path and need a channel of their own — otherwise a batch where
     /// every row was rejected is indistinguishable from a clean success.
     @Published private(set) var lastAddMemberFailures: [FailedMember] = []
+
+    /// Whether `PATCH /groups/{group}` and `DELETE /groups/{group}/members/{user}`
+    /// exist on the server this build talks to. They do not — not on prod, not on
+    /// any backend branch — so the manage entry points do not render.
+    ///
+    /// The same call `AppCapabilities` makes for consolidation ("defaulting it on
+    /// would light up a propose entry point that can only ever fail"): a control
+    /// that has to be tapped once to discover it does not exist IS a dead button,
+    /// and this one was worse than dead — on a phone-only session the tap raised
+    /// the MyID passport sheet before the request that would have 405'd was ever
+    /// sent, so the latch could never trip and the button stayed dead forever.
+    /// There is nothing for the server to state here: `/enums` `features` carries
+    /// payments, consolidation and export only, and adding a fourth flag needs the
+    /// same deploy that would ship the routes. So it is a client constant, flipped
+    /// to `true` in the change that deploys both routes — `manageIsUnavailable`
+    /// reads it and every call site already reads that.
+    static let manageRoutesAreDeployed = false
 
     let groupId: Int
     private var realtimeObserver: RealtimeScopeObserver?
@@ -239,13 +258,14 @@ class GroupDetailViewModel: ObservableObject {
         }
     }
 
-    /// §11.4's availability latch. These controls have no list-load to probe,
-    /// so the latch trips on the first attempt instead: 405 is rename's
-    /// "route not deployed" answer (PATCH on a URI that exists for GET), 404
-    /// is removal's (the member sub-route doesn't exist at all). Once tripped,
-    /// the manage controls stop rendering for the session — the alternative
-    /// was permanently dead buttons against today's prod, the exact class
-    /// that produced the 1.8-star collapse.
+    /// §11.4's availability latch, the second line of defence behind
+    /// `manageRoutesAreDeployed`: 405 is rename's "route not deployed" answer
+    /// (PATCH on a URI that exists for GET), 404 is removal's (the member
+    /// sub-route doesn't exist at all). It cannot fire while the constant is
+    /// off, and it is deliberately NOT the thing deciding whether the controls
+    /// render: this view model is a per-push `@StateObject`, so a latch is
+    /// forgotten the moment the info screen is popped — "once, per screen
+    /// visit, forever" is not a defence against a dead button.
     private func markManageUnavailableIfRouteMissing(_ error: Error) -> Bool {
         guard case APIError.serverError(let payload) = error,
               payload.status == 404 || payload.status == 405 else {

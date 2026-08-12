@@ -3,6 +3,9 @@ import SwiftUI
 struct ChatsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
+    /// Nil outside the tab shell (previews, isolated hosting), where the
+    /// notebook route degrades to a no-op instead of crashing.
+    @Environment(\.mainTabRouter) private var mainTabRouter
     @StateObject private var groupsViewModel: GroupsViewModel
     @StateObject private var pairsViewModel: PairsViewModel
     // The client-local mute/archive store, shared with the pair thread. Observed
@@ -130,7 +133,20 @@ struct ChatsView: View {
                             hasLoadError: !chatLoadFailures.isEmpty,
                             onRetry: { Task { await refreshAllChats() } },
                             emptyAction: presentContacts,
-                            emptySecondaryAction: presentCreateGroup
+                            emptySecondaryAction: presentCreateGroup,
+                            // Both chat routes are write-tier (contacts sync and
+                            // `/users` search stay inside the MyID gate), so for a
+                            // phone-only session this card offered nothing but a
+                            // passport demand. The notebook (§4) is the one path
+                            // that needs neither MyID nor a counterparty, and it
+                            // leads here. The tab keeps no notebook surface of its
+                            // own — an entry written from Chats would land in a
+                            // list this tab never renders — so the button hands the
+                            // user to the tab that owns it.
+                            emptyNotebookButtonTitle: appState.identityTier == .readOnly
+                                ? "chats_empty_notebook_button".localized
+                                : nil,
+                            emptyNotebookAction: { mainTabRouter?.select(.home) }
                         )
                     }
                     .appScreenGutter(top: true)
@@ -463,6 +479,15 @@ struct ChatsView: View {
             (groupsViewModel.errorMessage, groupsViewModel.errorPayload)
         ]
         .compactMap { candidate -> ChatsLoadFailure? in
+            // The identity 403 is a gate, not an error to print — the same rule
+            // the Activity ledger applies (`messageUnlessIdentityGate`) and the
+            // one this screen's own design comment already claims. Against a
+            // server that still gates these reads, printing it here stacked a red
+            // "Verify your identity with MyID to continue." directly under the
+            // read-only banner that says the calm version, put the conversation
+            // list into a load-error state whose Retry could only 403 again, and
+            // did all of it under the MyID sheet the same 403 had just raised.
+            guard candidate.1?.code != "identity.verification_required" else { return nil }
             guard let message = candidate.0?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !message.isEmpty,
                   seenMessages.insert(message).inserted else { return nil }

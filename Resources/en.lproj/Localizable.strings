@@ -220,7 +220,7 @@
 "no_open_obligations_debt" = "Nothing unpaid for you on this debt right now.";
 "title_amount_lender_required" = "Title, Amount, and at least one person are required";
 "group_debt_only_in_groups" = "Group debt creation is only available in groups";
-"borrower_cannot_be_participant" = "You can't be a participant in your own debt";
+"borrower_cannot_be_participant" = "You can’t be a participant in your own debt";
 "amount_too_small_equal" = "Amount is too small for equal split";
 "equal_split_divide_evenly" = "For equal split, total amount must divide evenly across lenders";
 "equal_split_divide_evenly_participants" = "For an equal split, the total must divide evenly across everyone taking part";
@@ -950,6 +950,7 @@
 "loading_chats" = "Loading chats…";
 "no_chats_yet" = "No chats yet";
 "chats_empty_desc" = "Start a direct chat with a contact, or create a group to split shared costs.";
+"chats_empty_notebook_button" = "Write in your own notebook";
 "title_you_are_owed" = "You are owed";
 "chat_item_details_hint" = "Shows details and actions.";
 "form_reason_select_lenders" = "Select at least one person to continue";
@@ -976,7 +977,11 @@
 "cash_status_pending" = "Pending";
 "cash_status_confirmed" = "Confirmed";
 "accessibility_clear_search" = "Clear search";
-"button_skip_for_now" = "Skip for Now";
+/* Duplicate of skip_for_now (line 22), still referenced from AddMembersView.
+   The two diverged — English casing, and Russian said "Пропустить" against the
+   onboarding sheet's "Пока пропустить" — so the same affordance was labelled two
+   ways inside one flow. Held identical to skip_for_now until the call site is
+   repointed and this key can go. */
 "loading_obligations" = "Loading activity…";
 "activity_empty_go_to_chats" = "Go to Chats";
 "button_export" = "Export";
@@ -1023,8 +1028,8 @@
 "debt_direction_prompt" = "Who owes whom?";
 "debt_dir_they_owe" = "They owe me";
 "debt_dir_i_owe" = "I owe them";
-"debt_dir_they_owe_desc" = "You'll be collecting this money back.";
-"debt_dir_i_owe_desc" = "You'll be paying this money back.";
+"debt_dir_they_owe_desc" = "You’ll be collecting this money back.";
+"debt_dir_i_owe_desc" = "You’ll be paying this money back.";
 "pair_debt_direction_lend" = "Your partner will owe you this amount.";
 "button_record_payment" = "Record payment";
 "balance_search_prompt" = "Search by name or item";
@@ -1034,17 +1039,22 @@
 "balance_sort_oldest" = "Oldest first";
 "balance_sort_amount" = "Largest amount";
 "balance_sort_name" = "Name (A–Z)";
-"split_remainder_note" = "Leftover %@ is added to one person's share.";
+"split_remainder_note" = "Leftover %@ is added to one person’s share.";
 "expense_paid_by" = "Paid by";
 "pay_amount_capped_remaining" = "Adjusted to the amount still owed.";
-"auth_welcome_requirements" = "Your phone confirms the number. MyID completes secure sign-in and unlocks your profile, contacts, chats, debts, and expenses.";
+/* Footnote under the welcome card, the first sentence a reviewer reads. It used
+   to say MyID "unlocks your profile, contacts, chats, debts, and expenses",
+   which is the 5.1.1(v) claim stated in our own words — and it is no longer
+   true: the notebook writes, edits and settles entirely on device. Keep this
+   sentence saying the same thing as identity_readonly_banner. */
+"auth_welcome_requirements" = "Your phone number signs you in. MyID is optional — you only need it to agree or settle money with someone else.";
 "auth_birth_date_input_hint" = "Enter the day, then month, then year: two digits, two digits, four digits.";
 "pair_menu_more" = "More options";
 "pair_menu_mute" = "Mute notifications";
 "pair_menu_unmute" = "Unmute notifications";
 "pair_menu_archive" = "Archive chat";
 "pair_menu_unarchive" = "Unarchive chat";
-"pair_direction_you_repay_person" = "You'll pay %@ back";
+"pair_direction_you_repay_person" = "You’ll pay %@ back";
 "pair_direction_person_repays_you" = "%@ will pay you back";
 "pair_direction_repay_exact_you_pay_first" = "You pay %@ first, then they return it";
 "pair_direction_repay_exact_they_pay_first" = "%@ pays you first, then you return it";
@@ -1171,11 +1181,14 @@
 "debt_void_request_action" = "Ask to cancel";
 "debt_correct_confirm_title" = "Correct this debt?";
 "debt_correct_action" = "Correct";
-"debt_correct_explainer" = "The old record is cancelled once the other side agrees, and a corrected one is created — nothing signed is ever edited in place.";
+"debt_correct_explainer" = "The old record is cancelled once the other side agrees, and a corrected one is created — nothing signed is ever edited in place. If they decline, both records stay live and you can cancel the one you do not need.";
+"debt_correct_declined_pair_notice" = "You created a corrected record for this debt, but the cancellation was declined — both records are live. Cancel the one you do not need.";
 "debt_void_waiting_counterparty" = "Cancellation requested — waiting for the other side to confirm.";
 "debt_void_asked_of_you" = "The other side asks to cancel this debt. Do you agree?";
 "debt_void_agree" = "Agree to cancel";
 "debt_void_decline" = "Keep the debt";
+"debt_void_decide_confirm_title" = "Cancel this debt?";
+"debt_void_decide_confirm_message" = "Agreeing cancels this record for both of you. It cannot be undone.";
 "debt_void_was_declined" = "The last cancellation request was declined.";
 "debt_void_was_confirmed" = "Cancelled by mutual agreement.";
 "error_code_void_already_requested" = "A cancellation request is already waiting on this debt.";
@@ -1185,8 +1198,8 @@
 "settled_archive_segment_settled" = "Settled";
 "settled_archive_empty_title" = "Nothing settled yet";
 "settled_archive_empty_subtitle" = "Finished debts and expenses are filed here.";
-"settled_archive_unavailable_title" = "The archive needs a server update";
-"settled_archive_unavailable_subtitle" = "Settled items will appear here after the next backend release.";
+"settled_archive_unavailable_title" = "Settled items aren’t available";
+"settled_archive_unavailable_subtitle" = "Finished debts and expenses can’t be shown here.";
 "settled_archive_on" = "Settled %@";
 "settled_archive_agreement_link" = "Agreement";
 "settled_archive_load_more" = "Show older";
@@ -1211,7 +1224,7 @@
 "chat_message_discard" = "Discard";
 "chat_message_too_long" = "%1$d / %2$d — the message is too long.";
 "chat_earlier_messages" = "Show earlier messages";
-"group_manage_unavailable" = "Editing this group isn't available yet — it's coming with a server update.";
+"group_manage_unavailable" = "Group editing isn’t available.";
 "copy_action" = "Copy";
 "error_code_ledger_not_editable" = "This entry can no longer be edited.";
 "error_code_ledger_not_voidable" = "This entry can no longer be cancelled.";
@@ -1391,7 +1404,7 @@
    inviter_id: null, and InviteContactAction throws its generated token away —
    there is no contact_invites table for either side to write to. So the only
    route that works today is the other person adding you from their contacts. */
-"invite_codes_not_available_yet" = "Invite codes aren't available yet — ask your friend to add you from their contacts.";
+"invite_codes_not_available_yet" = "Invite codes aren’t available yet — ask your friend to add you from their contacts.";
 /* Pair chat, on an item the server stamped legalization_requested. The old
    "Obligation terms" is a section heading elsewhere and reads as a link to
    something tappable; this is a statement about the record, and stays one,
@@ -1420,16 +1433,16 @@
 "invite_share_message" = "I’m using Qarz-Qurs to keep track of who owes whom. Install it, sign up with your phone number and sync your contacts — my number is %@, so we’ll find each other in the friends list.";
 "invite_share_message_no_phone" = "I’m using Qarz-Qurs to keep track of who owes whom. Install it, sign up with your phone number and sync your contacts — then we’ll find each other in the friends list.";
 "contacts_sync_partial_count" = "Your phonebook is larger than one sync can check, so some numbers were left out: %d.";
-"balance_list_truncated_note" = "Showing the first %d items. Anything beyond that isn't in this list, so search only covers what you see here.";
+"balance_list_truncated_note" = "Showing the first %d items. Anything beyond that isn’t in this list, so search only covers what you see here.";
 
 /* --- 2026-07-27 MEDIUM-tier UI/UX remediation wave --- */
 "pay_execution_total_differs" = "You reviewed %1$@; %2$@ was allocated when this payment was sent.";
 "pay_amount_not_allocated" = "Not applied";
 "pay_amount_not_allocated_note" = "This part of your amount could not be applied to any open item right now.";
-"pay_fixed_target_unavailable" = "We couldn't load the item you're paying. Try again.";
-"pay_preview_failed_message" = "We couldn't prepare this payment. Please try again.";
-"pay_execute_failed_message" = "We couldn't record this payment. Nothing has been recorded — please try again.";
-"pay_cash_request_action_failed_message" = "We couldn't update this cash request. Nothing has changed — please try again.";
+"pay_fixed_target_unavailable" = "We couldn’t load the item you’re paying. Try again.";
+"pay_preview_failed_message" = "We couldn’t prepare this payment. Please try again.";
+"pay_execute_failed_message" = "We couldn’t record this payment. Nothing has been recorded — please try again.";
+"pay_cash_request_action_failed_message" = "We couldn’t update this cash request. Nothing has changed — please try again.";
 "subtitle_search_phone_min_digits" = "Enter the full phone number to find someone";
 "subtitle_search_directory_hint" = "Search by the start of a name, or by full phone number.";
 "label_search_showing_count" = "Showing %1$d of %2$d matches — keep typing to narrow it down.";
@@ -1438,7 +1451,7 @@
 "archive_group_open_money_warning" = "This group still has %@. Archiving doesn’t settle that money.";
 "activity_truncated_notice" = "Only the first %d entries could be loaded, so the counts above are a minimum.";
 "expense_more_actions" = "More actions";
-"bundle_mixed_currency_total_note" = "Different currencies — these amounts aren't added into one total.";
+"bundle_mixed_currency_total_note" = "Different currencies — these amounts aren’t added into one total.";
 "subtitle_push_denied" = "Turned off in iOS Settings — tap to open";
 "profile_terms_title" = "Terms and agreements";
 "profile_terms_subtitle" = "Read the documents you accepted";
@@ -1458,14 +1471,14 @@
 "pay_execution_hand_over_differs" = "You reviewed handing over %1$@; at the rate when this was sent it is %2$@.";
 "activity_export_truncated_note" = "Only the first %d entries per direction could be loaded, so this export is incomplete.";
 "contacts_sync_limited_count" = "Only the contacts you shared with Qarz-Qurs were checked, and friends outside that selection were unlinked. Numbers checked: %d.";
-"bundle_mixed_currency_share_note" = "Different currencies — your share here can't be shown as one amount to pay.";
+"bundle_mixed_currency_share_note" = "Different currencies — your share here can’t be shown as one amount to pay.";
 "meta_items_count_unknown" = "Items: —";
 "label_share" = "Share";
 "label_participants" = "Participants";
 "error_status_invalid_fields" = "That didn’t go through. Check %@ and try again.";
 
 "auth_start_over_title" = "Start over?";
-"auth_start_over_message" = "You'll go back to the phone step. The code you were sent stops working, and the next one counts against the 5-per-hour limit.";
+"auth_start_over_message" = "You’ll go back to the phone step. The code you were sent stops working, and the next one counts against the 5-per-hour limit.";
 "auth_start_over_confirm" = "Start over";
 "auth_contact_support" = "Contact support";
 "profile_support_title" = "Support";
@@ -1578,8 +1591,12 @@
 "cash_nothing_applied_title" = "Nothing left to apply";
 "cash_nothing_applied_body" = "This debt was already settled by the time you confirmed, so nothing was recorded.";
 "cash_marked_settled" = "Settled";
-"identity_passport_expiring_soon" = "Your passport expires on %@. Re-verify with MyID before then to keep using the app.";
-"identity_passport_expired" = "Your passport has expired. Verify again with MyID to keep recording money.";
+/* Both of these used to promise the app itself stops ("to keep using the app",
+   "to keep recording money"). That was written when every read sat behind the
+   identity gate; the notebook now writes and settles on device, so only the
+   shared halves lapse. Same claim as identity_readonly_banner. */
+"identity_passport_expiring_soon" = "Your passport expires on %@. Re-verify with MyID before then to keep agreeing and paying with other people.";
+"identity_passport_expired" = "Your passport has expired. Your notebook still works. Verify again with MyID to agree or pay with someone else.";
 "error_reference_label" = "Error reference";
 
 /* MARK: - Contract remainder (2026-08-05) */
@@ -1689,7 +1706,7 @@
 "block_effect_hides_conversation" = "Your conversation moves to a collapsed Blocked section in Chats.";
 "block_effect_prevents_new_records" = "Neither of you can create new debts or expenses with the other.";
 "block_effect_keeps_balances" = "Your balances do not change. Money already owed stays owed, and you can still settle it.";
-"block_user_failed_title" = "Couldn't block";
+"block_user_failed_title" = "Couldn’t block";
 "block_active_footnote" = "You blocked this person. Their text is hidden; your balances are unchanged and can still be settled.";
 
 /* Chats — a blocked thread is PARTITIONED into a collapsed section, never filtered

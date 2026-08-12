@@ -110,8 +110,10 @@ struct GroupDetailView: View {
     }
 
     /// §11.4's gate (backend §9.3): owner or admin, active group. Fails closed
-    /// when the viewer's row is unknown, and stays closed for the session
-    /// once the server has answered that the manage routes don't exist yet.
+    /// when the viewer's row is unknown, and closed outright while the manage
+    /// routes are undeployed — `GroupDetailViewModel.manageRoutesAreDeployed`
+    /// keeps `manageIsUnavailable` true, so nothing here renders against a
+    /// server that can only answer 404/405.
     private var canManageGroup: Bool {
         guard !isArchived, !viewModel.manageIsUnavailable else { return false }
         if isOwner { return true }
@@ -121,39 +123,43 @@ struct GroupDetailView: View {
         }
     }
 
+    /// No identity gate on either of these, unlike every create-money entry
+    /// point on this screen. A group's title is not a money fact and neither is
+    /// its roster — the server refuses a removal that would strand an
+    /// obligation (409 `group.member_has_obligations`), which is the only place
+    /// money enters. Raising the MyID passport/DOB/face sheet to edit a group
+    /// name is the exact over-collection Apple refused the build for, and it
+    /// also swallowed the request: the gate answered first, so the call that
+    /// would have proved the route missing was never sent.
     private func performRename() {
         let name = renameDraft
-        appState.performAfterIdentityVerification {
-            Task {
-                if await viewModel.renameGroup(to: name) {
-                    AppHaptics.success()
-                } else {
-                    AppHaptics.error()
-                }
+        Task {
+            if await viewModel.renameGroup(to: name) {
+                AppHaptics.success()
+            } else {
+                AppHaptics.error()
             }
         }
     }
 
     private func performRemoval(of member: GroupMember) {
-        appState.performAfterIdentityVerification {
-            Task {
-                removeErrorMemberId = nil
-                removeErrorMessage = nil
-                switch await viewModel.removeMember(userId: member.userId) {
-                case .removed:
-                    AppHaptics.success()
-                case .refused(let explanation):
-                    // The 409 is an answer, rendered calmly under the row it
-                    // answers.
-                    AppHaptics.warning()
-                    removeErrorMemberId = member.userId
-                    removeErrorMessage = explanation
-                case .failed(let message):
-                    // A failure is a failure — never dressed in the calm
-                    // explanation slot.
-                    AppHaptics.error()
-                    viewModel.errorMessage = message
-                }
+        Task {
+            removeErrorMemberId = nil
+            removeErrorMessage = nil
+            switch await viewModel.removeMember(userId: member.userId) {
+            case .removed:
+                AppHaptics.success()
+            case .refused(let explanation):
+                // The 409 is an answer, rendered calmly under the row it
+                // answers.
+                AppHaptics.warning()
+                removeErrorMemberId = member.userId
+                removeErrorMessage = explanation
+            case .failed(let message):
+                // A failure is a failure — never dressed in the calm
+                // explanation slot.
+                AppHaptics.error()
+                viewModel.errorMessage = message
             }
         }
     }

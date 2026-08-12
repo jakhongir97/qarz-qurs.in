@@ -82,6 +82,24 @@ struct ActivityView: View {
         filteredSections.last?.items.last?.id
     }
 
+    /// The notebook offer this tab makes when the obligation ledger has nothing
+    /// to show — the same sheet the notebook section's own button opens.
+    ///
+    /// Activity used to end in a cul-de-sac for a phone-only session: its empty
+    /// state offered the Chats tab, and both doors there are write-tier, so two
+    /// of the four tabs resolved to a passport demand and the one feature that
+    /// needs no MyID was invisible on both. It is offered on the FAILED-load
+    /// branch too, because the read that fails for such a session is exactly the
+    /// gated one — the moment the on-device notebook is all that works.
+    ///
+    /// Nil once the notebook has rows: `LedgerEntriesSection` then renders above
+    /// this with its own "write a new entry" button, and a second card calling it
+    /// the *first* entry would be both duplicated and untrue.
+    private var writeFirstLedgerEntryAction: (() -> Void)? {
+        guard ledgerStore.openEntries.isEmpty else { return nil }
+        return { showLedgerCreate = true }
+    }
+
     /// A failure that left nothing on screen. It owns the whole surface: the
     /// summary chips have no counts to state and the header banner would only
     /// repeat what the content card already says. A partial-direction failure
@@ -234,6 +252,7 @@ struct ActivityView: View {
                         truncationNotice: truncationNotice,
                         onRetry: { Task { await refreshActivities() } },
                         onLoadMore: { Task { await viewModel.loadNextPage() } },
+                        onWriteFirstLedgerEntry: writeFirstLedgerEntryAction,
                         itemForObligation: { obligation in
                             viewModel.item(for: obligation.id)
                         },
@@ -333,7 +352,19 @@ struct ActivityView: View {
         // deliberately, so the refetch is the content.
         .onChange(of: appState.pendingActivityNavigation?.id) { _ in
             guard let pending = appState.pendingActivityNavigation else { return }
-            appState.consumePendingActivityNavigation(id: pending.id)
+            // The consume waits a runloop, exactly as the chat twin defers its
+            // push (`ChatsView.handlePendingNavigation`). Two observers fire on
+            // this one change — `MainTabView` selects the Activity tab, this one
+            // refetches — and `activateActivityTabIfNeeded` guards on the value
+            // still being non-nil. Consuming inside the tap's own transaction
+            // made "does the tab switch at all" depend on undocumented sibling
+            // ordering: serviced first, the request was gone before the shell
+            // could read it and the user stayed where they were while this list
+            // silently refreshed behind them.
+            let pendingID = pending.id
+            Task { @MainActor in
+                appState.consumePendingActivityNavigation(id: pendingID)
+            }
             Task {
                 await receiptsStore.loadInitial(force: true)
                 await viewModel.fetchObligations(forceRefresh: true)

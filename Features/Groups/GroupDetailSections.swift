@@ -98,29 +98,7 @@ struct GroupDetailContent: View {
                     )
                 } else {
                     ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
-                        GroupProfileMemberRow(
-                            member: member,
-                            isOpeningChat: openingPairMemberId == member.userId,
-                            // Yourself is not someone you can hold a 1:1 with, and
-                            // a departed row is history rather than a live person.
-                            onTap: member.userId == currentUserId
-                                ? nil
-                                : onSelectMember.map { handler in { handler(member) } }
-                        )
-                        // §11.4: removal, owner/admin only, never yourself
-                        // (leaving is its own flow), never the owner.
-                        .contextMenu {
-                            if canManageGroup,
-                               member.userId != currentUserId,
-                               member.role != .owner,
-                               let onRemoveMember {
-                                Button(role: .destructive) {
-                                    onRemoveMember(member)
-                                } label: {
-                                    Label("group_remove_member_action".localized, systemImage: "person.badge.minus")
-                                }
-                            }
-                        }
+                        memberRow(for: member)
 
                         if let removeErrorMessage, removeErrorMemberId == member.userId {
                             // The 409's sentence belongs under the row it
@@ -160,6 +138,41 @@ struct GroupDetailContent: View {
         .padding(.bottom, AppSpacing.xxLarge)
     }
 
+    /// §11.4: removal, owner/admin only, never yourself (leaving is its own
+    /// flow), never the owner.
+    ///
+    /// The menu is ATTACHED only where it would have something in it. A
+    /// `.contextMenu` whose builder evaluates to nothing still arms the long
+    /// press, so every ordinary member — and, while the manage routes are
+    /// undeployed, everyone — got a half-second press on every row that
+    /// resolved to an empty nothing.
+    @ViewBuilder
+    private func memberRow(for member: GroupMember) -> some View {
+        let row = GroupProfileMemberRow(
+            member: member,
+            isOpeningChat: openingPairMemberId == member.userId,
+            // Yourself is not someone you can hold a 1:1 with, and a departed
+            // row is history rather than a live person.
+            onTap: member.userId == currentUserId
+                ? nil
+                : onSelectMember.map { handler in { handler(member) } }
+        )
+
+        if canManageGroup,
+           member.userId != currentUserId,
+           member.role != .owner,
+           let onRemoveMember {
+            row.contextMenu {
+                Button(role: .destructive) {
+                    onRemoveMember(member)
+                } label: {
+                    Label("group_remove_member_action".localized, systemImage: "person.badge.minus")
+                }
+            }
+        } else {
+            row
+        }
+    }
 }
 
 /// Persistent entry into the member picker, shaped like a member row so the
