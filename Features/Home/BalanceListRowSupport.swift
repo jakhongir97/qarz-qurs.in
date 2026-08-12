@@ -65,9 +65,13 @@ struct BalanceListRowPresentation: Equatable {
     let overdue: ObligationOverduePresentation?
     let canPayNow: Bool
     let footer: BalanceListRowFooter?
+    /// §5's balance honesty: the figure already reflects a recorded-but-
+    /// unconfirmed cash receipt, straight off the wire (`pending_receipt`).
+    /// The client never invents this marker locally.
+    var pendingReceiptBadge: String? = nil
 
     var metaBadges: [String] {
-        [sourceBadge, scopeBadge].compactMap { $0 }
+        [sourceBadge, scopeBadge, pendingReceiptBadge].compactMap { $0 }
     }
 }
 
@@ -123,7 +127,12 @@ enum BalanceListRowSupport {
                 amountText: amountText,
                 cardState: cardState,
                 statusLabel: statusLabel
-            )
+            ),
+            // Open rows only — the overdue rule: a settled row must not wear an
+            // action-flavored marker off a stale flag.
+            pendingReceiptBadge: (cardState == .open && item.pendingReceipt == true)
+                ? "receipt_pending_marker".localized
+                : nil
         )
     }
 

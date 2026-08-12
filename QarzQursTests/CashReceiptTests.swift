@@ -1,0 +1,162 @@
+import XCTest
+@testable import Qarz_Qurs
+
+/// §5's receipts contract, pinned where getting it wrong costs money: the
+/// status enum that deliberately differs from CashPaymentRequest's, the
+/// lenient decode, the availability discipline, and the intent fingerprint.
+final class CashReceiptDecodingTests: XCTestCase {
+
+    private func decode(_ json: String) throws -> CashReceipt {
+        try JSONDecoder().decode(CashReceipt.self, from: Data(json.utf8))
+    }
+
+    func testReceiptDecodesTheWireShape() throws {
+        let receipt = try decode("""
+        {"id":5,"receiver_id":11,"payer_id":12,"amount_minor":30000000,
+         "currency":"UZS","status":1,"expires_at":"2026-08-15T09:00:00Z",
+         "created_at":"2026-08-12T09:00:00Z","receiver_name":"Karim"}
+        """)
+
+        XCTAssertEqual(receipt.status, .pending)
+        XCTAssertTrue(receipt.isAwaitingPayer)
+        XCTAssertFalse(receipt.isTerminal)
+        XCTAssertEqual(receipt.amountMinor, 30_000_000)
+    }
+
+    /// The §4.1 enum is its own: 3 is DISPUTED here while 3 is CANCELLED on
+    /// CashPaymentRequest. The two must never share a mapping.
+    func testStatusIntegersMatchTheReceiptEnumNotTheCashRequestOne() throws {
+        XCTAssertEqual(try decode(#"{"id":1,"status":2}"#).status, .confirmed)
+        XCTAssertEqual(try decode(#"{"id":1,"status":3}"#).status, .disputed)
+        XCTAssertEqual(try decode(#"{"id":1,"status":4}"#).status, .autoFinalized)
+    }
+
+    /// Forward-compat (§1.5): an unknown status is nil, never a throw, and is
+    /// neither actionable nor terminal.
+    func testUnknownStatusIsInertNotActionable() throws {
+        let receipt = try decode(#"{"id":1,"status":9}"#)
+        XCTAssertNil(receipt.status)
+        XCTAssertFalse(receipt.isAwaitingPayer)
+        XCTAssertFalse(receipt.isTerminal)
+    }
+
+    func testPageDropsOnlyTheBadRow() throws {
+        let page = try JSONDecoder().decode(CashReceiptsPage.self, from: Data("""
+        {"items":[{"id":1,"status":1},{"no_id":true},{"id":3,"status":2}],
+         "has_more":true}
+        """.utf8))
+        XCTAssertEqual(page.items.map(\.id), [1, 3])
+        XCTAssertTrue(page.hasMore)
+    }
+
+    func testPreviewToleratesBothEnvelopes() throws {
+        let bare = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"amount_minor":100,"allocations":[{"obligation_id":7,"amount_minor":100}]}"#.utf8
+        ))
+        XCTAssertEqual(bare.allocations.count, 1)
+
+        let wrapped = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"data":{"amount_minor":100,"allocations":[{"obligation_id":7,"amount_minor":100}]}}"#.utf8
+        ))
+        XCTAssertEqual(wrapped.allocations.first?.obligationId, 7)
+    }
+
+    /// The five-filter fingerprint discipline: same form + same payload = one
+    /// intent; any changed field or a new form is a new intent.
+    func testCreateIntentFingerprint() {
+        let base = CreateCashReceiptRequest(
+            counterpartyUserId: 45, amountMinor: 100, scopeType: 2, scopeId: 9
+        )
+        XCTAssertEqual(base.intent(formToken: "f1"), base.intent(formToken: "f1"))
+        XCTAssertNotEqual(base.intent(formToken: "f1"), base.intent(formToken: "f2"))
+
+        var different = base
+        different.scopeId = 10
+        XCTAssertNotEqual(base.intent(formToken: "f1"), different.intent(formToken: "f1"))
+    }
+
+    /// `pending_receipt` decodes off the balance row and stays nil when the
+    /// server predates it — the §5 balance-honesty marker is wire-only.
+    func testBalanceItemDecodesPendingReceipt() throws {
+        let marked = try JSONDecoder().decode(MeBalanceItem.self, from: Data(
+            #"{"obligation_id":1,"type":"pay","pending_receipt":true}"#.utf8
+        ))
+        XCTAssertEqual(marked.pendingReceipt, true)
+
+        let absent = try JSONDecoder().decode(MeBalanceItem.self, from: Data(
+            #"{"obligation_id":1,"type":"pay"}"#.utf8
+        ))
+        XCTAssertNil(absent.pendingReceipt)
+    }
+}
+
+/// The store's availability discipline and payer-side filtering.
+@MainActor
+final class CashReceiptsStoreTests: XCTestCase {
+
+    private func makeStore(
+        status: @escaping (String) -> Int,
+        body: @escaping (String) -> String
+    ) -> (CashReceiptsStore, String) {
+        let suiteName = "CashReceiptsStoreTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let tokenStore = ReceiptTestTokenStore()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let path = request.url?.path ?? ""
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: status(path), httpVersion: nil, headerFields: nil
+            )!
+            return (Data(body(path).utf8), response)
+        }
+        return (
+            CashReceiptsStore(
+                apiClient: client,
+                idempotencyStore: CashLoanIdempotencyStore(defaults: defaults)
+            ),
+            suiteName
+        )
+    }
+
+    func testMissingRoutesAreUnavailableNotAnError() async {
+        let (store, suite) = makeStore(
+            status: { _ in 404 },
+            body: { _ in #"{"message":"Not Found"}"# }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+
+        XCTAssertTrue(store.isUnavailable)
+        XCTAssertFalse(store.isAvailable)
+        XCTAssertNil(store.errorMessage)
+    }
+
+    func testPendingInboxFiltersToThePayerOnly() async {
+        let (store, suite) = makeStore(
+            status: { _ in 200 },
+            body: { _ in """
+            {"items":[
+                {"id":1,"receiver_id":11,"payer_id":12,"status":1},
+                {"id":2,"receiver_id":12,"payer_id":11,"status":1},
+                {"id":3,"receiver_id":11,"payer_id":12,"status":2}],
+             "has_more":false}
+            """ }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+
+        // User 12 owes: only the PENDING receipt naming them as payer is an ask.
+        XCTAssertEqual(store.pendingReceipts(payerId: 12).map(\.id), [1])
+        XCTAssertEqual(store.pendingReceipts(payerId: 11).map(\.id), [2])
+        XCTAssertTrue(store.pendingReceipts(payerId: nil).isEmpty)
+    }
+}
+
+private final class ReceiptTestTokenStore: SessionTokenStore {
+    private var token: String? = "token"
+    var isLoggedIn: Bool { token != nil }
+    func saveToken(_ token: String) -> Bool { self.token = token; return true }
+    func getToken() -> String? { token }
+    func clearToken() { token = nil }
+}

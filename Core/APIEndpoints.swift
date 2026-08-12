@@ -217,6 +217,17 @@ struct APIEndpoints {
         case meLedgerEntry(id: Int)
         case settleLedgerEntry(id: Int)
         case voidLedgerEntry(id: Int)
+        /// Received-cash receipts (backend spec §4) — the creditor records that
+        /// cash arrived; the payer confirms or disputes. `identityVerified`
+        /// tier: this touches real obligations.
+        case receipts
+        case receiptsPreview
+        case meReceipts(limit: Int? = nil, beforeId: Int? = nil)
+        case confirmReceipt(id: Int)
+        case disputeReceipt(id: Int)
+        /// `POST /debts/{debt}/remind` (backend spec §5.2) — creditor nudges
+        /// the debtor, throttled server-side at 1/24h per debt.
+        case remindDebt(debtId: Int)
         case updateName
         case deleteAccount
         // GET /users is a *search* route, never a directory dump. Its controller
@@ -422,6 +433,12 @@ struct APIEndpoints {
             case .meBalances: return "/me/balances"
             case .meCashPaymentRequests: return "/me/cash-payment-requests"
             case .meLedgerEntries: return "/me/ledger-entries"
+            case .receipts: return "/receipts"
+            case .receiptsPreview: return "/receipts/preview"
+            case .meReceipts: return "/me/receipts"
+            case .confirmReceipt(let id): return "/receipts/\(id)/confirm"
+            case .disputeReceipt(let id): return "/receipts/\(id)/dispute"
+            case .remindDebt(let debtId): return "/debts/\(debtId)/remind"
             case .meLedgerEntry(let id): return "/me/ledger-entries/\(id)"
             case .settleLedgerEntry(let id): return "/me/ledger-entries/\(id)/settle"
             case .voidLedgerEntry(let id): return "/me/ledger-entries/\(id)/void"
@@ -566,6 +583,15 @@ struct APIEndpoints {
                     page: page,
                     perPage: perPage.map { min($0, 100) }
                 )
+            case .meReceipts(let limit, let beforeId):
+                var items: [URLQueryItem] = []
+                if let limit, limit > 0 {
+                    items.append(URLQueryItem(name: "limit", value: "\(min(limit, 100))"))
+                }
+                if let beforeId, beforeId > 0 {
+                    items.append(URLQueryItem(name: "before_id", value: "\(beforeId)"))
+                }
+                return items
             case .meLedgerEntries(let statuses, let limit, let beforeId):
                 var items: [URLQueryItem] = []
                 if let statuses, !statuses.isEmpty {

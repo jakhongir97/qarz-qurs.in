@@ -42,6 +42,9 @@ struct PairChatView: View {
     @State private var showCreateDebtSheet = false
     /// §3 Duplicate from a history row.
     @State private var duplicateDebtRequest: PairDuplicateDebtRequest?
+    /// §5: the creditor-side receive-cash sheet.
+    @State private var showReceiveCashSheet = false
+    @ObservedObject private var receiptsStore = CashReceiptsStore.shared
     @State private var showBorrowRequestSheet = false
     /// The lender-records-cash-already-given flow. Reached from the borrow
     /// sheet, which is the only surface that names cash loans at all.
@@ -308,6 +311,12 @@ struct PairChatView: View {
                         showConsolidationSheet = true
                     }
                 },
+                canReceiveCash: canCurrentUserReceiveCash,
+                onReceiveCash: {
+                    appState.performAfterIdentityVerification {
+                        showReceiveCashSheet = true
+                    }
+                },
                 onPay: {
                     appState.performAfterIdentityVerification {
                         showPaySheet = true
@@ -333,6 +342,8 @@ struct PairChatView: View {
             showCreateExpenseSheet: $showCreateExpenseSheet,
             showCreateDebtSheet: $showCreateDebtSheet,
             duplicateDebtRequest: $duplicateDebtRequest,
+            showReceiveCashSheet: $showReceiveCashSheet,
+            counterpartyUserId: counterpartyUserId,
             showBorrowRequestSheet: $showBorrowRequestSheet,
             showCashLoanRecordSheet: $showCashLoanRecordSheet,
             showConsolidationSheet: $showConsolidationSheet,
@@ -341,6 +352,11 @@ struct PairChatView: View {
             presentPendingTargetedPayIfNeeded: presentPendingTargetedPayIfNeeded,
             scheduleRefresh: scheduleRefresh
         )
+        // §5: availability decides whether the bar offers "Pul oldim" at all;
+        // a no-op after the first launch-wide load.
+        .task {
+            await receiptsStore.loadInitial()
+        }
         .moneyChatLifecycle(
             scenePhase: scenePhase,
             pendingNavigationID: appState.pendingChatNavigation?.id,
@@ -952,6 +968,20 @@ struct PairChatView: View {
                 + viewModel.expenses.map { MoneyChatPaymentSupport.expenseCurrencyCode($0) }
                 + viewModel.debts.map { MoneyChatPaymentSupport.debtCurrencyCode($0) }
         )
+    }
+
+    /// §5's creditor gate, the consolidate gate's mirror: positive net means
+    /// the counterparty owes this user. Hidden entirely until the receipts
+    /// routes exist on the server.
+    private var canCurrentUserReceiveCash: Bool {
+        receiptsStore.isAvailable
+            && pairNetAmount > 0
+            && counterpartyUserId != nil
+    }
+
+    /// The other person in this pair, for the receipt's counterparty_user_id.
+    private var counterpartyUserId: Int? {
+        viewModel.pair?.users?.first { $0.id != appState.currentUser?.id }?.id
     }
 
     private var canCurrentUserConsolidate: Bool {

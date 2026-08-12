@@ -908,3 +908,84 @@ struct DebtDetailSnapshot {
         return nil
     }
 }
+
+
+// MARK: - §6 "Eslatish" (Remind)
+
+/// The creditor's nudge (backend §5.2): `POST /debts/{debt}/remind`, throttled
+/// server-side at one per debt per 24 hours.
+///
+/// App-wide rather than per-screen so the cooldown survives navigation: a 429's
+/// `retry_after` is remembered per debt and rendered as a plain sentence
+/// ("possible again tomorrow"), never as an error — the throttle IS the
+/// feature working. A 404 marks the whole feature unavailable for the session
+/// (the pre-deploy server), hiding the button everywhere.
+@MainActor
+final class DebtRemindCenter: ObservableObject {
+    static let shared = DebtRemindCenter()
+
+    enum Outcome {
+        case sent
+        case coolingDown(until: Date)
+        case failed(message: String)
+    }
+
+    @Published private(set) var isUnavailable = false
+    @Published private(set) var retryAtByDebtId: [Int: Date] = [:]
+    @Published private(set) var inFlightDebtId: Int?
+
+    private let apiClient: APIClient
+    /// The server's own cadence when a 429 arrives without a window.
+    private static let fallbackCooldown: TimeInterval = 24 * 60 * 60
+
+    init(apiClient: APIClient = .shared) {
+        self.apiClient = apiClient
+    }
+
+    func cooldownEnd(debtId: Int, now: Date = Date()) -> Date? {
+        guard let until = retryAtByDebtId[debtId], until > now else { return nil }
+        return until
+    }
+
+    func remind(debtId: Int) async -> Outcome {
+        guard inFlightDebtId == nil else {
+            return .failed(message: ErrorMessageResolver.fallbackMessage)
+        }
+        inFlightDebtId = debtId
+        defer { inFlightDebtId = nil }
+
+        do {
+            try await apiClient.requestVoid(.remindDebt(debtId: debtId), method: "POST")
+            // Sent: the server's own throttle now holds for 24h; mirror it so
+            // the button tells the truth without a second round trip.
+            let until = Date().addingTimeInterval(Self.fallbackCooldown)
+            retryAtByDebtId[debtId] = until
+            return .sent
+        } catch {
+            guard case APIError.serverError(let payload) = error else {
+                return .failed(message: ErrorMessageResolver.visibleMessage(for: error)
+                    ?? ErrorMessageResolver.fallbackMessage)
+            }
+            if payload.status == 404 {
+                isUnavailable = true
+                return .failed(message: ErrorMessageResolver.visibleMessage(for: error)
+                    ?? ErrorMessageResolver.fallbackMessage)
+            }
+            if payload.code == "reminder.too_soon" || payload.status == 429 {
+                let until = Date().addingTimeInterval(
+                    payload.retryAfter.map(TimeInterval.init) ?? Self.fallbackCooldown
+                )
+                retryAtByDebtId[debtId] = until
+                return .coolingDown(until: until)
+            }
+            return .failed(message: ErrorMessageResolver.visibleMessage(for: error)
+                ?? ErrorMessageResolver.fallbackMessage)
+        }
+    }
+
+    func reset() {
+        retryAtByDebtId = [:]
+        isUnavailable = false
+        inFlightDebtId = nil
+    }
+}

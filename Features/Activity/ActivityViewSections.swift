@@ -1173,8 +1173,19 @@ private struct ActivityRowCard: View {
                     // more or less urgent depending on which tab it is seen from. One
                     // line, not two: this column already stacks five, and the row
                     // would run away at accessibility text sizes.
-                    if presentation.overdue != nil || presentation.dueDateLabel != nil {
+                    if presentation.overdue != nil || presentation.dueDateLabel != nil
+                        || presentation.pendingReceiptBadge != nil {
                         HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
+                            if let pendingBadge = presentation.pendingReceiptBadge {
+                                AppStatusPill(
+                                    pendingBadge,
+                                    systemImage: "hourglass",
+                                    tint: AppColors.textSecondary
+                                )
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            }
+
                             if let overdue = presentation.overdue {
                                 AppStatusPill(
                                     overdue.title,

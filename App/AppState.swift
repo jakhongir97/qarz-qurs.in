@@ -1127,6 +1127,7 @@ class AppState: ObservableObject {
         // The notebook is one user's private data; it must not survive into
         // the next session (§4).
         LedgerStore.shared.reset()
+        CashReceiptsStore.shared.reset()
         // Same rule, on disk: the offline snapshots (§7) go with the session
         // that earned them. Detached like the snapshot repositories' own
         // purges — the stores are actors and this path is synchronous.

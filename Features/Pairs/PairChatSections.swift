@@ -109,6 +109,10 @@ struct PairChatActionBar: View {
     let onRecordCashLoan: () -> Void
     let canConsolidate: Bool
     let onConsolidate: () -> Void
+    /// §5: the creditor records cash that arrived. Offered only when this user
+    /// is the net creditor AND the receipts feature exists on the server.
+    let canReceiveCash: Bool
+    let onReceiveCash: () -> Void
     let onPay: () -> Void
 
     var body: some View {
@@ -166,6 +170,17 @@ struct PairChatActionBar: View {
                     systemImage: "square.stack.3d.down.right.fill",
                     isPrimary: false,
                     action: onConsolidate
+                )
+            )
+        }
+
+        if canReceiveCash {
+            actions.append(
+                MoneyChatTransactionAction(
+                    id: "receive-cash",
+                    title: "receipt_sheet_title".localized,
+                    systemImage: "arrow.down.left.circle.fill",
+                    action: onReceiveCash
                 )
             )
         }

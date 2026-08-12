@@ -201,6 +201,9 @@ struct ActivityItemPresentation {
     /// expense and pay-picker screens use. Nil unless there is real lateness to
     /// report — see `overduePresentation(for:)`.
     var overdue: ObligationOverduePresentation?
+    /// §5's balance honesty: the row's figure already reflects a recorded-but-
+    /// unconfirmed cash receipt (`pending_receipt` off the wire, never local).
+    var pendingReceiptBadge: String? = nil
 }
 
 /// The two strings on a balance row that name somebody, decided again at the
@@ -290,7 +293,11 @@ enum ActivityItemPresentationSupport {
             detail: detailText(for: item),
             progress: progressText(for: item, fallbackCurrencyCode: obligation.currencyCode),
             dueDateLabel: dueDateLabel(for: item),
-            overdue: overduePresentation(for: item, obligation: obligation)
+            overdue: overduePresentation(for: item, obligation: obligation),
+            // Open rows only, the same guard the overdue pill applies.
+            pendingReceiptBadge: (obligation.status == .open && item?.pendingReceipt == true)
+                ? "receipt_pending_marker".localized
+                : nil
         )
     }
 

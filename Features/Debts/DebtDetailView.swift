@@ -13,6 +13,9 @@ struct DebtDetailView: View {
     /// `sheet(item:)` so the create form opens seeded (a Bool flag has no
     /// payload channel).
     @State private var duplicateSource: Debt?
+    /// §6 "Eslatish": app-wide cooldown state + this screen's transient result.
+    @ObservedObject private var remindCenter = DebtRemindCenter.shared
+    @State private var remindConfirmation: String?
     @State private var showRejectConfirmation = false
     @State private var actionFailureMessage: String?
 
@@ -53,6 +56,44 @@ struct DebtDetailView: View {
 
     private var currentUserId: Int? {
         appState.currentUser?.id
+    }
+
+    /// §6's gate, mirroring `canForgive`'s shape: the actor is the creditor
+    /// (via `Debt.isCreditor`, never `suggestedPayAmount`, which is also nil
+    /// for bystanders), the debt is live, and the route exists on the server.
+    /// A nil status is an UNKNOWN wire status and never acts (§19.1).
+    private var canRemind: Bool {
+        guard !remindCenter.isUnavailable,
+              let debt = viewModel.selectedDebt,
+              let currentUserId,
+              debt.isCreditor(currentUserId) else {
+            return false
+        }
+        switch snapshot?.status {
+        case .active, .partiallyAccepted:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func performRemind() {
+        appState.performAfterIdentityVerification {
+            Task {
+                switch await remindCenter.remind(debtId: debtId) {
+                case .sent:
+                    AppHaptics.success()
+                    remindConfirmation = "debt_remind_sent".localized
+                case .coolingDown:
+                    // The cooldown line renders from the center's state; no
+                    // second sentence needed here.
+                    AppHaptics.warning()
+                case .failed(let message):
+                    AppHaptics.error()
+                    actionFailureMessage = message
+                }
+            }
+        }
     }
 
     /// Paid-to-date per debtor, for the agreement document.
@@ -146,6 +187,21 @@ struct DebtDetailView: View {
                         // is working — so in the direct conversations App Review
                         // opens first, THIS is the report control a tester can
                         // find without knowing to long-press.
+                        // §6: the creditor's nudge. Rendered only for the
+                        // creditor of a live debt, and only while the feature
+                        // exists on the server. A cooldown is a plain sentence,
+                        // never an error — the throttle IS the feature working.
+                        if canRemind {
+                            DebtRemindButton(
+                                debtId: debtId,
+                                remindCenter: remindCenter,
+                                confirmation: $remindConfirmation,
+                                onRemind: performRemind
+                            )
+                            .appScreenGutter()
+                            .padding(.top, AppSpacing.large)
+                        }
+
                         ReportContentButton(
                             target: ReportContentTarget(
                                 reportableType: .debt,
@@ -434,6 +490,57 @@ private struct DuplicateDebtSheet: View {
             membersLoadFailed = loaded.isEmpty
         } catch {
             membersLoadFailed = true
+        }
+    }
+}
+
+/// §6's one control: "Eslatish" while allowed, the plain when-again sentence
+/// while cooling down, a transient "sent" line after success.
+private struct DebtRemindButton: View {
+    let debtId: Int
+    @ObservedObject var remindCenter: DebtRemindCenter
+    @Binding var confirmation: String?
+    let onRemind: () -> Void
+
+    private var cooldownEnd: Date? {
+        remindCenter.cooldownEnd(debtId: debtId)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            if let confirmation {
+                Label(confirmation, systemImage: "checkmark.circle")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .task {
+                        try? await Task.sleep(nanoseconds: 3_500_000_000)
+                        self.confirmation = nil
+                    }
+            } else if let cooldownEnd {
+                // "Ertaga yana eslatish mumkin" — a fact, not a failure.
+                Label(
+                    String(
+                        format: "debt_remind_cooldown".localized,
+                        AppDateFormat.receipt(cooldownEnd)
+                    ),
+                    systemImage: "clock"
+                )
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Button(action: onRemind) {
+                    Label("debt_remind_button".localized, systemImage: "bell")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .padding(.horizontal, AppSpacing.large)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AppColors.primary)
+                .disabled(remindCenter.inFlightDebtId != nil)
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            }
         }
     }
 }

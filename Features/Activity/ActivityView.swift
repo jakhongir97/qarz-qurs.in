@@ -6,6 +6,10 @@ struct ActivityView: View {
     @State private var quickPayRequest: ActivityQuickPayRequest?
     /// §4 notebook: shared store + this tab's presentation state.
     @ObservedObject private var ledgerStore = LedgerStore.shared
+    /// §5 receipts: shared store + the dispute prompt's state.
+    @ObservedObject private var receiptsStore = CashReceiptsStore.shared
+    @State private var disputeTarget: CashReceipt?
+    @State private var disputeNote = ""
     @State private var ledgerDetailEntry: PersonalLedgerEntry?
     @State private var showLedgerCreate = false
     @State private var isExporting = false
@@ -155,6 +159,32 @@ struct ActivityView: View {
                         OfflineSnapshotBanner(capturedAt: capturedAt)
                     }
 
+                    // §5: the receipts surface — the payer's confirm/dispute
+                    // inbox first. Confirm and dispute are writes and meet the
+                    // MyID sheet on a read-only session.
+                    ActivityReceiptsSection(
+                        store: receiptsStore,
+                        currentUserId: currentUserId,
+                        onConfirm: { receipt in
+                            appState.performAfterIdentityVerification {
+                                Task {
+                                    if await receiptsStore.confirm(receiptId: receipt.id) {
+                                        AppHaptics.success()
+                                        await viewModel.fetchObligations(forceRefresh: true)
+                                    } else {
+                                        AppHaptics.error()
+                                    }
+                                }
+                            }
+                        },
+                        onDispute: { receipt in
+                            appState.performAfterIdentityVerification {
+                                disputeNote = ""
+                                disputeTarget = receipt
+                            }
+                        }
+                    )
+
                     // §4: notebook entries ride the same tab, chip-marked and
                     // outside every server-derived figure.
                     LedgerEntriesSection(
@@ -264,6 +294,34 @@ struct ActivityView: View {
         .task {
             await ledgerStore.attachSession(userId: appState.currentUser?.id)
             await ledgerStore.loadInitial()
+        }
+        .task {
+            await receiptsStore.loadInitial()
+        }
+        // The dispute asks one optional note (§5); iOS 16 alerts host a field.
+        .alert(
+            "receipt_dispute_title".localized,
+            isPresented: Binding(
+                get: { disputeTarget != nil },
+                set: { if !$0 { disputeTarget = nil } }
+            )
+        ) {
+            TextField("receipt_dispute_note_prompt".localized, text: $disputeNote)
+            Button("receipt_dispute_button".localized, role: .destructive) {
+                guard let receipt = disputeTarget else { return }
+                let note = disputeNote
+                Task {
+                    if await receiptsStore.dispute(receiptId: receipt.id, note: note) {
+                        AppHaptics.warning()
+                        await viewModel.fetchObligations(forceRefresh: true)
+                    } else {
+                        AppHaptics.error()
+                    }
+                }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("receipt_dispute_message".localized)
         }
         .onReceive(NotificationCenter.default.publisher(for: .cashPaymentRequestsCreated)) { notification in
             adoptCreatedCashPaymentRequests(notification)

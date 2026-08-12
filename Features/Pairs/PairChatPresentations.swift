@@ -34,6 +34,9 @@ private struct PairChatPresentationModifier: ViewModifier {
     /// §3 Duplicate from a history row: the seeded draft captured at the tap.
     /// `sheet(item:)` because a Bool flag carries no payload.
     @Binding var duplicateDebtRequest: PairDuplicateDebtRequest?
+    /// §5: the creditor-side receive-cash sheet, scoped to this pair.
+    @Binding var showReceiveCashSheet: Bool
+    let counterpartyUserId: Int?
     @Binding var showBorrowRequestSheet: Bool
     @Binding var showCashLoanRecordSheet: Bool
     @Binding var showConsolidationSheet: Bool
@@ -79,6 +82,18 @@ private struct PairChatPresentationModifier: ViewModifier {
                     counterpartyName: counterpartyName,
                     prefill: request.draft
                 )
+            }
+            .sheet(isPresented: $showReceiveCashSheet, onDismiss: scheduleRefresh) {
+                if let counterpartyUserId {
+                    ReceiveCashSheet(
+                        counterpartyUserId: counterpartyUserId,
+                        counterpartyName: counterpartyName,
+                        // ScopeType integers per the wire: 1 = group, 2 = pair.
+                        scopeType: 2,
+                        scopeId: pairId,
+                        defaultCurrencyCode: defaultPayCurrencyCode
+                    )
+                }
             }
             .sheet(isPresented: $showBorrowRequestSheet, onDismiss: handleBorrowSheetDismissal) {
                 PairBorrowRequestSheet(
@@ -1232,6 +1247,8 @@ extension View {
         showCreateExpenseSheet: Binding<Bool>,
         showCreateDebtSheet: Binding<Bool>,
         duplicateDebtRequest: Binding<PairDuplicateDebtRequest?>,
+        showReceiveCashSheet: Binding<Bool>,
+        counterpartyUserId: Int?,
         showBorrowRequestSheet: Binding<Bool>,
         showCashLoanRecordSheet: Binding<Bool>,
         showConsolidationSheet: Binding<Bool>,
@@ -1256,6 +1273,8 @@ extension View {
                 showCreateExpenseSheet: showCreateExpenseSheet,
                 showCreateDebtSheet: showCreateDebtSheet,
                 duplicateDebtRequest: duplicateDebtRequest,
+                showReceiveCashSheet: showReceiveCashSheet,
+                counterpartyUserId: counterpartyUserId,
                 showBorrowRequestSheet: showBorrowRequestSheet,
                 showCashLoanRecordSheet: showCashLoanRecordSheet,
                 showConsolidationSheet: showConsolidationSheet,
