@@ -48,15 +48,19 @@ struct ExpenseSubmissionFields: Equatable {
 }
 
 /// What happened when the user tapped Create.
+///
+/// There is no third outcome any more. A `createdWithoutReview` case existed
+/// while `/expenses/review` was undeployed: a bare 404/405 fell through to an
+/// unreviewed, unsigned create. Both routes are live (§0.0.2b; probed
+/// 2026-08-13, `POST /pairs/1/expenses/review` answers 401), so that branch
+/// could only ever fire on a genuine fault — and it wrote an expense with no
+/// document, no `content_hash` and no signature immediately after the user
+/// tapped a button labelled "review the terms". Either the terms are on screen
+/// or nothing happened.
 enum ExpenseReviewStart: Equatable {
     /// The terms sheet is up and nothing has been written. The expense is
     /// created when the user agrees.
     case presentedTerms
-    /// The review route is not deployed on this backend, so the expense was
-    /// created the way it always was. Omitting the three review fields is
-    /// explicitly today's behaviour (handoff §0.0.2b), which is what makes this
-    /// fallback safe rather than a silent downgrade of a legal step.
-    case createdWithoutReview
     case failed
 }
 
@@ -112,14 +116,13 @@ final class ExpenseReviewFlow: ObservableObject {
 
         pending = nil
         guard let response = await mint(viewModel: viewModel, fields: fields) else {
-            // A backend without this route must not cost the user the ability to
-            // record an expense at all, so the create goes out the pre-§0.0.2b
-            // way. Distinguished from a token refusal by the code: every
-            // review-lifecycle 404 carries `expense.review_*`, and a bare 404
-            // or 405 is a route that is not there.
-            if isRouteUnavailable(viewModel.errorPayload) {
-                viewModel.clearReviewError()
-                return await viewModel.createExpense(fields: fields) ? .createdWithoutReview : .failed
+            // Every mint failure ends here, with nothing written. `reviewExpense`
+            // has already set the sentence — a 429's wait, a refused title with
+            // its `objectionableFields` — so this must not overwrite it; the one
+            // failure with no sentence worth reading is the misroute, where the
+            // resolver has only a bare 404/405 to work from.
+            if isMisroutedReview(viewModel.errorPayload) {
+                viewModel.setReviewError("expense_review_unavailable".localized)
             }
             return .failed
         }
@@ -226,13 +229,16 @@ final class ExpenseReviewFlow: ObservableObject {
         await viewModel.reviewExpense(fields: fields)
     }
 
-    /// Whether the failure says the route itself is absent rather than the token.
+    /// Whether the failure is about the ROUTE rather than about the token — a
+    /// 404/405 carrying no review-lifecycle code.
     ///
-    /// Deliberately narrow. Only a 404/405 that carries no review-lifecycle code
-    /// counts: a `expense.review_*` 404 is a live route answering about a token,
-    /// and treating that as "not deployed" would post an unreviewed create right
-    /// after the user was shown terms.
-    private func isRouteUnavailable(_ payload: APIErrorPayload?) -> Bool {
+    /// It decides wording only. The route is deployed, so this is a misroute (a
+    /// stale base URL, a proxy answering for it), and the resolver has nothing
+    /// but the status to go on: "not found" tells the creator nothing about an
+    /// expense they have not created. An `expense.review_*` 404 is excluded —
+    /// that is a live route answering about a dead token, and `commit`'s
+    /// recovery already has words for it.
+    private func isMisroutedReview(_ payload: APIErrorPayload?) -> Bool {
         guard let payload, payload.status == 404 || payload.status == 405 else { return false }
         return ExpenseReviewRecovery.from(errorCode: payload.code) == nil
     }

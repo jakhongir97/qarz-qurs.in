@@ -122,15 +122,19 @@ struct AgreementVerification: Decodable, Hashable {
 
     /// Whether this app may show the code at all.
     ///
-    /// Two separate refusals, and only one of them is about the code itself:
+    /// `revoked` means the copy is stale — the record was deleted or disputed
+    /// after the paper was printed — so nothing verifiable comes from it and no
+    /// QR may be drawn for it.
     ///
-    /// 1. `revoked` means the copy is stale, so nothing verifiable comes from it.
-    /// 2. **`/v/{code}` is not live yet** and answers 404 today. The value is
-    ///    real and stable, so it can be stored and displayed — but a *scannable*
-    ///    QR must not ship until that route exists, because a code that resolves
-    ///    to a 404 is worse evidence than no code at all. That is why this type
-    ///    deliberately exposes no QR image and the screen prints the code as
-    ///    text.
+    /// The second refusal that used to live here is gone: `/v/{code}` was not
+    /// live, and a code resolving to a 404 is worse evidence than no code at
+    /// all, so this type exposed no QR and the screen printed the code as text.
+    /// §0.0.21 shipped the route, and probing it on 2026-08-13 confirms it —
+    /// an unknown token returns a branded `noindex` page ("Bunday hujjat
+    /// topilmadi"), plainly distinct from the framework's generic 404. A
+    /// scannable QR is therefore shippable, and the code stays printed beside it
+    /// because its alphabet omits I, L, O, U, 0 and 1 precisely so it survives
+    /// being read aloud when a camera will not focus.
     var isPresentable: Bool {
         guard !revoked else { return false }
         guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }

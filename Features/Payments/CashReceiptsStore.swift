@@ -40,9 +40,13 @@ final class CashReceiptsStore: ObservableObject {
 
     /// PENDING receipts where this user is the PAYER — the confirm/dispute
     /// inbox (the §5 payer side).
+    ///
+    /// `payerId` is only the fallback now. Each row carries the server's own
+    /// `viewer_role` (§0.0.19), which is why the nil guard is gone: on a cold
+    /// start, before `/me` lands, this used to return an empty inbox and the
+    /// payer saw no card for money somebody said they had already handed over.
     func pendingReceipts(payerId: Int?) -> [CashReceipt] {
-        guard let payerId else { return [] }
-        return receipts.filter { $0.isAwaitingPayer && $0.payerId == payerId }
+        receipts.filter { $0.isAwaitingPayer && $0.isViewerPayer(currentUserId: payerId) }
     }
 
     // MARK: - Reads

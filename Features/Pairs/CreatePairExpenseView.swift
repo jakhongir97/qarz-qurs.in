@@ -490,9 +490,12 @@ struct CreatePairExpenseView: View {
         switch await review.presentTerms(viewModel: viewModel, fields: fields) {
         case .presentedTerms:
             break
-        case .createdWithoutReview:
-            finishCreated(currencyCode: fields.currencyCode)
         case .failed:
+            // Nothing was written. The form's own banner carries the reason —
+            // this used to have a third arm that created the expense unsigned
+            // when the review route answered 404, which is the one outcome a
+            // button labelled "review the terms" must never produce. The route
+            // exists now (§0.0.2b), so a failure here is a real fault.
             AppHaptics.error()
         }
     }

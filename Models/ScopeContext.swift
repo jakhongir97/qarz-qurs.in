@@ -25,6 +25,15 @@ enum PushNotificationEntityKind: Hashable {
     case expenseBundle
     case payment
     case groupMember
+    /// Everything that is not a money entity this screen can open, carried
+    /// VERBATIM. The pair-message push (`entity_type: "message"` since §0.0.22,
+    /// `pair_message` before it) lands here on purpose rather than as a case of
+    /// its own: the cases above exist to answer "which detail screen does a tap
+    /// open", and a message opens none — the thread it belongs to is already the
+    /// screen the push routes to. What has to survive is the string, which
+    /// `rawValue` hands to `ScopeUpdatedEvent.entityType`, where
+    /// `RealtimeRefreshSupport.isPairMessageEntity` reads it and reloads the
+    /// words (`Core/RealtimeScopeObserver.swift`).
     case unknown(String)
 
     init?(rawValue: String?) {
@@ -137,7 +146,8 @@ struct PushNotificationRoute: Hashable {
 
 /// A push that belongs to no pair and no group — §5's receipt events land on
 /// the Activity tab, whose inbox is account-wide by design (a receipt can span
-/// scopes since §0.0.10). Deliberately a closed set keyed on `data.type` alone:
+/// scopes since §0.0.10), and so do §0.0.17's due-date reminders, which name a
+/// record but no scope. Deliberately closed sets keyed on `data.type` alone:
 /// an unknown scope-less type must stay unroutable rather than yank the user
 /// to a tab that cannot explain why.
 struct ActivityPushDestination: Hashable {
@@ -147,13 +157,63 @@ struct ActivityPushDestination: Hashable {
         "receipt_finalized",
     ]
 
+    /// §0.0.17's three unrequested reminders: `due_today` and `due_overdue` at
+    /// 09:00 Tashkent to both parties, `manual_reminder` when the creditor
+    /// presses the button.
+    ///
+    /// They belong in this scope-less set rather than in a deep link because
+    /// nothing in them names a scope: `data.payload` carries the record
+    /// (`obligation_id`/`debt_id`) and, on the `due_*` pair, `source_type` +
+    /// `source_id` — and `source_type` is the obligation-source enum
+    /// (1 DEBT / 2 EXPENSE / 3 EXPENSE_BUNDLE, §14 shared table), not a pair or
+    /// a group. `DebtDetailView` is built as `(scope:debtId:)`, so a debt screen
+    /// cannot be opened from that alone. Activity is where the obligation list
+    /// is account-wide, so the row the reminder is about is on the screen the
+    /// tap lands on.
+    static let reminderEventTypes: Set<String> = [
+        "due_today",
+        "due_overdue",
+        "manual_reminder",
+    ]
+
+    /// Which family the push came from — it decides which refresh the client
+    /// posts, not where the tap goes (both land on Activity).
+    enum Kind: Hashable {
+        case receipt
+        case reminder
+    }
+
+    let kind: Kind
     let eventType: String
     let occurredAt: String?
+    /// The record a reminder is about (`obligation_id`, `debt_id` or
+    /// `source_id` out of `data.payload`), carried for the fingerprint alone.
+    ///
+    /// §0.0.17 is explicit that each reminder fires at most once and that the
+    /// client must not de-duplicate — but the transport still delivers every
+    /// alert twice (`content-available: 1`), which is what the fingerprint
+    /// window exists for. Two obligations falling due in the same 09:00 batch
+    /// share both `type` and `at`, so without the record id the second one
+    /// reads as the first one's echo and is dropped: the de-duplication §0.0.17
+    /// forbids, arrived at by accident.
+    let entityKey: String?
+
+    init(
+        kind: Kind = .receipt,
+        eventType: String,
+        occurredAt: String?,
+        entityKey: String? = nil
+    ) {
+        self.kind = kind
+        self.eventType = eventType
+        self.occurredAt = occurredAt
+        self.entityKey = entityKey
+    }
 
     /// Dual-delivery dedupe (`content-available:1` sends every alert twice);
     /// same job as `PushNotificationRoute.notificationFingerprint`.
     var fingerprint: String {
-        ["activity", eventType, occurredAt ?? ""].joined(separator: "|")
+        ["activity", eventType, occurredAt ?? "", entityKey ?? ""].joined(separator: "|")
     }
 }
 
@@ -203,13 +263,36 @@ enum ScopeContextResolver {
     /// scoped resolve returned nil.
     static func resolveActivityDestination(fromUserInfo userInfo: [AnyHashable: Any]) -> ActivityPushDestination? {
         let payload = notificationDataPayload(from: dictionaryValue(userInfo) ?? [:])
-        guard let type = stringValue(payload["type"]),
-              ActivityPushDestination.receiptEventTypes.contains(type) else {
+        guard let type = stringValue(payload["type"]) else { return nil }
+
+        if ActivityPushDestination.receiptEventTypes.contains(type) {
+            return ActivityPushDestination(
+                kind: .receipt,
+                eventType: type,
+                occurredAt: stringValue(payload["at"])
+            )
+        }
+
+        guard ActivityPushDestination.reminderEventTypes.contains(type) else {
             return nil
         }
+
+        // §0.0.17 puts the reminder's own identifiers one level deeper than
+        // every other push, inside `data.payload`. Only the record id is read,
+        // and only for the fingerprint: `title`, `amount_minor` and
+        // `currency_code` sit in the same object and are deliberately left
+        // there — §14.4 makes a push a refresh trigger and nothing more, and a
+        // sum read out of a payload is a sum nobody refetched.
+        let reminderPayload = dictionaryValue(payload["payload"]) ?? [:]
+        let recordId = intValue(reminderPayload["obligation_id"])
+            ?? intValue(reminderPayload["debt_id"])
+            ?? intValue(reminderPayload["source_id"])
+
         return ActivityPushDestination(
+            kind: .reminder,
             eventType: type,
-            occurredAt: stringValue(payload["at"])
+            occurredAt: stringValue(payload["at"]),
+            entityKey: recordId.map(String.init)
         )
     }
 

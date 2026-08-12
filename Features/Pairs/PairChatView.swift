@@ -323,7 +323,18 @@ struct PairChatView: View {
             if messagesModel.composerIsAvailable {
                 PairMessageComposer(
                     draft: $messageDraft,
-                    isBlocked: messagesModel.isBlockedByModeration,
+                    // Two sources, and the second one is the one that arrives in
+                    // time. `isBlockedByModeration` is only set by a refusal, so
+                    // on its own it paints a working composer to someone who
+                    // blocked this person themselves, and answers them with a
+                    // `.failed` bubble after they have typed and sent. The
+                    // viewer's own blocked set is loaded before any of that
+                    // (§13.8.1 requires the client to hold one, because
+                    // server-side masking has known holes) and `moderation` is
+                    // observed here, so the field is disabled from the first
+                    // frame that knows.
+                    isBlocked: messagesModel.isBlockedByModeration
+                        || moderation.isBlocked(counterpartyUserId),
                     onSend: {
                         let body = messageDraft
                         // The draft clears only when the write actually
@@ -950,8 +961,12 @@ struct PairChatView: View {
             fetchContent: { await viewModel.fetchPairDetails() },
             fetchTargetOptions: { await payViewModel.fetchTargetOptions(forceRefresh: true) }
         )
-        // §9: a message_received push lands here through the realtime refresh
-        // path, so the words reload with the money.
+        // §9: pull-to-refresh, re-entry and returning to the foreground reload
+        // the words with the money. This is NOT the push path — it never was,
+        // whatever the comment here used to claim: the realtime refresh runs
+        // through `PairDetailViewModel`, which owns no messages. A message push
+        // (§0.0.22's `entity_type: "message"`) is handled by the thread's own
+        // observer inside `PairMessagesModel`.
         await messagesModel.loadInitial(force: true)
         didCompleteInitialLoad = true
     }

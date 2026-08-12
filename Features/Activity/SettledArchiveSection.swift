@@ -11,21 +11,23 @@ extension AgreementRequest: Identifiable {
 /// crowding the open ledger.
 ///
 /// Backed by `GET /me/balances?state=settled` with `before_id` keyset paging
-/// (backend §9.2/§14). The honesty gate is `settled_at`'s PRESENCE: a server
-/// that predates the parameter ignores it and returns the same OPEN rows, and
-/// filing live money as settled would be the worst kind of lie — so rows
-/// without the marker are dropped, and when any were dropped the section says
-/// the list is not available yet instead of claiming emptiness. It says that in
-/// the reader's terms: what a deploy carries is our problem, not theirs, and a
-/// user who is told the backend is out of date has been handed a fact they can
-/// do nothing with.
+/// (backend §9.2/§14).
+///
+/// This section used to gate on `settled_at`'s PRESENCE — a pre-deploy guard
+/// against a server that ignored `state` and answered with the same OPEN rows,
+/// which would have filed live money as settled. The parameter is served now,
+/// and the gate has to go, because it discards exactly the rows the archive was
+/// extended to show: §0.0.6 closes a FORGIVEN obligation with `settled_at` still
+/// null, since no money moved, and §0.0.20 puts forgiven and voided obligations
+/// in this archive too — it answers "is this over?", not "how did it end?". So
+/// every row `state=settled` returns is rendered, and `settled_at` is a date to
+/// print when there is one rather than a membership test.
 ///
 /// Settled notebook entries (§4) merge in client-side, chip-marked, exactly as
 /// they do on the open surfaces.
 @MainActor
 final class SettledArchiveModel: ObservableObject {
     @Published private(set) var items: [MeBalanceItem] = []
-    @Published private(set) var droppedUnmarkedRows = false
     @Published private(set) var isLoading = false
     @Published private(set) var hasMore = false
     @Published private(set) var hasLoaded = false
@@ -64,7 +66,12 @@ final class SettledArchiveModel: ObservableObject {
                 let response: APIResponse<MeBalancesData> = try await apiClient.request(
                     .meBalances(type: direction, limit: pageSize, state: "settled")
                 )
-                adopt(rows: response.data.items, direction: direction, replacing: true)
+                adopt(
+                    rows: response.data.items,
+                    serverHasMore: response.data.hasMore,
+                    direction: direction,
+                    replacing: true
+                )
             }
             hasLoaded = true
         } catch {
@@ -89,7 +96,12 @@ final class SettledArchiveModel: ObservableObject {
                 let response: APIResponse<MeBalancesData> = try await apiClient.request(
                     .meBalances(type: direction, limit: pageSize, state: "settled", beforeId: cursor)
                 )
-                adopt(rows: response.data.items, direction: direction, replacing: false)
+                adopt(
+                    rows: response.data.items,
+                    serverHasMore: response.data.hasMore,
+                    direction: direction,
+                    replacing: false
+                )
             }
         } catch {
             adopt(failure: error)
@@ -107,23 +119,55 @@ final class SettledArchiveModel: ObservableObject {
         errorPayload = APIErrorPayload.from(error)
     }
 
-    private func adopt(rows: [MeBalanceItem], direction: BalanceType, replacing: Bool) {
+    private func adopt(
+        rows: [MeBalanceItem],
+        serverHasMore: Bool?,
+        direction: BalanceType,
+        replacing: Bool
+    ) {
         var directionRows = replacing ? [] : (rowsByDirection[direction] ?? [])
         let known = Set(directionRows.map(\.id))
         let fresh = rows.filter { !known.contains($0.id) }
         directionRows.append(contentsOf: fresh)
         rowsByDirection[direction] = directionRows
-        // A page at the cap suggests more; a server that ignores `before_id`
-        // repeats the same page — zero fresh rows — and the walk must end.
-        hasMoreByDirection[direction] = rows.count >= pageSize && (replacing || !fresh.isEmpty)
+        if let serverHasMore {
+            // §0.0.20's `has_more`. It is the only answer that is right at the
+            // boundary — a page landing exactly ON the cap is indistinguishable
+            // from a truncated one by row count — but a server that repeats the
+            // same page still has to stop the walk, so the no-fresh-rows guard
+            // survives underneath it.
+            hasMoreByDirection[direction] = serverHasMore && (replacing || !fresh.isEmpty)
+        } else {
+            // A page at the cap suggests more; a server that ignores `before_id`
+            // repeats the same page — zero fresh rows — and the walk must end.
+            hasMoreByDirection[direction] = rows.count >= pageSize && (replacing || !fresh.isEmpty)
+        }
         hasMore = hasMoreByDirection.values.contains(true)
 
-        // The honesty gate. Only rows the server itself filed as settled enter
-        // the archive.
+        // Every row the server filed under `state=settled` is shown. There is no
+        // `settled_at` filter here by design: a forgiven obligation closes with
+        // that field null (§0.0.6) and still belongs in this archive (§0.0.20), so
+        // filtering on it would drop precisely the rows this section was extended
+        // to list.
         let merged = (rowsByDirection[.receive] ?? []) + (rowsByDirection[.pay] ?? [])
-        let marked = merged.filter { $0.settledAt != nil }
-        droppedUnmarkedRows = marked.count < merged.count
-        items = marked.sorted { ($0.settledAt ?? "") > ($1.settledAt ?? "") }
+        items = merged.sorted { lhs, rhs in
+            let lhsDate = Self.archiveSortDate(for: lhs)
+            let rhsDate = Self.archiveSortDate(for: rhs)
+            if lhsDate != rhsDate { return lhsDate > rhsDate }
+            // Deterministic tail so equal (or equally undated) rows do not reorder
+            // between refreshes; the server itself orders each direction on this id.
+            return (lhs.obligationId ?? 0) > (rhs.obligationId ?? 0)
+        }
+    }
+
+    /// When this row stopped being live. `settled_at` where money moved, and the
+    /// row's own `created_at` otherwise — guaranteed present on every balance item
+    /// since §0.0.15, and the reason forgiven rows no longer collapse to the end
+    /// of the list as one undated clump.
+    private static func archiveSortDate(for item: MeBalanceItem) -> Date {
+        DateParser.parse(item.settledAt)
+            ?? DateParser.parse(item.createdAt)
+            ?? .distantPast
     }
 }
 
@@ -158,26 +202,16 @@ struct SettledArchiveSection: View {
                     serverError: model.errorPayload
                 )
             } else if mergedIsEmpty {
-                if model.droppedUnmarkedRows {
-                    // The server answered but without the settled_at contract:
-                    // the archive is not available yet, and saying "empty"
-                    // would be untrue. The copy stays on the reader's side of
-                    // that — their closed debts are safe, we simply cannot list
-                    // them here — and never names a release.
-                    AppEmptyState(
-                        systemImage: "archivebox",
-                        title: "settled_archive_unavailable_title".localized,
-                        subtitle: "settled_archive_unavailable_subtitle".localized
-                    )
-                    .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                } else {
-                    AppEmptyState(
-                        systemImage: "archivebox",
-                        title: "settled_archive_empty_title".localized,
-                        subtitle: "settled_archive_empty_subtitle".localized
-                    )
-                    .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                }
+                // Empty now means empty. The "not available yet" variant is gone
+                // with the `settled_at` gate that produced it: the server serves
+                // `state=settled`, so nothing arrives that this section has to
+                // refuse to show.
+                AppEmptyState(
+                    systemImage: "archivebox",
+                    title: "settled_archive_empty_title".localized,
+                    subtitle: "settled_archive_empty_subtitle".localized
+                )
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
                 // A failed or partial server fetch must not let notebook-only
                 // content pose as the complete archive.
@@ -234,6 +268,10 @@ private struct SettledArchiveRow: View {
         item.sourceTitle ?? item.title ?? "obligation_type_generic".localized
     }
 
+    /// Nil on a forgiven or voided row, and that is the honest answer: §0.0.6
+    /// leaves `settled_at` null when no money moved, so there is no settlement
+    /// date to print. The row keeps its title and figure and simply says nothing
+    /// about a date rather than borrowing one from another field.
     private var settledLabel: String? {
         guard let date = DateParser.parse(item.settledAt) else { return nil }
         return String(format: "settled_archive_on".localized, AppDateFormat.date(date))

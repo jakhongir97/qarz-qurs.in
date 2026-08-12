@@ -133,7 +133,8 @@ struct ObligationOverduePresentation: Equatable {
         case .english:
             return days == 1 ? "overdue_days_one" : "overdue_days_many"
 
-        case .uzbek:
+        // Uzbek has no count agreement in either script.
+        case .uzbek, .uzbekCyrillic:
             return "overdue_days_one"
         }
     }
@@ -899,6 +900,18 @@ struct DebtDetailSnapshot {
         }
 
         if debt.status == .settled || debt.status == .closed || debt.status == .rejected {
+            // §0.0.22: a mutually voided debt lands on `status: 4` CLOSED — the
+            // same status a settled-and-filed debt reaches — so the status alone
+            // cannot tell "we both agreed to cancel this" from "this was paid".
+            // The confirmed void request is the only thing on the payload that
+            // can, and without it the reader is told a cancelled money claim was
+            // satisfied.
+            if debt.voidRequest?.status == .confirmed {
+                return InformationalNote(
+                    message: "debt_inactive_voided".localized,
+                    systemImage: "arrow.uturn.backward.circle"
+                )
+            }
             return InformationalNote(
                 message: "debt_inactive".localized,
                 systemImage: "checkmark.circle.fill"
@@ -910,52 +923,40 @@ struct DebtDetailSnapshot {
 }
 
 
-// MARK: - Phase-2 route availability
+// MARK: - Phase-2 route availability (retired)
 
-/// The 404 verdict on a Phase-2 debt route, remembered past the launch that
-/// earned it.
+/// Erases the persisted "this route is missing" verdicts an earlier build wrote.
 ///
-/// Neither center below has a list route to probe, so the only way either can
-/// learn that its endpoint is absent is to call it — and the latch it then sets
-/// is `@Published` state on a singleton that dies with the process. Every cold
-/// launch therefore redrew a control that cannot work, and the user paid for the
-/// discovery again; against the current deploy, where `/debts/{id}/remind` and
-/// the three `void-*` routes exist on no branch, that is once per launch
-/// forever.
+/// Until build 51 a 404 from `/debts/{id}/remind` or the three `void-*` routes
+/// latched the whole feature off for seven days ACROSS LAUNCHES, keyed per API
+/// host. That was a workaround for a deploy on which those routes existed on no
+/// branch, and §0.0.22 has revoked its premise twice over: all four routes are
+/// live (probed on dev and prod 2026-08-13 — every one answers 401, not 404),
+/// and the refusals moved off 404 entirely. A non-party now gets 403; a
+/// non-creditor asking to remind gets 403 `obligation.only_creditor_allowed`; a
+/// wrong-state debt gets 409 `debt.invalid_state`. A 404 from these routes can
+/// therefore only mean the DEBT is gone, which is a fact about one record and
+/// must never take the feature down app-wide.
 ///
-/// Written per API host, because a build pointed at dev must not inherit
-/// production's answer, and expired rather than permanent: the latch says the
-/// route is missing YET. The backend that ships these routes will not ship a new
-/// app build alongside it, and a verdict with no way back would keep the feature
-/// dark on a server that has it. A successful call clears the verdict outright.
-enum DebtRouteAvailabilityMemory {
-    enum Route: String {
-        case remind
-        case void
-    }
+/// The verdict was also self-sealing: the only thing that cleared it was a
+/// successful call, and while it held the button was hidden, so nothing could
+/// tap. An install that latched before the deploy would have stayed dark for a
+/// week after the routes went live. The stored stamps survive the app update, so
+/// the removal has to reach back and delete them rather than merely stop writing
+/// new ones.
+enum DebtRouteAvailabilityCleanup {
+    private static let keyPrefix = "debt.route_missing_since."
+    private static let doneKey = "debt.route_missing_since.purged"
 
-    /// Long enough that nobody re-earns a dead tap every morning, short enough
-    /// that a deploy is picked up within the week.
-    static let verdictLifetime: TimeInterval = 7 * 24 * 60 * 60
-
-    private static var storage: UserDefaults { .standard }
-
-    private static func key(for route: Route) -> String {
-        "debt.route_missing_since.\(route.rawValue).\(APIEndpoints.baseURL)"
-    }
-
-    static func isMissing(_ route: Route, now: Date = Date()) -> Bool {
-        let stamp = storage.double(forKey: key(for: route))
-        guard stamp > 0 else { return false }
-        return now.timeIntervalSince(Date(timeIntervalSince1970: stamp)) < verdictLifetime
-    }
-
-    static func recordMissing(_ route: Route, now: Date = Date()) {
-        storage.set(now.timeIntervalSince1970, forKey: key(for: route))
-    }
-
-    static func recordPresent(_ route: Route) {
-        storage.removeObject(forKey: key(for: route))
+    /// Idempotent and cheap; called from both centers' inits so it runs on the
+    /// first debt screen of the first launch of this build, whichever center the
+    /// user reaches first.
+    static func purgeLegacyVerdicts(storage: UserDefaults = .standard) {
+        guard !storage.bool(forKey: doneKey) else { return }
+        for key in storage.dictionaryRepresentation().keys where key.hasPrefix(keyPrefix) {
+            storage.removeObject(forKey: key)
+        }
+        storage.set(true, forKey: doneKey)
     }
 }
 
@@ -968,10 +969,9 @@ enum DebtRouteAvailabilityMemory {
 /// App-wide rather than per-screen so the cooldown survives navigation: a 429's
 /// `retry_after` is remembered per debt and rendered as a plain sentence
 /// ("possible again tomorrow"), never as an error — the throttle IS the
-/// feature working. A 404 marks the whole feature unavailable (the pre-deploy
-/// server), hiding the button everywhere and staying hidden across launches for
-/// as long as `DebtRouteAvailabilityMemory` holds the verdict — silently, since
-/// a route that is not there refused nothing.
+/// feature working. Every other refusal is a sentence about THIS debt; nothing
+/// here takes the feature down, because §0.0.22 leaves the route no "does not
+/// exist" answer to give.
 @MainActor
 final class DebtRemindCenter: ObservableObject {
     static let shared = DebtRemindCenter()
@@ -980,15 +980,8 @@ final class DebtRemindCenter: ObservableObject {
         case sent
         case coolingDown(until: Date)
         case failed(message: String)
-        /// The route is not on this server. The control withdraws itself and the
-        /// caller says NOTHING: a refusal sentence here blames the user's tap for
-        /// a build/deploy mismatch, and the sentence the 404 actually resolves to
-        /// ("This item is no longer available") asserts the debt they are looking
-        /// at is gone, which is false.
-        case unavailable
     }
 
-    @Published private(set) var isUnavailable: Bool
     @Published private(set) var retryAtByDebtId: [Int: Date] = [:]
     @Published private(set) var inFlightDebtId: Int?
 
@@ -998,9 +991,7 @@ final class DebtRemindCenter: ObservableObject {
 
     init(apiClient: APIClient = .shared) {
         self.apiClient = apiClient
-        // The verdict this install already reached about this host, so the dead
-        // button is not redrawn once per cold launch.
-        self.isUnavailable = DebtRouteAvailabilityMemory.isMissing(.remind)
+        DebtRouteAvailabilityCleanup.purgeLegacyVerdicts()
     }
 
     func cooldownEnd(debtId: Int, now: Date = Date()) -> Date? {
@@ -1017,9 +1008,6 @@ final class DebtRemindCenter: ObservableObject {
 
         do {
             try await apiClient.requestVoid(.remindDebt(debtId: debtId), method: "POST")
-            // The route answered, so a remembered "missing" verdict is stale —
-            // the deploy that ships it must be able to re-arm the button.
-            DebtRouteAvailabilityMemory.recordPresent(.remind)
             // Sent: the server's own throttle now holds for 24h; mirror it so
             // the button tells the truth without a second round trip.
             let until = Date().addingTimeInterval(Self.fallbackCooldown)
@@ -1030,22 +1018,35 @@ final class DebtRemindCenter: ObservableObject {
                 return .failed(message: ErrorMessageResolver.visibleMessage(for: error)
                     ?? ErrorMessageResolver.fallbackMessage)
             }
-            // Keyed off the STATUS, never off the absence of a code: production
-            // renders its 404 with `code: resource_not_found`, which maps to "This
-            // item is no longer available. Refresh to see the latest." — a false
-            // statement about a live obligation on the screen that reports it.
-            if payload.status == 404 {
-                isUnavailable = true
-                DebtRouteAvailabilityMemory.recordMissing(.remind)
-                return .unavailable
-            }
             if payload.code == "reminder.too_soon" || payload.status == 429 {
-                let until = Date().addingTimeInterval(
-                    payload.retryAfter.map(TimeInterval.init) ?? Self.fallbackCooldown
-                )
+                // A zero window is treated as no window at all. §0.0.22 fixed a
+                // `retry_after` that always read 0; an install that meets an
+                // older deploy would otherwise set `until` to right now, and
+                // `cooldownEnd` (which requires `until > now`) would report no
+                // cooldown at all — the one state a 429 rules out.
+                let window = payload.retryAfter.map(TimeInterval.init).flatMap { $0 > 0 ? $0 : nil }
+                let until = Date().addingTimeInterval(window ?? Self.fallbackCooldown)
                 retryAtByDebtId[debtId] = until
                 return .coolingDown(until: until)
             }
+            // §0.0.22 gave remind two refusals whose shared-table sentences were
+            // written for other actions, so they are re-worded HERE and the
+            // table entries left alone for the callers they were written for:
+            // `obligation.only_creditor_allowed` reads "…can write this off"
+            // (§0.0.6 Forgive) and `debt.invalid_state` is folded in with
+            // `error_code_already_finalized`, which is wrong for a draft or an
+            // already-settled debt. Both are race-window answers — the button is
+            // creditor-and-status gated — but a race deserves a true sentence.
+            if payload.code == "obligation.only_creditor_allowed" {
+                return .failed(message: "error_code_remind_only_creditor".localized)
+            }
+            if payload.code == "debt.invalid_state" {
+                return .failed(message: "error_code_remind_invalid_state".localized)
+            }
+            // A 404 no longer means "this server has no such route" (§0.0.22
+            // moved every not-allowed case to 403/409), so it can only mean the
+            // debt itself is gone — and production's `code: resource_not_found`
+            // resolves to exactly that sentence rather than being swallowed.
             return .failed(message: ErrorMessageResolver.visibleMessage(for: error)
                 ?? ErrorMessageResolver.fallbackMessage)
         }
@@ -1053,9 +1054,6 @@ final class DebtRemindCenter: ObservableObject {
 
     func reset() {
         retryAtByDebtId = [:]
-        // Sign-out clears what belongs to the USER. Whether the route exists
-        // belongs to the SERVER, so the verdict is re-read rather than dropped.
-        isUnavailable = DebtRouteAvailabilityMemory.isMissing(.remind)
         inFlightDebtId = nil
     }
 }
@@ -1065,24 +1063,18 @@ final class DebtRemindCenter: ObservableObject {
 
 /// The two-sided cancel's client half (backend §9.1). One party asks; the
 /// counterparty confirms or declines; a live obligation never mutates in place.
-/// Availability follows the DebtRemindCenter pattern: a 404 latches the feature
-/// off — for this launch and, through `DebtRouteAvailabilityMemory`, the next
-/// ones — so the pre-deploy server shows no dead buttons and charges nobody an
-/// error alert for tapping one.
+/// Every refusal is a sentence about ONE debt, rendered inline where the action
+/// was tapped: §0.0.22 leaves these three routes no "does not exist" answer, so
+/// nothing they return can be read as the feature being absent.
 @MainActor
 final class DebtVoidCenter: ObservableObject {
     static let shared = DebtVoidCenter()
 
-    /// What a void action did. A bare `Bool` could not tell "the server refused"
-    /// from "the route is absent", so the caller buzzed an error haptic and
-    /// raised an alert for a control that was merely withdrawing itself.
     enum Outcome {
         case succeeded
         case failed
-        case unavailable
     }
 
-    @Published private(set) var isUnavailable: Bool
     @Published private(set) var inFlightDebtId: Int?
     /// Keyed by debt, because this object is app-wide and its state outlives the
     /// screen that produced it. One shared string meant debt #1's refusal
@@ -1109,7 +1101,7 @@ final class DebtVoidCenter: ObservableObject {
 
     init(apiClient: APIClient = .shared) {
         self.apiClient = apiClient
-        self.isUnavailable = DebtRouteAvailabilityMemory.isMissing(.void)
+        DebtRouteAvailabilityCleanup.purgeLegacyVerdicts()
         self.correctedDebtIds = UserDefaults.standard
             .array(forKey: Self.correctionMemoryKey) as? [Int] ?? []
     }
@@ -1164,7 +1156,6 @@ final class DebtVoidCenter: ObservableObject {
     }
 
     func reset() {
-        isUnavailable = DebtRouteAvailabilityMemory.isMissing(.void)
         inFlightDebtId = nil
         errorByDebtId = [:]
         // Debt ids are the SERVER's numbering: whoever signs in next must not
@@ -1181,21 +1172,16 @@ final class DebtVoidCenter: ObservableObject {
 
         do {
             try await apiClient.requestVoid(endpoint, method: "POST")
-            DebtRouteAvailabilityMemory.recordPresent(.void)
             return .succeeded
         } catch {
-            // A missing route is not a refusal: leave the card silent, latch the
-            // feature off, and let the buttons withdraw. Production's 404 carries
-            // `code: resource_not_found`, which would otherwise tell the reader
-            // this debt no longer exists.
-            if case APIError.serverError(let payload) = error, payload.status == 404 {
-                isUnavailable = true
-                DebtRouteAvailabilityMemory.recordMissing(.void)
-                return .unavailable
-            }
-            // 409 debt.void_already_requested and 409 debt.not_voidable resolve
-            // to their own sentences through the standard mapping and render
-            // inline where the action was tapped.
+            // Every status resolves the same way now. 409 debt.void_already_requested,
+            // 409 debt.not_voidable and §0.0.22's 409 debt.obligations_locked_by_payments
+            // (mapped to `error_code_obligations_locked_by_payments`) reach their own
+            // sentences through the standard mapping; 403 covers the non-party; and a
+            // 404, which under §0.0.22 can only mean this debt is gone, arrives with
+            // production's `code: resource_not_found` and resolves to "This item is no
+            // longer available" (Core/ErrorMessageResolver.swift:474-489) — which used
+            // to be the reason the 404 was intercepted, and is now simply true.
             errorByDebtId[debtId] = ErrorMessageResolver.visibleMessage(for: error)
                 ?? ErrorMessageResolver.fallbackMessage
             return .failed

@@ -85,6 +85,17 @@ struct DebtVoidRequest: Codable, Hashable {
     let requestedBy: Int?
     private let statusRaw: Int?
     let createdAt: String?
+    /// Everyone who has already agreed. §0.0.20: "asking already counts as the
+    /// requester's own yes, and a group debt needs **every** party", so on a
+    /// group debt the request stays PENDING through every intermediate agreement
+    /// and `requested_by` alone cannot say whether THIS reader has answered.
+    /// Without it a party who confirmed was handed the Confirm/Decline card
+    /// again on every refresh, for a decision they had already made.
+    ///
+    /// Defaults to empty rather than nil: a server that omits the key tells us
+    /// nothing about who agreed, and "nobody yet" is the reading that keeps the
+    /// card on screen — the safe side, since a second confirm is a no-op.
+    let confirmedBy: [Int]
 
     var status: Status? {
         statusRaw.flatMap(Status.init(rawValue:))
@@ -95,6 +106,7 @@ struct DebtVoidRequest: Codable, Hashable {
         case requestedBy = "requested_by"
         case statusRaw = "status"
         case createdAt = "created_at"
+        case confirmedBy = "confirmed_by"
     }
 
     init(from decoder: Decoder) throws {
@@ -103,13 +115,55 @@ struct DebtVoidRequest: Codable, Hashable {
         requestedBy = try? container.decodeIfPresent(Int.self, forKey: .requestedBy)
         statusRaw = try? container.decodeIfPresent(Int.self, forKey: .statusRaw)
         createdAt = try? container.decodeIfPresent(String.self, forKey: .createdAt)
+        confirmedBy = ((try? container.decodeIfPresent([Int].self, forKey: .confirmedBy)) ?? nil) ?? []
     }
 
-    init(id: Int?, requestedBy: Int?, status: Status?, createdAt: String? = nil) {
+    init(id: Int?, requestedBy: Int?, status: Status?, createdAt: String? = nil, confirmedBy: [Int] = []) {
         self.id = id
         self.requestedBy = requestedBy
         self.statusRaw = status?.rawValue
         self.createdAt = createdAt
+        self.confirmedBy = confirmedBy
+    }
+}
+
+/// §0.0.21 / §13: an attestation line on a debt — somebody who saw the two
+/// parties agree.
+///
+/// Not a party and not a user. A witness receives NOTHING: no SMS, no account,
+/// no notification, and `phone` is never dialled by anything. It is one more
+/// line of the signed text, which is why the form has to say so — a name-plus-
+/// phone form that says nothing else reads exactly like an invitation.
+///
+/// The array lives INSIDE the hashed content, so a debt with witnesses hashes
+/// differently from the same debt without: they can only be named at create and
+/// are immutable once the acceptance document is signed. Nothing in this client
+/// may offer to edit them afterwards.
+struct DebtWitness: Codable, Hashable {
+    /// Required, `max:120` server-side.
+    let name: String
+    /// Optional per §13, and never used to reach them.
+    let phone: String?
+
+    /// The hard ceiling from §0.0.21. Enforced on the client as well as the
+    /// server because exceeding it 422s a finished form.
+    static let maxCount = 2
+    /// `max:120`, counted the way Laravel's `max:` counts (see `ComposerTextClamp`).
+    static let nameLimit = 120
+
+    init(name: String, phone: String? = nil) {
+        self.name = name
+        self.phone = phone
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, phone
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = ((try? container.decodeIfPresent(String.self, forKey: .name)) ?? nil) ?? ""
+        phone = ((try? container.decodeIfPresent(String.self, forKey: .phone)) ?? nil)
     }
 }
 
@@ -192,11 +246,18 @@ struct Debt: Codable, Identifiable, Hashable {
     let obligations: [ObligationSnapshot]?
     /// `masked_fields[]` (handoff §13.8). Nil when the server states none.
     let maskedFields: Set<String>?
+    /// §0.0.21: the attestation lines named at create and echoed back here. Nil
+    /// on a server that predates the feature; empty on a debt created without
+    /// any. Deliberately NOT masked with `title`/`note` — a witness name is not
+    /// the debt author's authored content, and the server's masking list
+    /// (`maskPayload(..., ['title', 'note'])`) does not include it.
+    let witnesses: [DebtWitness]?
 
     var groupId: Int { scopeId }
 
     enum CodingKeys: String, CodingKey {
         case id, title, note, period, status, mode, participants, obligations, overdue, direction
+        case witnesses
         case acceptanceDocument = "acceptance_document"
         case legalizationRequested = "legalization_requested"
         case contentHidden = "content_hidden"
@@ -222,6 +283,7 @@ struct Debt: Codable, Identifiable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
         voidRequest = (try? container.decodeIfPresent(DebtVoidRequest.self, forKey: .voidRequest)) ?? nil
+        witnesses = (try? container.decodeIfPresent([DebtWitness].self, forKey: .witnesses)) ?? nil
         // Lenient: a scope type this build does not know must cost the field,
         // not the whole row (handoff §19.1).
         scopeType = try? container.decodeIfPresent(ScopeType.self, forKey: .scopeType)

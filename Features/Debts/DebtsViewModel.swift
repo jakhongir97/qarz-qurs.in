@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Swift
 
@@ -28,12 +29,34 @@ class DebtsViewModel: ObservableObject {
 
     let scope: ScopeContext
     private let apiClient: APIClient
+    /// The same persisted key-per-intent store the cash-loan commands, the
+    /// notebook and the receipts use. §0.0.18 made `Idempotency-Key` optional on
+    /// the four create routes with exactly the ledger's rules, so this is the
+    /// same mechanism, not a second one.
+    private let idempotencyStore: CashLoanIdempotencyStore
     private let pageSize = 40
     private let maxPages = 20
 
-    init(scope: ScopeContext, apiClient: APIClient = .shared) {
+    /// Names the create the user is *making*, as opposed to the HTTP attempt
+    /// that carries it. Minted on the first attempt and released only once the
+    /// create has definitively resolved, so every retry of one debt replays a
+    /// single write while a deliberately identical second debt — the same
+    /// person, the same amount, twice, which is a real thing — becomes its own
+    /// intent and is recorded twice.
+    ///
+    /// The window this closes is not theoretical: §0.0.2 creates with
+    /// `finalize: true`, so a create that landed just before the socket died is
+    /// already a signed obligation, and the composer leaves Create live.
+    private var pendingCreateToken: String?
+
+    init(
+        scope: ScopeContext,
+        apiClient: APIClient = .shared,
+        idempotencyStore: CashLoanIdempotencyStore = .shared
+    ) {
         self.scope = scope
         self.apiClient = apiClient
+        self.idempotencyStore = idempotencyStore
     }
 
     /// Drops the current failure once a screen has taken ownership of it — the
@@ -98,6 +121,13 @@ class DebtsViewModel: ObservableObject {
     /// (`CreateGroupDebtDraft.mode`/`.splitType`, CreateDebtSupport.swift:10-11) —
     /// so a call site that omitted them silently recorded the reversing mode. Both
     /// live call sites already state the values; the type system now requires it.
+    ///
+    /// - Parameter formToken: identifies the composer instance the debt was
+    ///   typed into, the way `LedgerEntryFormView.formToken` does, so two
+    ///   deliberately identical debts typed in two sheets are two intents. When
+    ///   the composer does not supply one this view model's own token stands in,
+    ///   which covers every retry — the sheet stays up until the create resolves
+    ///   — but not a sheet dismissed mid-failure and re-typed from scratch.
     func createDebt(
         title: String,
         amount: String,
@@ -109,7 +139,12 @@ class DebtsViewModel: ObservableObject {
         note: String? = nil,
         currencyCode: String = "UZS",
         period: String? = nil,
-        dueDate: String? = nil
+        dueDate: String? = nil,
+        /// §0.0.21, max 2. Inside the HASHED content, so they can only be named
+        /// at create: a debt with witnesses hashes differently from the same
+        /// debt without, and nothing after the signature can add them.
+        witnesses: [DebtWitness] = [],
+        formToken: String? = nil
     ) async -> Bool {
         // Cleared before the local guards, not just before the request: a local
         // refusal ("this scope has no group") must not leave the previous
@@ -133,7 +168,8 @@ class DebtsViewModel: ObservableObject {
             customAmountsByLenderId: customAmountsByLenderId,
             currencyCode: currencyCode,
             period: period,
-            dueDate: dueDate
+            dueDate: dueDate,
+            witnesses: witnesses
         ) {
         case .success(let resolvedInput):
             input = resolvedInput
@@ -144,14 +180,16 @@ class DebtsViewModel: ObservableObject {
         }
 
         isLoading = true
+        let request = DebtCreationSupport.buildGroupRequest(from: input, note: note)
+        let intent = createIntent(route: "group|\(groupId)", body: request, formToken: formToken)
         do {
-            let request = DebtCreationSupport.buildGroupRequest(from: input, note: note)
-
             let response: APIResponse<Debt> = try await apiClient.request(
                 .createDebt(groupId: groupId),
                 method: "POST",
-                body: request
+                body: request,
+                headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
             )
+            resolveCreateIntent(intent)
             draftAmountFallbackByDebtId[response.data.id] = input.amountMinor
             debts.removeAll { $0.id == response.data.id }
             debts.insert(response.data, at: 0)
@@ -160,8 +198,10 @@ class DebtsViewModel: ObservableObject {
         } catch {
             isLoading = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
-            errorPayload = APIErrorPayload.from(error)
+            let payload = APIErrorPayload.from(error)
+            errorPayload = payload
             objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
+            if Self.isTerminalRefusal(payload) { resolveCreateIntent(intent) }
             return false
         }
     }
@@ -177,7 +217,12 @@ class DebtsViewModel: ObservableObject {
         note: String? = nil,
         currencyCode: String = "UZS",
         period: String? = nil,
-        dueDate: String? = nil
+        dueDate: String? = nil,
+        /// §0.0.21, max 2 — see `createDebt`. Pair and group take the same array.
+        witnesses: [DebtWitness] = [],
+        // See `createDebt`: the composer's own token when it has one, this view
+        // model's otherwise.
+        formToken: String? = nil
     ) async -> Bool {
         objectionableFields = []
 
@@ -195,7 +240,8 @@ class DebtsViewModel: ObservableObject {
             mode: mode,
             currencyCode: currencyCode,
             period: period,
-            dueDate: dueDate
+            dueDate: dueDate,
+            witnesses: witnesses
         ) {
         case .success(let resolvedInput):
             input = resolvedInput
@@ -207,13 +253,16 @@ class DebtsViewModel: ObservableObject {
 
         isLoading = true
 
+        let request = DebtCreationSupport.buildPairRequest(from: input, note: note)
+        let intent = createIntent(route: "pair|\(pairId)", body: request, formToken: formToken)
         do {
-            let request = DebtCreationSupport.buildPairRequest(from: input, note: note)
             let response: APIResponse<Debt> = try await apiClient.request(
                 .createPairDebt(pairId: pairId),
                 method: "POST",
-                body: request
+                body: request,
+                headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
             )
+            resolveCreateIntent(intent)
             draftAmountFallbackByDebtId[response.data.id] = input.amountMinor
             debts.removeAll { $0.id == response.data.id }
             debts.insert(response.data, at: 0)
@@ -222,10 +271,80 @@ class DebtsViewModel: ObservableObject {
         } catch {
             isLoading = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
-            errorPayload = APIErrorPayload.from(error)
+            let payload = APIErrorPayload.from(error)
+            errorPayload = payload
             objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
+            if Self.isTerminalRefusal(payload) { resolveCreateIntent(intent) }
             return false
         }
+    }
+
+    // MARK: - Create idempotency (§0.0.18)
+
+    /// The intent string the `Idempotency-Key` is minted against.
+    ///
+    /// Two halves, and both are load-bearing. The form token says *which create*
+    /// this is, so a second identical debt is not swallowed as a replay of the
+    /// first. The body fingerprint says *what was asked for*: §0.0.18 replays a
+    /// key only against the same body and answers `409
+    /// debt.idempotency_key_reused` otherwise, so an edited draft has to arrive
+    /// under a different key or the edit could never be sent at all. The scope
+    /// is in the string because the key is per-user GLOBAL — the group id lives
+    /// in the path, not in the body, so without it the same title and amount in
+    /// two groups would fingerprint identically.
+    private func createIntent(route: String, body: Encodable, formToken: String?) -> String {
+        let token: String
+        if let formToken {
+            token = formToken
+        } else if let pendingCreateToken {
+            token = pendingCreateToken
+        } else {
+            token = UUID().uuidString
+            pendingCreateToken = token
+        }
+        return ["debt-create", "v1", route, token, Self.bodyFingerprint(body)].joined(separator: "|")
+    }
+
+    /// Spends the key and the form token together: the create has resolved, so
+    /// the next one — even for the same person and the same amount — must be a
+    /// new intent rather than a replay of this one.
+    private func resolveCreateIntent(_ intent: String) {
+        idempotencyStore.clear(for: intent)
+        pendingCreateToken = nil
+    }
+
+    /// A refusal that retrying cannot fix spends the key; a timeout, a 429 or a
+    /// 5xx keeps it, so the next tap replays a write that may already have
+    /// landed instead of signing a second obligation. Same rule as
+    /// `LedgerStore.isTerminalRefusal` — 409 covers
+    /// `debt.idempotency_key_reused`, which must release the key or the client
+    /// would refuse itself forever.
+    private static func isTerminalRefusal(_ payload: APIErrorPayload?) -> Bool {
+        guard let payload else { return false }
+        switch payload.status {
+        case 403, 404, 409, 422:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Hashed rather than stored whole: the intent is persisted in UserDefaults,
+    /// and a debt body carries the title and the note the user typed. Eight
+    /// bytes of SHA-256, the same digest length `AttachmentsSection` keys a
+    /// photo upload on.
+    private static func bodyFingerprint(_ body: Encodable) -> String {
+        let encoder = JSONEncoder()
+        // Dictionary order is not stable between encodes, and an unstable
+        // fingerprint would mint a fresh key on every retry — the exact failure
+        // this whole mechanism exists to prevent.
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(body) else {
+            // Unencodable bodies never reach the wire either, so this value is
+            // only ever a placeholder in an intent that is about to fail.
+            return "unencodable"
+        }
+        return SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     func fallbackAmount(for debtId: Int) -> Int? {

@@ -43,6 +43,12 @@ struct PersonalLedgerEntry: Codable, Identifiable, Hashable {
     private let statusRaw: Int?
     let createdAt: String?
     let updatedAt: String?
+    /// The token that survives a lost 201 (§0.0.23). Minted on this phone for
+    /// every locally-written row and echoed back verbatim on the server's copy,
+    /// so a row whose upload succeeded while the response never arrived is
+    /// recognised on the next launch instead of posted a second time. Nil on
+    /// anything the server authored on its own.
+    let clientRef: String?
 
     var direction: LedgerDirection? {
         directionRaw.flatMap(LedgerDirection.init(rawValue:))
@@ -76,6 +82,7 @@ struct PersonalLedgerEntry: Codable, Identifiable, Hashable {
         case statusRaw = "status"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+        case clientRef = "client_ref"
     }
 
     init(from decoder: Decoder) throws {
@@ -92,6 +99,7 @@ struct PersonalLedgerEntry: Codable, Identifiable, Hashable {
         statusRaw = try? container.decodeIfPresent(Int.self, forKey: .statusRaw)
         createdAt = try? container.decodeIfPresent(String.self, forKey: .createdAt)
         updatedAt = try? container.decodeIfPresent(String.self, forKey: .updatedAt)
+        clientRef = try? container.decodeIfPresent(String.self, forKey: .clientRef)
     }
 
     init(
@@ -106,7 +114,11 @@ struct PersonalLedgerEntry: Codable, Identifiable, Hashable {
         note: String? = nil,
         status: Status? = .unconfirmed,
         createdAt: String? = nil,
-        updatedAt: String? = nil
+        updatedAt: String? = nil,
+        // Last, and defaulted: `LocalLedgerNotebook` and the fixtures call this
+        // initializer positionally, and a new parameter anywhere earlier would
+        // break every one of them for a field only the migration path fills.
+        clientRef: String? = nil
     ) {
         self.id = id
         self.counterpartyName = counterpartyName
@@ -120,6 +132,7 @@ struct PersonalLedgerEntry: Codable, Identifiable, Hashable {
         self.statusRaw = status?.rawValue
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.clientRef = clientRef
     }
 }
 
@@ -151,6 +164,16 @@ struct PersonalLedgerEntriesPage: Decodable {
 /// Body of `POST /me/ledger-entries` (spec §3.2). Amounts are integer minor
 /// units on this contract — the §1.8 rule for every NEW route; never the major
 /// decimal string `POST /pay` grandfathers.
+///
+/// Two shapes, two initializers, and that is the whole enforcement mechanism for
+/// §0.0.23. `init(counterpartyName:…)` is the live create and cannot name the
+/// four migration fields at all; `init(migrating:)` is the replay of a row that
+/// was written on this phone and fills them together. The server accepts
+/// `settled_minor` and `status` ONLY alongside `client_created_at` (§0.0.23 —
+/// without it they are silently ignored), so binding them to one construction
+/// site is what makes it impossible for a live create to post itself
+/// pre-settled. Nil optionals are dropped by the synthesized encoder, so no
+/// hand-written `encode(to:)` is needed to keep them off a live body.
 struct CreateLedgerEntryRequest: Encodable {
     let counterpartyName: String
     let counterpartyPhone: String?
@@ -159,6 +182,14 @@ struct CreateLedgerEntryRequest: Encodable {
     let currency: String
     let dueDate: String?
     let note: String?
+    /// ISO-8601. Becomes the row's `created_at`, so a note written in May does
+    /// not resurface as today (§0.0.23).
+    let clientCreatedAt: String?
+    /// Opaque, ≤64 chars, echoed back on the entry.
+    let clientRef: String?
+    let settledMinor: Int?
+    /// 1, 4 or 5 only — the three states a locally-held row can be in.
+    let status: Int?
 
     enum CodingKeys: String, CodingKey {
         case counterpartyName = "counterparty_name"
@@ -168,6 +199,72 @@ struct CreateLedgerEntryRequest: Encodable {
         case currency
         case dueDate = "due_date"
         case note
+        case clientCreatedAt = "client_created_at"
+        case clientRef = "client_ref"
+        case settledMinor = "settled_minor"
+        case status
+    }
+
+    /// A create the user is making right now.
+    init(
+        counterpartyName: String,
+        counterpartyPhone: String?,
+        direction: Int,
+        amountMinor: Int,
+        currency: String,
+        dueDate: String?,
+        note: String?
+    ) {
+        self.counterpartyName = counterpartyName
+        self.counterpartyPhone = counterpartyPhone
+        self.direction = direction
+        self.amountMinor = amountMinor
+        self.currency = currency
+        self.dueDate = dueDate
+        self.note = note
+        self.clientCreatedAt = nil
+        self.clientRef = nil
+        self.settledMinor = nil
+        self.status = nil
+    }
+
+    /// The §0.0.23 replay of one on-device row, settled state and original date
+    /// included, in a single call instead of three.
+    ///
+    /// Failable rather than lenient: a row missing the name, the amount or its
+    /// own `created_at` cannot be replayed faithfully, and the honest outcome is
+    /// to leave it on the phone — where it still renders and still works —
+    /// rather than to upload a distorted copy that the user can never correct
+    /// back. `created_at` is also the field that licenses `settled_minor` and
+    /// `status`, so its absence disqualifies the whole row, not just the date.
+    init?(migrating entry: PersonalLedgerEntry) {
+        guard let counterpartyName = entry.counterpartyName, !counterpartyName.isEmpty,
+              let amountMinor = entry.amountMinor, amountMinor > 0,
+              let clientCreatedAt = entry.createdAt, !clientCreatedAt.isEmpty else {
+            return nil
+        }
+        self.counterpartyName = counterpartyName
+        self.counterpartyPhone = entry.counterpartyPhone
+        self.direction = (entry.direction ?? .theyOweMe).rawValue
+        self.amountMinor = amountMinor
+        self.currency = entry.currency ?? "UZS"
+        self.dueDate = entry.dueDate
+        self.note = entry.note
+        self.clientCreatedAt = clientCreatedAt
+        self.clientRef = entry.clientRef.map { String($0.prefix(64)) }
+        // Clamped to the amount because that is the server's own bound
+        // (`settled_minor` ≤ `amount_minor`); a file hand-edited or written by
+        // an older build must not turn a replay into a 422 the user cannot see.
+        self.settledMinor = min(max(entry.settledMinor ?? 0, 0), amountMinor)
+        switch entry.status {
+        case .unconfirmed, .settled, .void:
+            self.status = entry.status?.rawValue
+        default:
+            // 2 CLAIM_PENDING and 3 CONVERTED are not accepted here and cannot
+            // occur on a row this phone authored. Omitting the key lets the
+            // server apply its own default rather than refusing the row.
+            self.status = nil
+        }
     }
 }
 

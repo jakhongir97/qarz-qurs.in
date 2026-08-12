@@ -227,10 +227,17 @@ struct APIEndpoints {
         case voidLedgerEntry(id: Int)
         /// Received-cash receipts (backend spec §4) — the creditor records that
         /// cash arrived; the payer confirms or disputes. `identityVerified`
-        /// tier: this touches real obligations.
+        /// tier: these touch real obligations.
         case receipts
         case receiptsPreview
+        /// The receipt list, and the one receipts route that is NOT verified:
+        /// §0.0.19's route table has it **phone-only**, mounted outside
+        /// `identity.verified` like `meLedgerEntries` above. Reading is
+        /// party-scoped and never tier-gated — somebody who owes money can see
+        /// the receipt for it before MyID, and only recording, confirming and
+        /// disputing sit behind the gate. Keyset pagination, both roles.
         case meReceipts(limit: Int? = nil, beforeId: Int? = nil)
+        /// Back on the `identityVerified` tier with the two POSTs above.
         case confirmReceipt(id: Int)
         case disputeReceipt(id: Int)
         /// `POST /debts/{debt}/remind` (backend spec §5.2) — creditor nudges

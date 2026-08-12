@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Swift
 
@@ -32,12 +33,29 @@ class ExpensesViewModel: ObservableObject {
 
     let scope: ScopeContext
     private let apiClient: APIClient
+    /// The same persisted key-per-intent store the cash-loan commands, the
+    /// notebook and the receipts use. §0.0.18 gave the two expense create routes
+    /// the ledger's idempotency rules verbatim, so this is that mechanism rather
+    /// than a second one.
+    private let idempotencyStore: CashLoanIdempotencyStore
     private let pageSize = 40
     private let maxPages = 20
 
-    init(scope: ScopeContext, apiClient: APIClient = .shared) {
+    /// Names the create the user is *making*, as opposed to the HTTP attempt
+    /// that carries it. Minted on the first attempt and released only once the
+    /// create resolves, so every retry of one expense replays a single write
+    /// while a deliberately identical second expense — the same lunch, ordered
+    /// twice — becomes its own intent. See `DebtsViewModel.pendingCreateToken`.
+    private var pendingCreateToken: String?
+
+    init(
+        scope: ScopeContext,
+        apiClient: APIClient = .shared,
+        idempotencyStore: CashLoanIdempotencyStore = .shared
+    ) {
         self.scope = scope
         self.apiClient = apiClient
+        self.idempotencyStore = idempotencyStore
     }
 
     func fetchExpenses() async {
@@ -374,6 +392,12 @@ class ExpensesViewModel: ObservableObject {
     ///   the expense from the *reviewed* terms and ignores the body's own. That
     ///   is precisely what makes the signature worth something: otherwise a
     ///   client could show one split, sign it, and post another.
+    /// - Parameter formToken: identifies the composer instance this expense was
+    ///   typed into, the way `LedgerEntryFormView.formToken` does, so two
+    ///   deliberately identical expenses typed in two sheets stay two records.
+    ///   When the composer supplies none, this view model's own token stands in
+    ///   — enough for every retry, since the sheet stays up until the create
+    ///   resolves.
     func createExpense(
         title: String,
         amount: String,
@@ -386,7 +410,8 @@ class ExpensesViewModel: ObservableObject {
         dueDate: String? = nil,
         note: String? = nil,
         paidByUserId: Int? = nil,
-        review: ExpenseReviewCommitment? = nil
+        review: ExpenseReviewCommitment? = nil,
+        formToken: String? = nil
     ) async -> Bool {
         // Cleared before the local validator runs, not just before the request:
         // a client-side refusal must not leave the previous server verdict
@@ -420,20 +445,40 @@ class ExpensesViewModel: ObservableObject {
         errorMessage = nil
         errorPayload = nil
 
+        // Assigned inside the do-block because the pair body cannot be built
+        // without a network call of its own, and read again in the catch to
+        // decide whether the key is spent. Nil there means nothing was ever
+        // posted — the roster fetch failed — so there is no key to spend.
+        var intent: String?
         do {
             var createdExpense: Expense?
             switch scope {
             case .group(let groupId):
                 let request = ExpenseCreationSupport.buildGroupRequest(from: input)
+                let body: any Encodable = review.map { ExpenseCreationSupport.reviewed(request, with: $0) } ?? request
+                let resolvedIntent = createIntent(
+                    route: "group|\(groupId)",
+                    body: body,
+                    formToken: formToken
+                )
+                intent = resolvedIntent
                 let response: ExpensePayloadResponse = try await apiClient.request(
                     .createExpense(groupId: groupId),
                     method: "POST",
-                    body: review.map { ExpenseCreationSupport.reviewed(request, with: $0) } ?? request
+                    body: body,
+                    headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: resolvedIntent)]
                 )
                 createdExpense = response.data
             case .pair(let pairId):
                 let pairUsers = input.splitType == .custom ? try await fetchPairUsers(pairId: pairId) : []
                 let request = try ExpenseCreationSupport.buildPairRequest(from: input, pairUsers: pairUsers)
+                let body: any Encodable = review.map { ExpenseCreationSupport.reviewed(request, with: $0) } ?? request
+                let resolvedIntent = createIntent(
+                    route: "pair|\(pairId)",
+                    body: body,
+                    formToken: formToken
+                )
+                intent = resolvedIntent
                 // The pair endpoint returns the created DRAFT in the same `data`
                 // envelope the group endpoint does. Discarding it left
                 // `createdExpense` nil for pairs only, so the new row never
@@ -441,10 +486,12 @@ class ExpensesViewModel: ObservableObject {
                 let response: ExpensePayloadResponse = try await apiClient.request(
                     .createPairExpense(pairId: pairId),
                     method: "POST",
-                    body: review.map { ExpenseCreationSupport.reviewed(request, with: $0) } ?? request
+                    body: body,
+                    headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: resolvedIntent)]
                 )
                 createdExpense = response.data
             }
+            if let intent { resolveCreateIntent(intent) }
 
             if let createdExpense {
                 // A pair create carries no participant list of its own, so an empty
@@ -466,10 +513,81 @@ class ExpensesViewModel: ObservableObject {
             // generic line, because by design it only trusts errors it can type.
             errorMessage = (error as? DomainMessageError)?.message
                 ?? ErrorMessageResolver.visibleMessage(for: error)
-            errorPayload = APIErrorPayload.from(error)
+            let payload = APIErrorPayload.from(error)
+            errorPayload = payload
             objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
+            if let intent, Self.isTerminalRefusal(payload) { resolveCreateIntent(intent) }
             return false
         }
+    }
+
+    // MARK: - Create idempotency (§0.0.18)
+
+    /// The intent string the `Idempotency-Key` is minted against.
+    ///
+    /// Both halves earn their place. The form token says *which create* this is,
+    /// so a second identical expense is not swallowed as a replay of the first.
+    /// The body fingerprint says *what was asked for*: §0.0.18 replays a key
+    /// only against the same body and answers `409
+    /// expense.idempotency_key_reused` otherwise, so an edited draft — or the
+    /// same draft re-posted with a freshly minted §0.0.2b review token — has to
+    /// arrive under a different key or it could never be sent at all. The scope
+    /// is in the string because the key is per-user GLOBAL and the group id
+    /// lives in the path rather than the body.
+    private func createIntent(route: String, body: Encodable, formToken: String?) -> String {
+        let token: String
+        if let formToken {
+            token = formToken
+        } else if let pendingCreateToken {
+            token = pendingCreateToken
+        } else {
+            token = UUID().uuidString
+            pendingCreateToken = token
+        }
+        return ["expense-create", "v1", route, token, Self.bodyFingerprint(body)].joined(separator: "|")
+    }
+
+    /// Spends the key and the form token together: the create has resolved, so
+    /// the next one — even for the same people and the same amount — must be a
+    /// new intent rather than a replay of this one.
+    private func resolveCreateIntent(_ intent: String) {
+        idempotencyStore.clear(for: intent)
+        pendingCreateToken = nil
+    }
+
+    /// A refusal that retrying cannot fix spends the key; a timeout, a 429 or a
+    /// 5xx keeps it, so the next tap replays a write that may already have
+    /// landed instead of recording the expense twice. Same rule as
+    /// `LedgerStore.isTerminalRefusal`. 409 is included deliberately: it is both
+    /// `expense.idempotency_key_reused` — which must release the key or the
+    /// client would refuse itself forever — and the §0.0.2b review-token
+    /// refusals the flow recovers from by re-minting and posting a new body.
+    private static func isTerminalRefusal(_ payload: APIErrorPayload?) -> Bool {
+        guard let payload else { return false }
+        switch payload.status {
+        case 403, 404, 409, 422:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Hashed rather than stored whole: the intent is persisted in UserDefaults,
+    /// and an expense body carries the title and the note the user typed. Eight
+    /// bytes of SHA-256, the same digest length `AttachmentsSection` keys a
+    /// photo upload on.
+    private static func bodyFingerprint(_ body: Encodable) -> String {
+        let encoder = JSONEncoder()
+        // Dictionary order is not stable between encodes, and an unstable
+        // fingerprint would mint a fresh key on every retry — the exact failure
+        // this mechanism exists to prevent.
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(body) else {
+            // An unencodable body never reaches the wire either, so this is only
+            // ever a placeholder inside an intent that is about to fail.
+            return "unencodable"
+        }
+        return SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     private func listEndpoint(page: Int? = nil, perPage: Int? = nil) -> APIEndpoints.Path {

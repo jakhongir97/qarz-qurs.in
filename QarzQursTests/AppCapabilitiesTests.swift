@@ -5,8 +5,13 @@ final class AppCapabilitiesTests: XCTestCase {
     func testSupportedLanguagesIncludeRussian() throws {
         XCTAssertEqual(
             LocalizationManager.Language.allCases.map(\.rawValue),
-            ["en", "uz", "ru"]
+            ["en", "uz", "uz-Cyrl", "ru"]
         )
+        // Cyrillic is a CONTENT locale, not a fourth catalogue: it travels on
+        // `X-Locale` so pushes and the support page arrive in Cyrillic (§0.0.17,
+        // §0.0.21), while the chrome keeps reading from uz.lproj.
+        XCTAssertEqual(LocalizationManager.Language.uzbekCyrillic.lprojName, "uz")
+        XCTAssertEqual(LocalizationManager.Language.uzbekCyrillic.displayName, "Ўзбекча")
         XCTAssertEqual(LocalizationManager.Language.russian.displayName, "Русский")
 
         let suiteName = "LocalizationManagerTests.\(#function)"
@@ -374,8 +379,13 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertEqual(ContactPhoneNormalization.normalize("+998 (90) 137-15-00"), "998901371500")
         XCTAssertEqual(ContactPhoneNormalization.normalize("90 137 15 00"), "998901371500")
         XCTAssertEqual(ContactPhoneNormalization.normalize("00998 90 137 15 00"), "998901371500")
-        XCTAssertNil(ContactPhoneNormalization.normalize("+44 20 7946 0958"))
-        XCTAssertNil(ContactPhoneNormalization.normalize("00123456789"))
+        // §0.0.21: contact sync, /contacts/invite and ledger counterparty_phone
+        // now accept ANY valid E.164 number. The backend used to drop every
+        // non-+998 one silently and has fixed it; this client independently
+        // implemented the same drop, so the server-side fix changed nothing
+        // until this did. Normalized to digits with the country code, no "+".
+        XCTAssertEqual(ContactPhoneNormalization.normalize("+44 20 7946 0958"), "442079460958")
+        XCTAssertEqual(ContactPhoneNormalization.normalize("00123456789"), "123456789")
         XCTAssertNil(ContactPhoneNormalization.normalize("+٩٩٨ ٩٠ ١٣٧ ١٥ ٠٠"))
         XCTAssertEqual(
             ContactPhoneNormalization.formattedForDisplay("998901371500"),
@@ -2093,10 +2103,18 @@ final class AppCapabilitiesTests: XCTestCase {
             let url = ProfileLegalSupport.pageURL(path: "privacy", language: language)
             XCTAssertEqual(url.scheme, "https")
             XCTAssertEqual(url.host, "qarz-qurs.uz")
-            XCTAssertEqual(
-                url.path,
-                language == .english ? "/privacy" : "/privacy/\(language.rawValue)"
-            )
+            // uz-Cyrl is deliberately NOT asked for on /privacy. Probed
+            // 2026-08-13: `/privacy/uz-Cyrl` answers 200 reporting
+            // `locale: "uz-Cyrl"` and serves LATIN text, so requesting it would
+            // render Latin under a Cyrillic promise. `/support/uz-Cyrl` below is
+            // genuinely Cyrillic, which is why the two paths differ here.
+            let expectedPrivacy: String
+            switch language {
+            case .english: expectedPrivacy = "/privacy"
+            case .uzbekCyrillic: expectedPrivacy = "/privacy/uz"
+            case .uzbek, .russian: expectedPrivacy = "/privacy/\(language.rawValue)"
+            }
+            XCTAssertEqual(url.path, expectedPrivacy)
         }
 
         for language in LocalizationManager.Language.allCases {
@@ -3795,7 +3813,10 @@ final class FinalizeContractTests: XCTestCase {
                 let refusal = try XCTUnwrap(
                     HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)
                 )
-                return (Data(#"{"code":"expense.not_draft"}"#.utf8), refusal)
+                // Was `expense.not_draft`, which §0.0.3 retired when DELETE
+                // stopped being gated on draft status. This is a live 409 that
+                // refuses the same way and leaves the draft standing.
+                return (Data(#"{"code":"expense.obligations_locked_by_payments"}"#.utf8), refusal)
             }
             let response = try XCTUnwrap(
                 HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
@@ -3809,7 +3830,7 @@ final class FinalizeContractTests: XCTestCase {
 
         XCTAssertFalse(finalized)
         XCTAssertFalse(viewModel.isLoading)
-        XCTAssertEqual(viewModel.errorMessage, "error_code_not_draft".localized)
+        XCTAssertEqual(viewModel.errorMessage, "error_code_obligations_locked_by_payments".localized)
         XCTAssertNotEqual(viewModel.errorMessage, "unknown_error_message".localized)
         XCTAssertEqual(viewModel.selectedExpense?.status, .draft)
         XCTAssertTrue(viewModel.participantOverridesByExpenseId.isEmpty)

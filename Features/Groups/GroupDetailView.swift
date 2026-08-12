@@ -110,10 +110,9 @@ struct GroupDetailView: View {
     }
 
     /// §11.4's gate (backend §9.3): owner or admin, active group. Fails closed
-    /// when the viewer's row is unknown, and closed outright while the manage
-    /// routes are undeployed — `GroupDetailViewModel.manageRoutesAreDeployed`
-    /// keeps `manageIsUnavailable` true, so nothing here renders against a
-    /// server that can only answer 404/405.
+    /// when the viewer's row is unknown, and closes again for this screen visit
+    /// if an older server answers 405 to the rename — `manageIsUnavailable`
+    /// carries that, seeded open now that §0.0.20's two routes are deployed.
     private var canManageGroup: Bool {
         guard !isArchived, !viewModel.manageIsUnavailable else { return false }
         if isOwner { return true }

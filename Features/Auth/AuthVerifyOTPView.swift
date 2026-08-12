@@ -535,7 +535,10 @@ private final class MyIDSDKBridge: NSObject, ObservableObject {
 
     private static func sdkLocale(for language: LocalizationManager.Language) -> MyIdLocale {
         switch language {
-        case .uzbek: return .uzbek
+        // The MyID SDK ships Latin Uzbek only, so Cyrillic maps onto it rather
+        // than onto English — the passport screens stay in the reader's
+        // language even though they cannot be in their script.
+        case .uzbek, .uzbekCyrillic: return .uzbek
         case .russian: return .russian
         case .english: return .english
         }

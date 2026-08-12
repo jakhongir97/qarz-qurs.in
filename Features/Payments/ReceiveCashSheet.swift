@@ -15,14 +15,35 @@ struct ReceiveCashSheet: View {
     var scopeId: Int? = nil
     var defaultCurrencyCode: String? = nil
 
+    /// What the sheet knows about `POST /receipts/preview` right now.
+    ///
+    /// A bare `CashReceiptPreview?` conflated three different states, and the
+    /// one that matters was invisible: §0.0.22 has the endpoint answer **200
+    /// with an empty allocation list** when the person owes nothing, which read
+    /// here exactly like "no preview yet" — so the sheet stayed silent, kept
+    /// Submit armed, and walked the recorder into a `422
+    /// receipt.nothing_to_allocate` that the resolver renders as a complaint
+    /// about what they typed.
+    private enum PreviewState {
+        /// Nothing on screen: nothing typed yet, a keystroke has cleared the
+        /// last answer, or the preview request itself failed. A FAILURE lands
+        /// here on purpose — the preview is advisory, and a call that did not
+        /// answer must never block a recording the server would have accepted.
+        case idle
+        /// The server answered, and this person owes the recorder nothing that
+        /// the amount could be allocated against.
+        case empty
+        case allocations(CashReceiptPreview)
+    }
+
     @ObservedObject private var store: CashReceiptsStore
     @State private var amountText = ""
-    @State private var preview: CashReceiptPreview?
+    @State private var previewState: PreviewState = .idle
     @State private var isSubmitting = false
     @State private var previewTask: Task<Void, Never>?
     /// The currency the SERVER allocates in, as stated by its own preview.
     ///
-    /// Latched rather than read off `preview` directly because `schedulePreview`
+    /// Latched rather than read off `previewState` directly because `schedulePreview`
     /// clears the breakdown on every keystroke: the allocation currency belongs
     /// to this counterparty and scope, not to the last request, so re-guessing it
     /// between debounces would flicker the label on the amount field and, worse,
@@ -75,6 +96,13 @@ struct ReceiveCashSheet: View {
         return parsed
     }
 
+    /// The only preview state that gates Submit. Deliberately not "no preview":
+    /// see `PreviewState.idle`.
+    private var hasNothingToAllocate: Bool {
+        if case .empty = previewState { return true }
+        return false
+    }
+
     private var request: CreateCashReceiptRequest? {
         guard let amountMinor else { return nil }
         return CreateCashReceiptRequest(
@@ -101,9 +129,7 @@ struct ReceiveCashSheet: View {
 
                         amountCard
 
-                        if let preview, !preview.allocations.isEmpty {
-                            previewCard(preview)
-                        }
+                        previewSection
 
                         if let error = store.errorMessage {
                             AppErrorBanner(message: error)
@@ -190,6 +216,28 @@ struct ReceiveCashSheet: View {
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 
+    @ViewBuilder
+    private var previewSection: some View {
+        switch previewState {
+        case .allocations(let preview):
+            previewCard(preview)
+        case .empty:
+            // Said where the breakdown would have been, because that is the
+            // question the recorder is asking of this space. Stated as a fact
+            // about the counterparty's balance, not as a validation error:
+            // nothing they typed is wrong.
+            Text("receipt_preview_nothing_to_allocate".localized)
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(AppSpacing.large)
+                .appSurface(cornerRadius: AppRadius.large, shadow: .none)
+        case .idle:
+            EmptyView()
+        }
+    }
+
     /// Where the money would land — advisory, from the server's own preview.
     private func previewCard(_ preview: CashReceiptPreview) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.small) {
@@ -229,24 +277,31 @@ struct ReceiveCashSheet: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(AppColors.primary)
-        .disabled(request == nil || isSubmitting)
+        // The empty preview is a refusal the server has already stated (§0.0.22
+        // answers 200 with an empty list, then 422s the record). Submitting
+        // anyway can only produce that 422, so the button reflects it.
+        .disabled(request == nil || isSubmitting || hasNothingToAllocate)
         .contentShape(Rectangle())
     }
 
     /// Debounced: the endpoint is a real request, not a keystroke service.
     private func schedulePreview() {
         previewTask?.cancel()
-        preview = nil
+        previewState = .idle
         guard let request else { return }
         previewTask = Task {
             try? await Task.sleep(nanoseconds: 600_000_000)
             guard !Task.isCancelled else { return }
             let result = await store.preview(request)
             guard !Task.isCancelled else { return }
-            preview = result
+            if let result {
+                previewState = result.allocations.isEmpty ? .empty : .allocations(result)
+            } else {
+                previewState = .idle
+            }
             // Latch the currency the server actually allocated in, and keep the
-            // last one it named: `preview` is cleared on every keystroke, so
-            // reading the code off it directly would drop the sheet back to the
+            // last one it named: `previewState` is cleared on every keystroke,
+            // so reading the code off it directly would drop the sheet back to the
             // caller's display guess between debounces — relabelling live money
             // mid-typing. Only ever widened by an answer, never by a request.
             if let named = MoneyCodec.normalizedCurrencyCode(result?.currency) {
@@ -258,6 +313,10 @@ struct ReceiveCashSheet: View {
     @MainActor
     private func submit() async {
         guard let request else { return }
+        // The button is already disabled for this, but a debounce landing on the
+        // same frame as the tap could beat it — and the only outcome would be a
+        // 422 the recorder can do nothing about.
+        guard !hasNothingToAllocate else { return }
         isSubmitting = true
         defer { isSubmitting = false }
 

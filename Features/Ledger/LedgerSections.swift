@@ -1,5 +1,41 @@
 import SwiftUI
 
+extension PersonalLedgerEntry {
+    /// The one place a notebook row's chip is decided, for the row card and the
+    /// detail header alike.
+    ///
+    /// It has to be shared because the row card is NOT only used for open
+    /// entries: the settled archive feeds it `settledEntries`, and a hardcoded
+    /// "unconfirmed" there captioned a repaid entry as an outstanding claim.
+    /// The honesty §0.0.16 asks for cuts both ways — an unsigned row must say
+    /// so, and a closed one must not be left saying it is still owed.
+    ///
+    /// The muted tint is `AppColors.textSecondary` rather than the system
+    /// `.secondary` the detail header used: the pill is drawn on the app's own
+    /// surface colours, and the two are visibly different greys side by side.
+    var ledgerStatusChip: (title: String, tint: Color) {
+        switch status {
+        case .settled:
+            return ("ledger_status_settled".localized, AppColors.primary)
+        case .void:
+            return ("ledger_status_void".localized, AppColors.textSecondary)
+        default:
+            return ("ledger_chip_unconfirmed".localized, AppColors.textSecondary)
+        }
+    }
+
+    /// What the row's headline figure should be.
+    ///
+    /// `remainingMinor` is the live number while an entry is open, but it is 0
+    /// on every settled row by definition — so the settled archive printed
+    /// "0 so'm" next to a person's name, which reads as a debt of nothing
+    /// rather than as a debt that was paid. A closed row is described by what
+    /// it was for.
+    var headlineMinor: Int {
+        isOpen ? remainingMinor : (amountMinor ?? 0)
+    }
+}
+
 /// A compact notebook row for the merged Home/Activity surfaces. Visually
 /// distinct from a two-sided obligation on purpose: the book glyph, the
 /// "unconfirmed · only in your notebook" chip, and no signed-document
@@ -35,23 +71,24 @@ struct LedgerEntryRowCard: View {
                         .lineLimit(1)
                     Spacer()
                     Text(MoneyCodec.currencyString(
-                        fromMinorUnits: entry.remainingMinor,
+                        fromMinorUnits: entry.headlineMinor,
                         code: entry.currency ?? "UZS"
                     ))
                     .font(.subheadline.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
                     .accessibilityLabel(MoneyCodec.voiceOverAmountString(
-                        fromMinorUnits: entry.remainingMinor,
+                        fromMinorUnits: entry.headlineMinor,
                         code: entry.currency ?? "UZS"
                     ))
                 }
 
                 HStack(spacing: AppSpacing.small) {
+                    let chip = entry.ledgerStatusChip
                     AppStatusPill(
-                        "ledger_chip_unconfirmed".localized,
+                        chip.title,
                         systemImage: "text.book.closed",
-                        tint: AppColors.textSecondary
+                        tint: chip.tint
                     )
                     if let dueDateLabel {
                         Text(dueDateLabel)

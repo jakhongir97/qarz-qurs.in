@@ -18,9 +18,22 @@ struct CashReceipt: Codable, Identifiable, Hashable {
         case autoFinalized = 4
     }
 
+    /// Which side of this receipt the reader is on (§0.0.19): "the same row is
+    /// 'you recorded this' to one side and 'confirm or dispute' to the other,
+    /// and it decides which card you draw."
+    ///
+    /// The server answers this per request, so it is right even before `/me`
+    /// has landed — which is why it leads over comparing `receiver_id` /
+    /// `payer_id` against `currentUser?.id` below.
+    enum ViewerRole: String, Codable, Hashable {
+        case receiver
+        case payer
+    }
+
     let id: Int
     let receiverId: Int?
     let payerId: Int?
+    let viewerRole: ViewerRole?
     let amountMinor: Int?
     let currency: String?
     private let statusRaw: Int?
@@ -52,10 +65,32 @@ struct CashReceipt: Codable, Identifiable, Hashable {
         }
     }
 
+    /// Whether the reader is the PAYER — the side that confirms or disputes.
+    ///
+    /// `viewer_role` is the server's own answer and needs no `/me`, so it wins.
+    /// The id comparison stays as the fallback for a deploy that predates
+    /// §0.0.19, and it answers **false** when either side is unknown: letting
+    /// `nil == nil` pass for a match is how a cold start (before `currentUser`
+    /// lands) used to hand the reader the other party's card.
+    func isViewerPayer(currentUserId: Int?) -> Bool {
+        if let viewerRole { return viewerRole == .payer }
+        guard let currentUserId, let payerId else { return false }
+        return payerId == currentUserId
+    }
+
+    /// Whether the reader is the RECEIVER — the side that recorded this. Same
+    /// precedence and same nil rule as `isViewerPayer`.
+    func isViewerReceiver(currentUserId: Int?) -> Bool {
+        if let viewerRole { return viewerRole == .receiver }
+        guard let currentUserId, let receiverId else { return false }
+        return receiverId == currentUserId
+    }
+
     enum CodingKeys: String, CodingKey {
         case id
         case receiverId = "receiver_id"
         case payerId = "payer_id"
+        case viewerRole = "viewer_role"
         case amountMinor = "amount_minor"
         case currency
         case statusRaw = "status"
@@ -71,13 +106,16 @@ struct CashReceipt: Codable, Identifiable, Hashable {
         id = try container.decode(Int.self, forKey: .id)
         receiverId = try? container.decodeIfPresent(Int.self, forKey: .receiverId)
         payerId = try? container.decodeIfPresent(Int.self, forKey: .payerId)
+        // A role word this build cannot name costs the hint, not the row: the
+        // surfaces fall back to the id comparison exactly as they did before.
+        viewerRole = try? container.decodeIfPresent(ViewerRole.self, forKey: .viewerRole)
         amountMinor = try? container.decodeIfPresent(Int.self, forKey: .amountMinor)
         currency = try? container.decodeIfPresent(String.self, forKey: .currency)
         statusRaw = try? container.decodeIfPresent(Int.self, forKey: .statusRaw)
         expiresAt = try? container.decodeIfPresent(String.self, forKey: .expiresAt)
         createdAt = try? container.decodeIfPresent(String.self, forKey: .createdAt)
-        // Profile names are self-authored UGC and the note is the recorder's
-        // words: both pass the ONE masking registry at decode time, exactly
+        // Profile names are self-authored UGC and the note is the dispute
+        // reason: both pass the ONE masking registry at decode time, exactly
         // like every other decoder (contract rule 13 covers the sentinel).
         // A receipt from someone the viewer blocked stays actionable — a
         // block hides words, never money — but under the placeholder name.
@@ -89,9 +127,15 @@ struct CashReceipt: Codable, Identifiable, Hashable {
             (try? container.decodeIfPresent(String.self, forKey: .payerName)) ?? nil,
             authorId: payerId
         )
+        // Authored by the PAYER, not the recorder: `note` is the dispute reason
+        // (§0.0.19 behaviour 3, renamed from `dispute_note` in §0.0.22), and the
+        // dispute is the payer's move — there is deliberately no recorder-side
+        // cancel. Checking it against `receiverId` blanked the payer's own words
+        // whenever the recorder was blocked, and let a blocked payer's words
+        // through unmasked.
         note = BlockedContentMasking.maskAuthored(
             (try? container.decodeIfPresent(String.self, forKey: .note)) ?? nil,
-            authorId: receiverId
+            authorId: payerId
         )
     }
 
@@ -99,6 +143,7 @@ struct CashReceipt: Codable, Identifiable, Hashable {
         id: Int,
         receiverId: Int? = nil,
         payerId: Int? = nil,
+        viewerRole: ViewerRole? = nil,
         amountMinor: Int? = nil,
         currency: String? = "UZS",
         status: Status? = .pending,
@@ -111,6 +156,7 @@ struct CashReceipt: Codable, Identifiable, Hashable {
         self.id = id
         self.receiverId = receiverId
         self.payerId = payerId
+        self.viewerRole = viewerRole
         self.amountMinor = amountMinor
         self.currency = currency
         self.statusRaw = status?.rawValue

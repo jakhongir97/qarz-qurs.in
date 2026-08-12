@@ -226,6 +226,23 @@ struct CreateDebtView: View {
                                 palette: palette
                             )
                         }
+
+                        // §0.0.21. The array is inside the HASHED content, so
+                        // these names can only be collected here: a debt with
+                        // witnesses hashes differently from the same debt
+                        // without, and nothing after the signature can add them.
+                        // The value now travels the whole way —
+                        // `CreateGroupDebtDraft.witnesses` →
+                        // `CreateGroupDebtSubmission.witnesses` →
+                        // `DebtsViewModel.createDebt(witnesses:)` →
+                        // `DebtCreationSupport.validateGroupInput` →
+                        // `normalizedWitnesses` → the `witnesses` key on the
+                        // create body — which is what makes it safe to ask.
+                        CreateDebtWitnessesSection(
+                            witnesses: $draft.witnesses,
+                            palette: palette,
+                            validationMessage: draft.witnessValidationMessage
+                        )
                     }
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
@@ -453,7 +470,8 @@ struct CreateDebtView: View {
             note: submission.note,
             currencyCode: submission.currencyCode,
             period: submission.period,
-            dueDate: submission.dueDate
+            dueDate: submission.dueDate,
+            witnesses: submission.witnesses
         )
 
         guard created else {

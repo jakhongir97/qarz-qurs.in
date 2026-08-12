@@ -139,12 +139,17 @@ struct GroupDetailContent: View {
     }
 
     /// §11.4: removal, owner/admin only, never yourself (leaving is its own
-    /// flow), never the owner.
+    /// flow), never the owner, and never a row that has already left.
+    ///
+    /// The departed rows are on this list on purpose, dimmed, as history — but
+    /// §0.0.20 says a user who is not in the group "404s at the router", so
+    /// offering Remove on one is offering a control whose only possible answer is
+    /// "they are not here". The view model still handles that 404 as an outcome,
+    /// for the row that goes stale while this screen is open.
     ///
     /// The menu is ATTACHED only where it would have something in it. A
     /// `.contextMenu` whose builder evaluates to nothing still arms the long
-    /// press, so every ordinary member — and, while the manage routes are
-    /// undeployed, everyone — got a half-second press on every row that
+    /// press, so every ordinary member got a half-second press on every row that
     /// resolved to an empty nothing.
     @ViewBuilder
     private func memberRow(for member: GroupMember) -> some View {
@@ -161,6 +166,10 @@ struct GroupDetailContent: View {
         if canManageGroup,
            member.userId != currentUserId,
            member.role != .owner,
+           // Only a POSITIVELY departed row loses the control: an omitted status
+           // decodes to nil, and hiding removal on that would strand an owner
+           // against a payload shape rather than against a fact.
+           member.status != .left, member.status != .removed,
            let onRemoveMember {
             row.contextMenu {
                 Button(role: .destructive) {

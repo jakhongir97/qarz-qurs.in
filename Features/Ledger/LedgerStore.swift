@@ -65,6 +65,18 @@ final class LedgerStore: ObservableObject {
     /// missing" apart from "this write was refused" without re-throwing through
     /// the `Bool`-returning API every caller already uses.
     private var lastMutationFailure: Error?
+    /// Re-entrancy guard for the §0.0.23 replay, NOT a "migration completed"
+    /// marker. A persisted completion flag would be a second source of truth
+    /// able to strand rows the file still holds; the file emptying itself is
+    /// the only marker that cannot lie, and re-scanning an empty array costs
+    /// nothing. What must not happen is two passes running at once and posting
+    /// the same row twice, which is what this prevents.
+    private var isMigratingLocalEntries = false
+    /// Rows the server refused outright (a 422 the user can do nothing about,
+    /// say). Retrying them on every pull-to-refresh would be pure noise, so
+    /// they are skipped for the rest of the session and tried again next
+    /// launch. They stay on the phone and stay on screen throughout.
+    private var migrationRefusedIds: Set<Int> = []
 
     init(
         apiClient: APIClient = .shared,
@@ -97,7 +109,14 @@ final class LedgerStore: ObservableObject {
             // network answer that may never come.
             await rescheduleReminders()
         }
-        guard !hasLoaded else { return }
+        guard !hasLoaded else {
+            // The list already loaded — another surface mounted first — so the
+            // rows just read off disk have missed `loadInitial`'s replay
+            // trigger and would sit on the phone until the next refresh. The
+            // pass is idempotent, so calling it from both places is free.
+            await migrateLocalEntries()
+            return
+        }
         await restoreSnapshot()
     }
 
@@ -165,6 +184,11 @@ final class LedgerStore: ObservableObject {
             snapshotCapturedAt = nil
             await snapshotStore.save(page.items, surface: .ledgerEntries, userId: snapshotUserId)
             await rescheduleReminders()
+            // The server has answered, so it HAS a notebook — the one condition
+            // §0.0.23's replay needs, and the reason this is the trigger rather
+            // than `attachSession` (which returns early for a user id it has
+            // already seen, and can run before any list load succeeds).
+            await migrateLocalEntries()
         } catch {
             if Self.isFeatureMissing(error) {
                 // The server has no notebook. This is not a failure and must
@@ -384,6 +408,122 @@ final class LedgerStore: ObservableObject {
         }
     }
 
+    // MARK: - Migration (§0.0.23)
+
+    /// Replays the rows this phone holds onto the server that can now hold them.
+    ///
+    /// Build 51 shipped the notebook on-device because `POST /me/ledger-entries`
+    /// 404'd; the route went live on 2026-08-13, so those rows have to move —
+    /// and moving them must not cost anything they carry. §0.0.23's four extra
+    /// fields carry the row's original date, its settled progress and its final
+    /// state, so a note written in May that was fully repaid in June arrives as
+    /// one settled May row rather than as a fresh unconfirmed one dated today.
+    ///
+    /// Three rules this loop exists to keep:
+    ///
+    /// 1. **Per-row, and silent.** It deliberately does NOT go through
+    ///    `performMutation`: that clears `errorMessage` on entry and sets it on
+    ///    failure, so a batch through it would leave the user staring at
+    ///    whichever row happened to fail last, about work they never asked for.
+    ///    A row that fails simply stays on the phone, where it still renders and
+    ///    still settles, and is tried again next launch.
+    /// 2. **Delete only after a 2xx.** The local file is the only copy in
+    ///    existence; a row removed before the server confirms it is a record the
+    ///    user typed and nobody holds.
+    /// 3. **Reconcile on the echoed `client_ref`, not on the response.** The
+    ///    failure §0.0.23 mints that token for is a 201 that never arrives, and
+    ///    the only place the answer can be read afterwards is on the fetched
+    ///    server row.
+    private func migrateLocalEntries() async {
+        guard let userId = snapshotUserId else { return }
+        // Nothing to replay onto a server that has no notebook.
+        guard !isUnavailable, hasLoaded else { return }
+        guard !isMigratingLocalEntries, !localEntries.isEmpty else { return }
+        isMigratingLocalEntries = true
+        defer { isMigratingLocalEntries = false }
+
+        // First: rows the server already has. Their ref came back on a fetched
+        // entry, which means the upload landed even though this device never
+        // saw the answer. Nothing is re-posted — the local copy is retired.
+        let uploadedRefs = Set(serverEntries.compactMap(\.clientRef))
+        for entry in localEntries {
+            guard let ref = entry.clientRef, uploadedRefs.contains(ref) else { continue }
+            await retireLocalRow(entry.id, userId: userId)
+        }
+
+        var uploadedAny = false
+        // Oldest first (−1 was written before −2), so the server's ids end up
+        // in the order the user actually wrote the rows.
+        for entry in localEntries.sorted(by: { $0.id > $1.id }) {
+            guard !migrationRefusedIds.contains(entry.id) else { continue }
+            // A row without a name, an amount or its own timestamp cannot be
+            // replayed faithfully, so it stays where it is rather than being
+            // uploaded distorted.
+            guard let request = CreateLedgerEntryRequest(migrating: entry) else { continue }
+
+            // Keyed on the ref rather than on the payload, and therefore stable
+            // across launches: a replay of an upload whose response was lost
+            // returns the server's existing row instead of writing a second one.
+            //
+            // Rows written by build 51 predate `client_ref` and have none on
+            // disk, so they fall back to their local id — which is unique only
+            // within one notebook, hence the user id in the key. Those rows
+            // cannot be reconciled by ref on a later launch; the persisted
+            // idempotency key is the only thing standing between a lost 201 and
+            // a duplicate, which is exactly what it is for.
+            let intent = "ledger-migrate|v1|\(userId)|\(request.clientRef ?? "row-\(entry.id)")"
+            do {
+                let response: APIResponse<PersonalLedgerEntry> = try await apiClient.request(
+                    .meLedgerEntries(),
+                    method: "POST",
+                    body: request,
+                    headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
+                )
+                idempotencyStore.clear(for: intent)
+                // `insertFirst` keeps the keyset cursor honest: `loadMore` pages
+                // from `serverEntries.last`, and a just-created row carries the
+                // highest id the server has ever issued — appending it would
+                // make the next page request ask for everything before it.
+                upsert(response.data, insertFirst: true)
+                await retireLocalRow(entry.id, userId: userId)
+                uploadedAny = true
+            } catch {
+                if Self.isFeatureMissing(error) {
+                    // The route is gone again (an older deploy answering behind
+                    // the same host). Stop the whole pass and go back to being
+                    // the on-device notebook; nothing has been lost.
+                    isUnavailable = true
+                    return
+                }
+                if Self.isTerminalRefusal(error) {
+                    idempotencyStore.clear(for: intent)
+                    migrationRefusedIds.insert(entry.id)
+                }
+                // No `errorMessage`: this is background work the user did not
+                // ask for, and their row is still on screen either way.
+            }
+        }
+
+        if uploadedAny {
+            await rescheduleReminders()
+            await snapshotStore.save(serverEntries, surface: .ledgerEntries, userId: userId)
+        }
+    }
+
+    /// Drops a local row once the server holds it. A failed file rewrite is not
+    /// escalated: the row stays in the file, `republish()` already hides it
+    /// behind the server's copy of the same `client_ref`, and the next launch
+    /// retires it again.
+    private func retireLocalRow(_ entryId: Int, userId: Int) async {
+        do {
+            try await localNotebook.delete(userId: userId, entryId: entryId)
+            localEntries.removeAll { $0.id == entryId }
+            republish()
+        } catch {
+            // Nothing to do and nothing to say — see above.
+        }
+    }
+
     /// Session end: the notebook is one user's private data and must not
     /// survive into the next session (`AppState.resetSessionScopedCaches`).
     ///
@@ -404,6 +544,10 @@ final class LedgerStore: ObservableObject {
         isUnavailable = false
         errorMessage = nil
         isLoading = false
+        isMigratingLocalEntries = false
+        // Per-session only: the next session gets a fresh attempt at whatever
+        // this one's server refused.
+        migrationRefusedIds = []
     }
 
     /// Account deletion — the one moment the user has asked for their own rows
@@ -496,15 +640,38 @@ final class LedgerStore: ObservableObject {
     /// The one place `entries` is assigned. On-device rows lead because they
     /// are the rows this user typed themselves and the only ones that exist at
     /// all against a pre-deploy server.
+    ///
+    /// The `client_ref` filter is what stops the §0.0.23 migration from showing
+    /// the user two of everything. The two id spaces cannot collide, so a plain
+    /// concatenation was safe for as long as a row could only be in one of
+    /// them — but a migrated row exists in BOTH for the moment between its 201
+    /// and the local file being rewritten, and permanently if that rewrite (or
+    /// the response) never lands. The echoed ref is the only thing that can
+    /// identify the two as one row, which is precisely what §0.0.23 mints it
+    /// for.
     private func republish() {
-        entries = localEntries + serverEntries
+        let uploadedRefs = Set(serverEntries.compactMap(\.clientRef))
+        let pendingLocal = localEntries.filter { entry in
+            guard let ref = entry.clientRef else { return true }
+            return !uploadedRefs.contains(ref)
+        }
+        entries = pendingLocal + serverEntries
     }
 
     /// Ids below zero are minted by `LocalLedgerNotebook`; the server's are
-    /// always positive. Routing each write by its row — rather than by whether
-    /// the last load happened to 404 — means a locally-held entry keeps working
-    /// on the day the backend ships underneath it.
-    private static func isLocalRow(_ id: Int) -> Bool { id < 0 }
+    /// always positive (§0.0.23 confirms it, so this test survives the
+    /// migration). Routing each write by its row — rather than by whether the
+    /// last load happened to 404 — means a locally-held entry keeps working on
+    /// the day the backend ships underneath it.
+    ///
+    /// Internal rather than private: the detail screen has to make the same
+    /// judgement before it mounts anything that names a server-side record
+    /// (attachments pin to an `attachable_id`, and a negative one names
+    /// nothing), and it must be the same test, not a second literal.
+    /// `nonisolated` because it reads nothing: a view asking "is this row only
+    /// on this phone?" should not have to hop the main actor for an integer
+    /// comparison.
+    nonisolated static func isLocalRow(_ id: Int) -> Bool { id < 0 }
 
     private static func isTerminalRefusal(_ error: Error) -> Bool {
         guard case APIError.serverError(let payload) = error else { return false }

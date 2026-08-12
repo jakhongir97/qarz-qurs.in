@@ -214,6 +214,10 @@ struct PayFlowView: View {
             // Form-heavy money flow: the app's one sheet dress (grabber, warm
             // background, soft corner) at full height, matching the create forms.
             .appSheetChrome(detents: [.large])
+            .payFlowScopeCreditorPrompt(viewModel: viewModel) { creditor in
+                viewModel.chooseScopeCreditor(creditor)
+                Task { await runPreview() }
+            }
             .payFlowLifecycle(
                 form: $form,
                 preferredPayCurrencyCode: $preferredPayCurrencyCode,
@@ -313,6 +317,10 @@ struct PayFlowView: View {
             }
             // The review is ready: a quiet forward tick, so success is felt and
             // not only failure (which already buzzes below).
+            AppHaptics.selection()
+        } else if !viewModel.scopeCreditorPrompt.isEmpty {
+            // Not a failure the payer has to fix — the sheet has re-aimed the
+            // refusal (§0.0.10) into a question and is waiting on the answer.
             AppHaptics.selection()
         } else {
             AppHaptics.error()
@@ -414,6 +422,53 @@ struct PayFlowView: View {
             viewModel.invalidateReview()
             form.invalidateReviewStage()
         }
+    }
+}
+
+/// "Who do you want to settle with?" — the §0.0.10 re-aim, asked rather than
+/// assumed.
+///
+/// A dialog and not an inline card because it is a fork in the payment itself:
+/// the scoped selection the payer chose is gone, and the only ways forward are
+/// one creditor or none. Cancel leaves the sheet exactly as it was, refusal and
+/// all, which is the honest alternative — never a quiet unfiltered retry, which
+/// would settle everything the payer owes anybody.
+private struct PayFlowScopeCreditorPrompt: ViewModifier {
+    @ObservedObject var viewModel: PayViewModel
+    let onChoose: (PayScopeCreditor) -> Void
+
+    private var isPresented: Binding<Bool> {
+        Binding(
+            get: { !viewModel.scopeCreditorPrompt.isEmpty },
+            set: { presented in
+                guard !presented else { return }
+                viewModel.scopeCreditorPrompt = []
+            }
+        )
+    }
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            "pay_left_group_choose_creditor_title".localized,
+            isPresented: isPresented,
+            titleVisibility: .visible
+        ) {
+            ForEach(viewModel.scopeCreditorPrompt) { creditor in
+                Button(creditor.displayName) { onChoose(creditor) }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("pay_left_group_choose_creditor_note".localized)
+        }
+    }
+}
+
+private extension View {
+    func payFlowScopeCreditorPrompt(
+        viewModel: PayViewModel,
+        onChoose: @escaping (PayScopeCreditor) -> Void
+    ) -> some View {
+        modifier(PayFlowScopeCreditorPrompt(viewModel: viewModel, onChoose: onChoose))
     }
 }
 

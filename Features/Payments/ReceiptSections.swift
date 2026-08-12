@@ -19,9 +19,13 @@ struct ActivityReceiptsSection: View {
     }
 
     /// My own recordings still waiting on the payer, newest first.
+    ///
+    /// `viewer_role` decides this when the server sends it (§0.0.19), so the
+    /// section survives a cold start where `currentUserId` is still nil — which
+    /// used to empty both this list and the actionable one and leave the tab
+    /// showing terminal rows only.
     private var awaitingOthers: [CashReceipt] {
-        guard let currentUserId else { return [] }
-        return store.receipts.filter { $0.isAwaitingPayer && $0.receiverId == currentUserId }
+        store.receipts.filter { $0.isAwaitingPayer && $0.isViewerReceiver(currentUserId: currentUserId) }
     }
 
     private var recentTerminal: [CashReceipt] {
@@ -78,6 +82,21 @@ struct ReceiptActionCard: View {
         )
     }
 
+    /// The one flow in this app where silence is an answer: §0.0.19 behaviour 2
+    /// finalizes a receipt after 72 hours and the allocation stands — the exact
+    /// inverse of payer-initiated `/pay`, where silence never finalizes. A card
+    /// offering Confirm and Dispute has to say that doing neither is also a
+    /// choice, and say when it is taken.
+    ///
+    /// `AppDateFormat.receipt` rather than `.day` because the hour decides:
+    /// this is the same treatment `loan_receipt_deadline` gets on the cash-loan
+    /// card. An unparseable `expires_at` costs the line, never the card — the
+    /// model's tolerant-decode rule applied to display.
+    private var deadlineText: String? {
+        guard let date = DateParser.parse(receipt.expiresAt) else { return nil }
+        return String(format: "receipt_auto_confirm_deadline".localized, AppDateFormat.receipt(date))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack(alignment: .firstTextBaseline) {
@@ -97,6 +116,13 @@ struct ReceiptActionCard: View {
                         fromMinorUnits: receipt.amountMinor ?? 0,
                         code: receipt.currency ?? "UZS"
                     ))
+            }
+
+            if let deadlineText {
+                Label(deadlineText, systemImage: "clock")
+                    .font(.caption)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: AppSpacing.small) {
@@ -135,13 +161,38 @@ struct ReceiptStatusRow: View {
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
+    /// Whether the reader recorded this receipt. Off `viewer_role` when the
+    /// server sent it; the id comparison behind it no longer answers true for
+    /// `nil == nil`, which is what used to name the wrong party on this row for
+    /// every receipt loaded before `/me` returned.
     private var isMine: Bool {
-        receipt.receiverId == currentUserId
+        receipt.isViewerReceiver(currentUserId: currentUserId)
     }
 
     private var counterpartyName: String {
         let name = isMine ? receipt.payerName : receipt.receiverName
         return name ?? "user_default_name".localized
+    }
+
+    /// The same 72-hour clock the payer's card carries (§0.0.19 behaviour 2),
+    /// as one compact line — the recorder needs to know when their own pending
+    /// receipt stops being pending. Formatted with `day`, matching the created
+    /// date directly above it, so the row states two dates in one vocabulary.
+    private var pendingDeadlineText: String? {
+        guard receipt.status == .pending,
+              let date = DateParser.parse(receipt.expiresAt) else { return nil }
+        return String(format: "receipt_expires_at_format".localized, AppDateFormat.day(date))
+    }
+
+    /// The payer's own words for the disagreement (§0.0.19 behaviour 3 / the
+    /// §0.0.22 rename to `note`). A dispute is not a deletion — it is the thing
+    /// the two of them now have to talk about — so the reason has to be legible
+    /// to BOTH sides, not just typed by one.
+    private var disputeReasonText: String? {
+        guard receipt.status == .disputed,
+              let note = receipt.note?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !note.isEmpty else { return nil }
+        return String(format: "receipt_dispute_reason_format".localized, note)
     }
 
     private var statePill: (title: String, symbol: String, tint: Color) {
@@ -158,32 +209,49 @@ struct ReceiptStatusRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(counterpartyName)
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                if let date = DateParser.parse(receipt.createdAt) {
-                    Text(AppDateFormat.day(date))
-                        .font(.caption)
-                        .foregroundStyle(palette.textSecondary)
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(counterpartyName)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                    if let date = DateParser.parse(receipt.createdAt) {
+                        Text(AppDateFormat.day(date))
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                    if let pendingDeadlineText {
+                        Text(pendingDeadlineText)
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                    }
                 }
+
+                Spacer()
+
+                Text(MoneyCodec.currencyString(
+                    fromMinorUnits: receipt.amountMinor ?? 0,
+                    code: receipt.currency ?? "UZS"
+                ))
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+
+                AppStatusPill(
+                    statePill.title,
+                    systemImage: statePill.symbol,
+                    tint: statePill.tint
+                )
             }
 
-            Spacer()
-
-            Text(MoneyCodec.currencyString(
-                fromMinorUnits: receipt.amountMinor ?? 0,
-                code: receipt.currency ?? "UZS"
-            ))
-            .font(.footnote.weight(.semibold))
-            .monospacedDigit()
-
-            AppStatusPill(
-                statePill.title,
-                systemImage: statePill.symbol,
-                tint: statePill.tint
-            )
+            if let disputeReasonText {
+                Text(disputeReasonText)
+                    .font(.caption)
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(AppSpacing.medium)
         .appSurface(cornerRadius: AppRadius.medium, shadow: .none)

@@ -17,6 +17,10 @@ struct DebtGroupCreateInput {
     let currencyCode: String
     let period: String?
     let dueDate: String?
+    /// §0.0.21, max 2. Inside the hashed content, so this is the ONLY moment
+    /// they can be named — there is no edit route that could add one later
+    /// without changing the hash the counterparty signed.
+    let witnesses: [DebtWitness]
 }
 
 struct DebtPairCreateInput {
@@ -29,6 +33,9 @@ struct DebtPairCreateInput {
     let currencyCode: String
     let period: String?
     let dueDate: String?
+    /// See `DebtGroupCreateInput.witnesses` — §0.0.21 takes the same array on
+    /// both create routes.
+    let witnesses: [DebtWitness]
 }
 
 enum DebtCreationSupport {
@@ -42,7 +49,8 @@ enum DebtCreationSupport {
         customAmountsByLenderId: [Int: String],
         currencyCode: String,
         period: String? = nil,
-        dueDate: String? = nil
+        dueDate: String? = nil,
+        witnesses: [DebtWitness] = []
     ) -> Result<DebtGroupCreateInput, DomainMessageError> {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -118,7 +126,8 @@ enum DebtCreationSupport {
                     customAmountsByLenderId: filteredCustomAmounts,
                     currencyCode: normalizedCurrency,
                     period: trimmedOptional(period),
-                    dueDate: trimmedOptional(dueDate)
+                    dueDate: trimmedOptional(dueDate),
+                    witnesses: normalizedWitnesses(witnesses)
                 )
             )
         }
@@ -134,7 +143,8 @@ enum DebtCreationSupport {
                 customAmountsByLenderId: [:],
                 currencyCode: normalizedCurrency,
                 period: trimmedOptional(period),
-                dueDate: trimmedOptional(dueDate)
+                dueDate: trimmedOptional(dueDate),
+                witnesses: normalizedWitnesses(witnesses)
             )
         )
     }
@@ -146,7 +156,8 @@ enum DebtCreationSupport {
         mode: DebtMode,
         currencyCode: String,
         period: String? = nil,
-        dueDate: String? = nil
+        dueDate: String? = nil,
+        witnesses: [DebtWitness] = []
     ) -> Result<DebtPairCreateInput, DomainMessageError> {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -167,7 +178,8 @@ enum DebtCreationSupport {
                 mode: mode,
                 currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
                 period: trimmedOptional(period),
-                dueDate: trimmedOptional(dueDate)
+                dueDate: trimmedOptional(dueDate),
+                witnesses: normalizedWitnesses(witnesses)
             )
         )
     }
@@ -195,7 +207,8 @@ enum DebtCreationSupport {
                 currencyCode: input.currencyCode,
                 period: input.period,
                 dueDate: input.dueDate,
-                participants: input.lenderIds
+                participants: input.lenderIds,
+                witnesses: input.witnesses.isEmpty ? nil : input.witnesses
             )
         }
 
@@ -236,7 +249,8 @@ enum DebtCreationSupport {
             currencyCode: input.currencyCode,
             period: input.period,
             dueDate: input.dueDate,
-            participants: participants
+            participants: participants,
+            witnesses: input.witnesses.isEmpty ? nil : input.witnesses
         )
     }
 
@@ -250,8 +264,31 @@ enum DebtCreationSupport {
             dueDate: input.dueDate,
             mode: input.mode.rawValue,
             direction: input.direction,
-            legalizationRequested: true
+            legalizationRequested: true,
+            witnesses: input.witnesses.isEmpty ? nil : input.witnesses
         )
+    }
+
+    /// Puts the witness array into the shape §0.0.21 accepts, in the one place
+    /// every create route passes through.
+    ///
+    /// Three rules, all of them the server's: `name` is required, so a row that
+    /// carries only a phone is dropped rather than sent to earn a 422 on a
+    /// finished form; `name` is `max:120`, clamped with `ComposerTextClamp` so
+    /// the count matches Laravel's `mb_strlen` on code points; and the array is
+    /// `max:2`, hard-truncated here because the array is inside the hashed
+    /// content and a rejected create cannot be silently re-tried with fewer.
+    static func normalizedWitnesses(_ witnesses: [DebtWitness]) -> [DebtWitness] {
+        witnesses.compactMap { witness -> DebtWitness? in
+            let name = ComposerTextClamp.clamped(
+                witness.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                to: DebtWitness.nameLimit
+            )
+            guard !name.isEmpty else { return nil }
+            return DebtWitness(name: name, phone: trimmedOptional(witness.phone))
+        }
+        .prefix(DebtWitness.maxCount)
+        .map { $0 }
     }
 
     static func trimmedOptional(_ value: String?) -> String? {
@@ -305,9 +342,14 @@ private struct CreateDebtEqualRequest: Encodable {
     let period: String?
     let dueDate: String?
     let participants: [Int]
+    /// Omitted entirely when empty. §0.0.21's array is inside the HASHED
+    /// content, so `"witnesses": []` and no key at all are not obviously the
+    /// same input to the hasher — sending nothing is the shape a debt without
+    /// witnesses has always had.
+    let witnesses: [DebtWitness]?
 
     enum CodingKeys: String, CodingKey {
-        case title, note, mode, period, participants
+        case title, note, mode, period, participants, witnesses
         case dueDate = "due_date"
         case creditorId = "creditor_id"
         case splitType = "split_type"
@@ -336,9 +378,11 @@ private struct CreateDebtCustomRequest: Encodable {
     let period: String?
     let dueDate: String?
     let participants: [DebtPlannedParticipant]
+    /// See `CreateDebtEqualRequest.witnesses`.
+    let witnesses: [DebtWitness]?
 
     enum CodingKeys: String, CodingKey {
-        case title, note, mode, period, participants
+        case title, note, mode, period, participants, witnesses
         case dueDate = "due_date"
         case creditorId = "creditor_id"
         case splitType = "split_type"
@@ -369,9 +413,12 @@ struct CreatePairDebtRequest: Codable {
     /// `['sometimes','boolean']` otherwise); only `false` would 422 under the
     /// forced shape, which is why the field is a constant rather than a toggle.
     let legalizationRequested: Bool
+    /// See `CreateDebtEqualRequest.witnesses`. §0.0.21 takes the same array on
+    /// the pair route.
+    let witnesses: [DebtWitness]?
 
     enum CodingKeys: String, CodingKey {
-        case title, amount, note, period, mode, direction
+        case title, amount, note, period, mode, direction, witnesses
         case dueDate = "due_date"
         case currencyCode = "currency_code"
         case legalizationRequested = "legalization_requested"

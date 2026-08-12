@@ -1,5 +1,76 @@
 import Foundation
 
+/// One editable witness row (§0.0.21 / §13).
+///
+/// A separate type from the wire's `DebtWitness` because a form row exists
+/// before it is valid — the user taps "Add a witness" and gets two empty
+/// fields — and because SwiftUI needs a stable identity to keep focus while the
+/// list is edited. `DebtWitness` is what a *complete* row becomes on the way to
+/// the request; this is what a half-typed one is.
+struct DebtWitnessDraft: Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    var phone: String
+
+    init(id: UUID = UUID(), name: String = "", phone: String = "") {
+        self.id = id
+        self.name = name
+        self.phone = phone
+    }
+
+    var normalizedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var normalizedPhone: String {
+        phone.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Untouched rows are dropped rather than refused: an empty row is somebody
+    /// who tapped Add and changed their mind, not an error.
+    var isEmpty: Bool {
+        normalizedName.isEmpty && normalizedPhone.isEmpty
+    }
+
+    /// A phone with no name. The server's `name` is required, so this row cannot
+    /// travel — and dropping it silently would delete a line the creator meant
+    /// to put inside a signed document.
+    var isNameMissing: Bool {
+        normalizedName.isEmpty && !normalizedPhone.isEmpty
+    }
+
+    var wireValue: DebtWitness? {
+        guard !normalizedName.isEmpty else { return nil }
+        return DebtWitness(
+            name: normalizedName,
+            phone: normalizedPhone.isEmpty ? nil : normalizedPhone
+        )
+    }
+}
+
+/// The witness rules every debt composer shares, kept off the drafts so the
+/// pair form and the group form cannot drift apart on a field that is inside
+/// the hashed content.
+enum DebtWitnessDrafting {
+    static func canAdd(_ rows: [DebtWitnessDraft]) -> Bool {
+        rows.count < DebtWitness.maxCount
+    }
+
+    /// Nil while the section is fine. Only ever complains about a row that has
+    /// something in it — see `DebtWitnessDraft.isNameMissing`.
+    static func validationMessage(for rows: [DebtWitnessDraft]) -> String? {
+        rows.contains(where: \.isNameMissing) ? "debt_witness_name_required".localized : nil
+    }
+
+    static func wireValues(from rows: [DebtWitnessDraft]) -> [DebtWitness] {
+        rows.filter { !$0.isEmpty }.compactMap(\.wireValue)
+    }
+
+    static func hasContent(_ rows: [DebtWitnessDraft]) -> Bool {
+        rows.contains { !$0.isEmpty }
+    }
+}
+
 struct CreateGroupDebtDraft: Equatable {
     var title: String = ""
     /// COLLECT_ONLY is the mode that models an ordinary loan or collection: they
@@ -37,6 +108,9 @@ struct CreateGroupDebtDraft: Equatable {
     /// debtor list. Only the picker's own mutator resets it, so the caption that
     /// explains the removal survives the re-render the removal itself causes.
     var didExcludeCreditorFromDebtors: Bool = false
+    /// §0.0.21's attestation lines, max 2. Create-only: the array is inside the
+    /// hashed content, so there is no later screen that may offer to change it.
+    var witnesses: [DebtWitnessDraft] = []
 
     /// Who the request will name as creditor: the picker's choice, or the author
     /// when it is untouched.
@@ -71,7 +145,15 @@ struct CreateGroupDebtDraft: Equatable {
         !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         creditorId != nil ||
         !selectedMemberIds.isEmpty ||
-        !customAmountInputs.isEmpty
+        !customAmountInputs.isEmpty ||
+        DebtWitnessDrafting.hasContent(witnesses)
+    }
+
+    /// The witness section's own refusal, kept separate from `isFormValid` so a
+    /// half-typed witness row explains itself rather than greying the CTA with
+    /// no reason given.
+    var witnessValidationMessage: String? {
+        DebtWitnessDrafting.validationMessage(for: witnesses)
     }
 
     /// The smallest amount this draft's currency can actually express, in storage
@@ -286,7 +368,8 @@ struct CreateGroupDebtDraft: Equatable {
             note: normalizedNote,
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
-            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
+            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines),
+            witnesses: DebtWitnessDrafting.wireValues(from: witnesses)
         )
     }
 }
@@ -305,6 +388,9 @@ struct CreateGroupDebtSubmission {
     let currencyCode: String
     let period: String
     let dueDate: String
+    /// Empty on every debt created without them. §0.0.21 keeps the array inside
+    /// the hashed content, so this is the only chance to carry it.
+    let witnesses: [DebtWitness]
 }
 
 struct CreatePairDebtDraft {

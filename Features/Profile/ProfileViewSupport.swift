@@ -115,12 +115,17 @@ enum ProfileVersionSupport {
 enum ProfileLegalSupport {
     private static let baseURLString = "https://qarz-qurs.uz"
 
+    /// The two page paths, named because the Cyrillic branch in `pageURL` has to
+    /// tell them apart: only one of them actually has a Cyrillic translation.
+    static let privacyPath = "privacy"
+    static let supportPath = "support"
+
     /// Computed on every read, never a `static let`: a `let` is resolved once per
     /// process, and the language switcher in Profile is two rows above these
     /// links — a reader who switches to Russian and taps Privacy in the same
     /// visit would still open the English page.
     static var privacyPolicyURL: URL {
-        pageURL(path: "privacy")
+        pageURL(path: privacyPath)
     }
 
     /// The one support destination in the app. Several dead ends already tell the
@@ -130,7 +135,7 @@ enum ProfileLegalSupport {
     /// in-app entry to act on it. This is the address declared to App Review
     /// (`AppStore/Submission.md`), so it is the one that has to work.
     static var supportURL: URL {
-        pageURL(path: "support")
+        pageURL(path: supportPath)
     }
 
     /// `routes/web.php:15-18` serves both pages as `/{page}/{locale?}`, and both
@@ -151,6 +156,18 @@ enum ProfileLegalSupport {
             return URL(string: base)!
         case .russian, .uzbek:
             return URL(string: "\(base)/\(language.rawValue)")!
+        case .uzbekCyrillic:
+            // Only `/support` is genuinely Cyrillic. Probed 2026-08-13:
+            // `/support/uz-Cyrl` answers Cyrillic ("Қўллаб-қувватлаш"), while
+            // `/privacy/uz-Cyrl` answers 200 reporting `locale: "uz-Cyrl"` and
+            // serves LATIN ("Maxfiylik siyosati"). That is the one place the
+            // server folds silently and then misreports the fold, so asking for
+            // Cyrillic privacy would render Latin under a Cyrillic promise —
+            // ask for `uz` there and the page and its label agree.
+            let localeSegment = path == Self.supportPath
+                ? LocalizationManager.Language.uzbekCyrillic.rawValue
+                : LocalizationManager.Language.uzbek.rawValue
+            return URL(string: "\(base)/\(localeSegment)")!
         }
     }
 

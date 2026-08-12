@@ -148,7 +148,8 @@ final class PushNotificationManager: NSObject, ObservableObject {
             fromUserInfo: userInfo,
             channel: .opened
         ) else {
-            // No pair and no group: §5's receipt events are account-wide and
+            // No pair and no group: §5's receipt events are account-wide, and
+            // §0.0.17's due-date reminders name a record but no scope. Both
             // land on the Activity tab, through their own channel — never
             // through pendingChatNavigation, whose observer yanks to Chats.
             if let destination = resolveProcessableActivityDestination(
@@ -207,7 +208,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
                 fromUserInfo: userInfo,
                 channel: .refresh
             ) {
-                NotificationCenter.default.post(name: .receiptsUpdated, object: destination)
+                postRefresh(for: destination)
             }
             // A payload whose scope we cannot resolve is still a server alert.
             return [.badge, .sound, .banner, .list]
@@ -239,7 +240,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
                 fromUserInfo: userInfo,
                 channel: .refresh
             ) {
-                NotificationCenter.default.post(name: .receiptsUpdated, object: destination)
+                postRefresh(for: destination)
                 return .newData
             }
             return .noData
@@ -595,6 +596,31 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
         if inFlightTokenSyncKey == syncKey {
             inFlightTokenSyncKey = nil
+        }
+    }
+
+    /// The refresh a scope-less push earns. §19 rule 11 and §14.4: every push is
+    /// a trigger to refetch, never a source of content — nothing here reads
+    /// `amount_minor`, `title` or `due_date` out of the payload.
+    @MainActor
+    private func postRefresh(for destination: ActivityPushDestination) {
+        switch destination.kind {
+        case .receipt:
+            NotificationCenter.default.post(name: .receiptsUpdated, object: destination)
+        case .reminder:
+            // §0.0.17's reminders are about an obligation, not a receipt, so
+            // they ride the general refresh instead of the receipts one — with
+            // a nil scope, which is exactly what they have. Home and Activity
+            // take `.realtimeScopeUpdated` as "refetch what you are showing"
+            // regardless of scope (`Features/Home/HomeView.swift:364`,
+            // `Features/Activity/ActivityView.swift:416`), while the pair and
+            // group detail observers filter on a scope that matches theirs
+            // (`Core/RealtimeScopeObserver.swift:43-45`) and correctly ignore
+            // an event that names none.
+            NotificationCenter.default.post(
+                name: .realtimeScopeUpdated,
+                object: ScopeUpdatedEvent(type: destination.eventType)
+            )
         }
     }
 

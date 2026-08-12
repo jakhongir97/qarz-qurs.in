@@ -217,6 +217,13 @@ class PairDetailViewModel: ObservableObject {
     }
 
     private func refreshRealtimeSegments(_ segments: Set<RealtimeRefreshSegment>) async {
+        // A word in the thread moves no money, and the thread reloads itself —
+        // `PairMessagesModel` carries its own observer for exactly this event.
+        // Without this guard a message push would drag the history snapshot,
+        // the pair and the due summary behind it, which is three requests for a
+        // ledger that did not change.
+        guard segments != [.messages] else { return }
+
         do {
             try await refreshPairHistorySnapshot()
             await refreshConsolidationProposalsSnapshot()

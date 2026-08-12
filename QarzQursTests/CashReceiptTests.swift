@@ -54,15 +54,34 @@ final class CashReceiptDecodingTests: XCTestCase {
     /// a block hides words, never a confirm/dispute card — but under the
     /// placeholder, and the wire sentinel never reaches a label.
     func testReceiptMasksBlockedAuthorsAndSentinels() throws {
+        // Masking is PER AUTHOR, not per row (§13.8). A receipt carries text
+        // from both sides: the names, and `note` — which is the DISPUTE reason
+        // and therefore the PAYER's words, because `POST /receipts/{id}/dispute`
+        // is payer-only (§0.0.19). This test used to block the receiver and
+        // expect `note` masked, which would have hidden the payer's own words
+        // from the payer while leaving a blocked payer's words on screen.
         BlockedContentMasking.Registry.replace(with: [45])
         defer { BlockedContentMasking.Registry.replace(with: []) }
 
-        let receipt = try decode(
-            #"{"id":1,"receiver_id":45,"payer_id":9,"receiver_name":"Slur","payer_name":"Anvar","note":"abuse"}"#
+        // Receiver blocked: their name goes, the payer's note stays.
+        let receiverBlocked = try decode(
+            #"{"id":1,"receiver_id":45,"payer_id":9,"receiver_name":"Slur","payer_name":"Anvar","note":"cash never arrived"}"#
         )
-        XCTAssertNotEqual(receipt.receiverName, "Slur")
-        XCTAssertEqual(receipt.payerName, "Anvar")
-        XCTAssertNotEqual(receipt.note, "abuse")
+        XCTAssertNotEqual(receiverBlocked.receiverName, "Slur")
+        XCTAssertEqual(receiverBlocked.payerName, "Anvar")
+        XCTAssertEqual(
+            receiverBlocked.note,
+            "cash never arrived",
+            "the dispute note is the payer's; blocking the receiver must not hide it"
+        )
+
+        // Payer blocked: now the note goes, and the receiver's name stays.
+        let payerBlocked = try decode(
+            #"{"id":2,"receiver_id":9,"payer_id":45,"receiver_name":"Anvar","payer_name":"Slur","note":"abuse"}"#
+        )
+        XCTAssertEqual(payerBlocked.receiverName, "Anvar")
+        XCTAssertNotEqual(payerBlocked.payerName, "Slur")
+        XCTAssertNotEqual(payerBlocked.note, "abuse")
 
         let allocation = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
             #"{"amount_minor":100,"allocations":[{"obligation_id":7,"title":"[content_hidden_blocked]"}]}"#.utf8
@@ -288,22 +307,36 @@ final class SettledArchiveTests: XCTestCase {
         XCTAssertNil(open.settledAt)
     }
 
+    /// A forgiven obligation closes with `settled_at` STILL NULL, because no
+    /// money moved (§0.0.6) — and §0.0.20 files forgiven and voided obligations
+    /// in this archive all the same, since it answers "is this over?", not "how
+    /// did it end?".
+    ///
+    /// This test used to assert the opposite: that a row without `settled_at`
+    /// was dropped and the drop announced. That guard predated the server
+    /// honouring `state=settled`, and once it did, the guard discarded exactly
+    /// the rows the archive had just been extended to show — then reported
+    /// itself unavailable for having done so.
     @MainActor
-    func testArchiveDropsUnmarkedRowsAndSaysWhy() async {
+    func testArchiveKeepsForgivenRowsThatCarryNoSettledAt() async {
         let tokenStore = ReceiptTestTokenStore()
         let client = APIClient(tokenStore: tokenStore) { request in
             let response = HTTPURLResponse(
                 url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
             )!
-            // A pre-§9.2 server: ignores state=settled, returns OPEN rows.
-            return (Data(#"{"data":{"type":"receive","items":[{"obligation_id":5,"type":"receive"}]}}"#.utf8), response)
+            // What a forgiven obligation looks like: filed under state=settled,
+            // carrying created_at, and no settled_at because nothing was paid.
+            return (Data(#"{"data":{"type":"receive","items":[{"obligation_id":5,"type":"receive","created_at":"2026-08-12T10:00:00+00:00"}]}}"#.utf8), response)
         }
         let model = SettledArchiveModel(apiClient: client)
 
         await model.loadInitial()
 
-        XCTAssertTrue(model.items.isEmpty, "open rows must never be filed as settled")
-        XCTAssertTrue(model.droppedUnmarkedRows, "and the drop must be sayable")
+        XCTAssertFalse(
+            model.items.isEmpty,
+            "a forgiven obligation carries no settled_at and still belongs in the archive"
+        )
+        XCTAssertNil(model.errorMessage, "keeping the row is not an error condition")
     }
 
     @MainActor
@@ -324,7 +357,6 @@ final class SettledArchiveTests: XCTestCase {
         await model.loadInitial()
 
         XCTAssertEqual(model.items.count, 4)
-        XCTAssertFalse(model.droppedUnmarkedRows)
         // Newest settlement first.
         XCTAssertEqual(model.items.first?.settledAt, "2026-08-10T10:00:00Z")
     }

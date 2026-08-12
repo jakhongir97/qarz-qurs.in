@@ -70,11 +70,10 @@ struct DebtDetailView: View {
 
     /// §6's gate, mirroring `canForgive`'s shape: the actor is the creditor
     /// (via `Debt.isCreditor`, never `suggestedPayAmount`, which is also nil
-    /// for bystanders), the debt is live, and the route exists on the server.
-    /// A nil status is an UNKNOWN wire status and never acts (§19.1).
+    /// for bystanders) and the debt is live. A nil status is an UNKNOWN wire
+    /// status and never acts (§19.1).
     private var canRemind: Bool {
-        guard !remindCenter.isUnavailable,
-              let debt = viewModel.selectedDebt,
+        guard let debt = viewModel.selectedDebt,
               let currentUserId,
               debt.isCreditor(currentUserId) else {
             return false
@@ -87,10 +86,10 @@ struct DebtDetailView: View {
         }
     }
 
-    /// §11.1's gate: a party to a LIVE debt, feature present on the server.
-    /// Bystanders in a group see nothing; unknown status acts on nothing.
+    /// §11.1's gate: a party to a LIVE debt. Bystanders in a group see nothing;
+    /// unknown status acts on nothing.
     private var canOfferVoid: Bool {
-        guard !voidCenter.isUnavailable, isPartyToThisDebt else { return false }
+        guard isPartyToThisDebt else { return false }
         switch snapshot?.status {
         case .active, .partiallyAccepted:
             return true
@@ -123,12 +122,6 @@ struct DebtDetailView: View {
                     if let message = voidCenter.errorMessage(debtId: debtId) {
                         actionFailureMessage = message
                     }
-                case .unavailable:
-                    // The route is not on this deploy. `canOfferVoid` has already
-                    // gone false, so the section withdraws on this same frame —
-                    // and it withdraws in silence: neither an error buzz nor an
-                    // alert, because nothing the user did failed.
-                    break
                 }
             }
         }
@@ -149,8 +142,6 @@ struct DebtDetailView: View {
                     if let message = voidCenter.errorMessage(debtId: debtId) {
                         actionFailureMessage = message
                     }
-                case .unavailable:
-                    break
                 }
             }
         }
@@ -168,6 +159,10 @@ struct DebtDetailView: View {
         }
         let isMine = request.requestedBy != nil && request.requestedBy == currentUserId
         guard !isMine else { return }
+        // Same re-check for an agreement THIS reader already gave: on a group
+        // debt the request stays PENDING until the last party answers (§0.0.20),
+        // so "still pending" is not on its own proof that a decision is owed.
+        if let currentUserId, request.confirmedBy.contains(currentUserId) { return }
         performVoidDecision(confirm: true)
     }
 
@@ -185,11 +180,6 @@ struct DebtDetailView: View {
                 case .failed(let message):
                     AppHaptics.error()
                     actionFailureMessage = message
-                case .unavailable:
-                    // The feature is absent from this server, not refused: the
-                    // bell withdraws itself and says nothing. An error haptic
-                    // here would leave "the app is broken, minus the words".
-                    break
                 }
             }
         }
@@ -308,7 +298,16 @@ struct DebtDetailView: View {
                         // §11.1: void / correct. A live obligation never
                         // mutates in place — one side asks, the other decides —
                         // and "correct" is void-request plus §3's duplicate.
-                        if let debt = viewModel.selectedDebt, canOfferVoid {
+                        //
+                        // Mounted for a live debt OR for one whose void already
+                        // confirmed: §0.0.22 lands a mutually voided debt on
+                        // `status: 4` CLOSED, so `canOfferVoid` goes false the
+                        // moment the counterparty agrees. Gating the section on
+                        // it alone made the thread vanish at the exact step the
+                        // reader was waiting on, with the `.confirmed` arm never
+                        // drawing once.
+                        if let debt = viewModel.selectedDebt,
+                           canOfferVoid || (isPartyToThisDebt && debt.voidRequest?.status == .confirmed) {
                             DebtVoidSection(
                                 debt: debt,
                                 currentUserId: currentUserId,
@@ -322,10 +321,9 @@ struct DebtDetailView: View {
                             .padding(.top, AppSpacing.large)
                         }
 
-                        // §6: the creditor's nudge. Rendered only for the
-                        // creditor of a live debt, and only while the feature
-                        // exists on the server. A cooldown is a plain sentence,
-                        // never an error — the throttle IS the feature working.
+                        // §6: the creditor's nudge. Rendered for the creditor of
+                        // a live debt. A cooldown is a plain sentence, never an
+                        // error — the throttle IS the feature working.
                         if canRemind {
                             DebtRemindButton(
                                 debtId: debtId,
@@ -762,11 +760,23 @@ private struct DebtVoidSection: View {
         case unknown
     }
 
+    /// Whether this reader has already said yes. §0.0.20 counts the ask itself
+    /// as the requester's own agreement, so `requested_by` is folded in here
+    /// rather than trusted to appear in `confirmed_by` — the two ways of saying
+    /// the same thing must not disagree if a server sends only one of them.
+    private var hasAlreadyAgreed: Bool {
+        guard let currentUserId, let request else { return false }
+        return isMineRequest || request.confirmedBy.contains(currentUserId)
+    }
+
     private var resolvedState: VoidSectionState {
         guard let request else { return .offerable(wasDeclined: false) }
         switch request.status {
         case .pending:
-            return isMineRequest ? .waitingOnCounterparty : .askedOfMe
+            // A group debt needs EVERY party, so the request sits at PENDING
+            // through each intermediate yes. Asking a party to decide again on
+            // every refresh is the same tap they already made.
+            return hasAlreadyAgreed ? .waitingOnCounterparty : .askedOfMe
         case .confirmed:
             return .confirmed
         case .declined:

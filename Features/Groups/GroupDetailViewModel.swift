@@ -18,9 +18,9 @@ class GroupDetailViewModel: ObservableObject {
     @Published private(set) var errorPayload: APIErrorPayload?
     /// §11.4: whether the rename/remove entry points may render at all.
     ///
-    /// Starts CLOSED, off `manageRoutesAreDeployed`, because no server has the
-    /// routes; `markManageUnavailableIfRouteMissing` then latches it closed for
-    /// this screen if a deployed-looking server still answers 404/405.
+    /// Starts OPEN, off `manageRoutesAreDeployed`, now that both routes are
+    /// deployed; `markManageUnavailableIfRouteMissing` latches it closed for
+    /// this screen only if a server still answers 405 to the rename.
     @Published private(set) var manageIsUnavailable = !GroupDetailViewModel.manageRoutesAreDeployed
     /// Per-row refusals from the most recent `addMembers` call. They arrive inside a
     /// **200** (AddGroupMemberAction.php:78-95), so they cannot travel out on the
@@ -29,21 +29,21 @@ class GroupDetailViewModel: ObservableObject {
     @Published private(set) var lastAddMemberFailures: [FailedMember] = []
 
     /// Whether `PATCH /groups/{group}` and `DELETE /groups/{group}/members/{user}`
-    /// exist on the server this build talks to. They do not — not on prod, not on
-    /// any backend branch — so the manage entry points do not render.
+    /// exist on the server this build talks to. They now do, so the manage entry
+    /// points render for owners and admins.
     ///
-    /// The same call `AppCapabilities` makes for consolidation ("defaulting it on
-    /// would light up a propose entry point that can only ever fail"): a control
-    /// that has to be tapped once to discover it does not exist IS a dead button,
-    /// and this one was worse than dead — on a phone-only session the tap raised
-    /// the MyID passport sheet before the request that would have 405'd was ever
-    /// sent, so the latch could never trip and the button stayed dead forever.
-    /// There is nothing for the server to state here: `/enums` `features` carries
-    /// payments, consolidation and export only, and adding a fourth flag needs the
-    /// same deploy that would ship the routes. So it is a client constant, flipped
-    /// to `true` in the change that deploys both routes — `manageIsUnavailable`
-    /// reads it and every call site already reads that.
-    static let manageRoutesAreDeployed = false
+    /// This was `false` for as long as neither route was deployed anywhere. Both
+    /// shipped with §0.0.20, and §0.0.22 then moved them — with `POST
+    /// /groups/{group}/leave` — off the MyID gate onto the phone-only tier, which
+    /// is itself proof they exist: a route cannot change tier without being
+    /// mounted. Probed on dev and prod 2026-08-13: `PATCH /groups/1` and `DELETE
+    /// /groups/1/members/2` both answer 401 unauthenticated, where PATCH was a
+    /// live 405 the day before.
+    ///
+    /// It stays a client constant rather than a `/enums` `features` flag — that
+    /// list carries payments, consolidation and export only, and adding a fourth
+    /// entry needs the same deploy that shipped the routes.
+    static let manageRoutesAreDeployed = true
 
     let groupId: Int
     private var realtimeObserver: RealtimeScopeObserver?
@@ -230,8 +230,14 @@ class GroupDetailViewModel: ObservableObject {
 
     /// §11.4: member removal, allowed only with zero open obligations in the
     /// group. Only `group.member_has_obligations` resolves to the calm
-    /// explanation ("Aktiv qarzlari bor — avval yoping"); a route-missing or
-    /// network failure must never be dressed in that authoritative voice.
+    /// explanation ("Aktiv qarzlari bor — avval yoping"); a network failure must
+    /// never be dressed in that authoritative voice.
+    ///
+    /// The 404 is an ANSWER too, not a missing route: §0.0.20 says a user who is
+    /// not in the group "404s at the router", so this is the roster row that went
+    /// stale between the fetch and the long press — the member left on their own
+    /// while the screen was open. It reads as an outcome ("they are no longer in
+    /// this group"), and the refresh underneath it makes the roster agree.
     func removeMember(userId: Int) async -> MemberRemovalOutcome {
         do {
             try await apiClient.requestVoid(
@@ -248,8 +254,9 @@ class GroupDetailViewModel: ObservableObject {
                         ?? ErrorMessageResolver.fallbackMessage
                 )
             }
-            if markManageUnavailableIfRouteMissing(error) {
-                return .failed(message: "group_manage_unavailable".localized)
+            if case APIError.serverError(let payload) = error, payload.status == 404 {
+                await fetchGroupDetails()
+                return .refused(explanation: "group_member_already_left".localized)
             }
             return .failed(
                 message: ErrorMessageResolver.visibleMessage(for: error)
@@ -259,16 +266,24 @@ class GroupDetailViewModel: ObservableObject {
     }
 
     /// §11.4's availability latch, the second line of defence behind
-    /// `manageRoutesAreDeployed`: 405 is rename's "route not deployed" answer
-    /// (PATCH on a URI that exists for GET), 404 is removal's (the member
-    /// sub-route doesn't exist at all). It cannot fire while the constant is
-    /// off, and it is deliberately NOT the thing deciding whether the controls
-    /// render: this view model is a per-push `@StateObject`, so a latch is
-    /// forgotten the moment the info screen is popped — "once, per screen
-    /// visit, forever" is not a defence against a dead button.
+    /// `manageRoutesAreDeployed`: 405 is rename's "route not deployed" answer —
+    /// PATCH on a URI that already exists for GET, which is what an older server
+    /// answers.
+    ///
+    /// Rename only, and 405 only. 404 used to count as well, for removal, back
+    /// when the member sub-route existed nowhere; now that both routes are
+    /// deployed a 404 has a documented meaning on each of them — the group is
+    /// gone on rename, the member is not in it on removal — and latching the
+    /// whole manage UI off for one of those would tell the owner a live feature
+    /// is unavailable.
+    ///
+    /// It is deliberately NOT the thing deciding whether the controls render:
+    /// this view model is a per-push `@StateObject`, so the latch is forgotten
+    /// the moment the info screen is popped and cannot outlive the load that
+    /// produced it.
     private func markManageUnavailableIfRouteMissing(_ error: Error) -> Bool {
         guard case APIError.serverError(let payload) = error,
-              payload.status == 404 || payload.status == 405 else {
+              payload.status == 405 else {
             return false
         }
         manageIsUnavailable = true

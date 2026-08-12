@@ -317,25 +317,42 @@ class ActivityViewModel: ObservableObject {
             loadedCount = receiveItems.count
         }
 
-        var hasMore = PaginationSupport.resolveHasMoreForBalances(
-            pagination: data.pagination,
-            totalCount: data.itemsCount,
-            fetchedCount: incomingItems.count,
-            loadedCount: loadedCount,
-            pageSize: pageSize
-        )
-        // A page at the server's ceiling was cut, not exhausted — and the
-        // count math alone would end the walk right there (`items_count` is
-        // the per-page count, so `loadedCount < totalCount` reads 200 < 200 at
-        // the cap). Since §12.5 the client PAGES past the cut with
-        // `before_id`, so the cap must FORCE hasMore true. The truncation
-        // footnote survives only for the pre-cursor server, whose repeated
-        // identical page ends the walk via `appendedCount == 0` below — that
-        // guard runs LAST so the forced true can never loop it — at which
-        // point the ledger really was cut and the "+" chips keep saying so.
-        if incomingItems.count >= Self.serverRowCapPerDirection {
-            truncatedByType[type] = true
-            hasMore = true
+        // §0.0.20 ships `has_more`, and where it is present it settles both
+        // questions this block used to infer. Nothing else can: a page landing
+        // exactly ON the ceiling is indistinguishable from a cut one by row count,
+        // so the heuristic below has to assume "cut" — which on a ledger of
+        // exactly 200 rows means a permanent truncation footnote over a complete
+        // list. The server knows the difference and now says it.
+        var hasMore: Bool
+        if let serverHasMore = data.hasMore {
+            hasMore = serverHasMore
+            // The footnote follows the same source: more rows exist than this
+            // direction has loaded, so the ledger on screen really is cut.
+            truncatedByType[type] = serverHasMore
+        } else {
+            hasMore = PaginationSupport.resolveHasMoreForBalances(
+                pagination: data.pagination,
+                // `total_count` is the whole filtered query (§0.0.20); `items_count`
+                // is the deprecated per-page alias and stays as the fallback for a
+                // server that predates it.
+                totalCount: data.resolvedTotalCount,
+                fetchedCount: incomingItems.count,
+                loadedCount: loadedCount,
+                pageSize: pageSize
+            )
+            // A page at the server's ceiling was cut, not exhausted — and the
+            // count math alone would end the walk right there (`items_count` is
+            // the per-page count, so `loadedCount < totalCount` reads 200 < 200 at
+            // the cap). Since §12.5 the client PAGES past the cut with
+            // `before_id`, so the cap must FORCE hasMore true. The truncation
+            // footnote survives only for the pre-cursor server, whose repeated
+            // identical page ends the walk via `appendedCount == 0` below — that
+            // guard runs LAST so the forced true can never loop it — at which
+            // point the ledger really was cut and the "+" chips keep saying so.
+            if incomingItems.count >= Self.serverRowCapPerDirection {
+                truncatedByType[type] = true
+                hasMore = true
+            }
         }
         if requestedPage > 1, appendedCount == 0 {
             hasMore = false
@@ -346,7 +363,12 @@ class ActivityViewModel: ObservableObject {
         // pre-cursor server can reach neither test; it answers `before_id` with
         // the same full page, which appends nothing and is not under the cap, so
         // its note survives. That server is the only one the note was ever for.
-        if requestedPage > 1,
+        //
+        // Skipped entirely when `has_more` answered above: there the footnote is a
+        // statement of fact from the server, and inferring it away from the shape
+        // of one page would drop a warning the server is still making.
+        if data.hasMore == nil,
+           requestedPage > 1,
            appendedCount > 0 || incomingItems.count < Self.serverRowCapPerDirection {
             truncatedByType[type] = false
         }

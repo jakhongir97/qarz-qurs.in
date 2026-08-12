@@ -346,6 +346,116 @@ struct CreateDebtCustomAmountsSection: View {
     }
 }
 
+/// §0.0.21 / §13: up to two people who saw the two parties agree.
+///
+/// Create-only by contract, not by choice. The array is inside the HASHED
+/// content, so a debt with witnesses hashes differently from the same debt
+/// without: they can only be named before the acceptance document is signed,
+/// and no later screen may offer to add, edit or remove one.
+///
+/// The footer carries all three non-obvious rules, and the last of them is the
+/// reason the section exists in this shape at all: a name-and-phone form that
+/// says nothing else reads exactly like an invitation, and a witness receives
+/// NOTHING — no SMS, no account, no notification, and the phone is never
+/// dialled by anything. They are attestation lines, not parties.
+struct CreateDebtWitnessesSection: View {
+    @Binding var witnesses: [DebtWitnessDraft]
+    let palette: ChatPalette
+    /// Surfaced by the draft (`witnessValidationMessage`) when a row carries a
+    /// phone and no name — the one combination the server's required `name`
+    /// cannot accept and the one the form must not silently drop.
+    var validationMessage: String? = nil
+
+    private var canAdd: Bool {
+        DebtWitnessDrafting.canAdd(witnesses)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            AppSectionHeader(title: "debt_witnesses_title".localized)
+
+            ForEach($witnesses) { $witness in
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    TextField(
+                        "",
+                        text: $witness.name.composerClamped(to: DebtWitness.nameLimit),
+                        prompt: Text("debt_witness_name_placeholder".localized)
+                            .foregroundColor(palette.textSecondary)
+                    )
+                    .textContentType(.name)
+                    .frame(minHeight: 44)
+
+                    TextField(
+                        "",
+                        text: $witness.phone,
+                        prompt: Text("debt_witness_phone_placeholder".localized)
+                            .foregroundColor(palette.textSecondary)
+                    )
+                    .keyboardType(.phonePad)
+                    .textContentType(.telephoneNumber)
+                    .frame(minHeight: 44)
+
+                    Button(role: .destructive) {
+                        witnesses.removeAll { $0.id == witness.id }
+                    } label: {
+                        Label("debt_witness_remove".localized, systemImage: "minus.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(AppColors.error)
+                    // The label doubles as the accessibility name; without a
+                    // content shape a glass/plain button's tap target collapses
+                    // to the text rect.
+                    .contentShape(Rectangle())
+                }
+                .padding(.vertical, AppSpacing.xSmall)
+
+                if witness.id != witnesses.last?.id {
+                    Divider()
+                }
+            }
+
+            Button {
+                witnesses.append(DebtWitnessDraft())
+            } label: {
+                Label("debt_witness_add".localized, systemImage: "person.badge.plus")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(canAdd ? AppColors.primary : palette.textSecondary)
+            .contentShape(Rectangle())
+            .disabled(!canAdd)
+
+            // A disabled control that never says why reads as a broken form —
+            // the same rule `disabledReason` applies to the CTA.
+            if !canAdd {
+                Text("debt_witnesses_limit_note".localized)
+                    .font(.footnote)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let validationMessage {
+                Label(validationMessage, systemImage: "exclamationmark.circle")
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+            }
+
+            Text("debt_witnesses_hint".localized)
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+    }
+}
+
 private struct CreateDebtLenderPickerButton: View {
     let lenderNames: [String]
     let summary: String

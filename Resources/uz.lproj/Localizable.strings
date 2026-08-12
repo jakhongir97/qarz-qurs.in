@@ -1266,7 +1266,6 @@
 
 /* Server error codes — record lifecycle (404 / 409) */
 "error_code_resource_gone" = "Bu yozuv endi mavjud emas. Eng soʻnggi maʼlumotni koʻrish uchun yangilang.";
-"error_code_not_draft" = "Bu endi qoralama emas, shuning uchun uni oʻzgartirib boʻlmaydi.";
 "error_code_delete_has_obligations" = "Ikkinchi tomon buni qabul qilgan, shuning uchun uni endi oʻchirib boʻlmaydi.";
 "error_code_already_finalized" = "Bu allaqachon tasdiqlangan. Joriy holatni koʻrish uchun yangilang.";
 "error_code_not_finalized" = "Avval buni tasdiqlash kerak.";
@@ -1779,7 +1778,7 @@
 
 /* §0.0.12 yopish, §0.0.6 kechirish, §0.0.13 shartnomalar, §0.0.2b xarajat koʻrigi, §0.0.14. */
 "error_code_debt_not_settled" = "Faqat toʻliq toʻlangan qarzlarni yopish mumkin.";
-"error_code_only_creditor_allowed" = "Buni faqat qarz beruvchi kechira oladi.";
+"error_code_only_creditor_allowed" = "Buni faqat qarz beruvchi qila oladi.";
 "error_code_obligation_not_open" = "Bu allaqachon toʻlangan yoki yopilgan.";
 "error_code_forgive_not_supported" = "Naqd qarzni bu yerda kechirib boʻlmaydi — uning oʻz imzolangan tartibi bor.";
 "error_code_agreement_not_a_party" = "Bu shartnoma boshqa ikki kishi oʻrtasida.";
@@ -1822,7 +1821,7 @@
 "agreement_not_signed_yet" = "Hali imzolanmagan";
 "agreement_unsigned_notice" = "Buni hali hech kim imzolamagan. Bu — taklif qilinganning yozuvi, kelishuv emas.";
 "agreement_verification_code" = "Tekshiruv kodi";
-"agreement_verification_hint" = "Kelishuvni topish uchun shu kodni ayting. Onlayn tekshiruv hali ishlamaydi.";
+"agreement_verification_hint" = "Bu kodni aytib bering yoki kiriting — nusxadagi havola uni tekshiradigan sahifani ochadi.";
 "agreement_verification_revoked" = "Bu nusxa eskirgan — berilganidan keyin yozuv oʻzgargan.";
 /* Hujjat kartasi. Atamalar chop etiladigan nusxa bilan bir xil
    (AgreementHtmlRenderer::LABELS), shunda ekran va odam saqlab qoladigan fayl
@@ -1851,3 +1850,75 @@
 "ui_state_agreement_document_subtitle" = "Imzolangan hujjat kartasi: haqiqiylik, summa, tomonlar, nazorat summasi.";
 "ui_state_agreement_document_unsigned_title" = "Kelishuv hujjati — imzolanmagan";
 "ui_state_agreement_document_unsigned_subtitle" = "Hali hech kim imzolamagan yozuv. Haqiqiylik daʼvosi qilinmaydi.";
+
+
+/* ===== 2026-08-13 backend bilan moslashtirish (§0.0.16–§0.0.23) =======
+   Avval server xato kodlari, keyin oʻsha boʻlimlar qoʻshgan ekranlar.
+   Har bir jumla nima boʻlganini va keyin nima qilish kerakligini aytadi:
+   ilgari bu kodlar «maʼlumotlarni tekshiring» yoki «nimadir xato ketdi»
+   degan javobga tushib qolardi — pul ekranida ikkalasi ham yolgʻon. */
+
+/* §0.0.19 kvitansiyalar — pulni OLGAN odam yozadi. §0.0.22 tuzatishiga koʻra
+   `nothing_to_allocate` — bu 422, shuning uchun jumla «allaqachon bajarilgan»
+   degan maʼnoni bermasligi kerak. */
+"error_code_receipt_nothing_to_allocate" = "Bu odamning shu pul hisobga oʻtadigan qarzi yoʻq.";
+"error_code_receipt_not_payer" = "Buni faqat toʻlagan odam tasdiqlashi yoki unga eʼtiroz bildirishi mumkin.";
+"error_code_receipt_already_resolved" = "Bu allaqachon tasdiqlangan yoki eʼtiroz bildirilgan. Natijani koʻrish uchun yangilang.";
+/* Oldindan koʻrish boʻsh roʻyxat qaytarganda taqsimot oʻrniga chiqadi — bu
+   xatolik emas, 200 javobi, shuning uchun joyni boʻsh qoldirib boʻlmaydi. */
+"receipt_preview_nothing_to_allocate" = "Hozir bu odamning sizga qarzi yoʻq — yozadigan narsa yoʻq.";
+/* §0.0.19, 1-xulq — toʻlovchining balansi darhol kamayadi va vaqtinchalik deb
+   belgilanadi. */
+"receipt_pending_marker_amount" = "%@ tasdiq kutmoqda";
+/* §0.0.19, 2-xulq — 72 soat jimlikdan keyin yozuv oʻzi tasdiqlanadi.
+   Koʻrsatilmagan muddat — ulgurib boʻlmaydigan muddat. */
+"receipt_auto_confirm_deadline" = "Hech narsa qilmasangiz, %@ da avtomatik tasdiqlanadi.";
+"receipt_expires_at_format" = "Avtomatik tasdiq: %@";
+/* §0.0.19, 3-xulq — eʼtiroz suhbat boshlaydi, shuning uchun toʻlovchining
+   soʻzlari yozuvni kiritgan odamga yetib borishi kerak. */
+"receipt_dispute_reason_format" = "Sababi: %@";
+
+/* §0.0.20 biriktirmalar. Odatdagi ishda `not_owner` ishlaydi: oʻchirish tugmasi
+   doim koʻrinadi, chunki kim yuklaganini ilova emas, server hal qiladi. */
+"error_code_attachment_not_owner" = "Bu rasmni faqat uni qoʻshgan odam oʻchira oladi.";
+"error_code_attachment_limit_reached" = "Bu yozuvda allaqachon uchta rasm bor. Yangisini qoʻshish uchun bittasini oʻchiring.";
+"error_code_attachment_too_large" = "Bu rasm juda katta. Chegara — 5 MB.";
+"error_code_attachment_unsupported_type" = "Bunday faylni biriktirib boʻlmaydi. JPEG yoki PNG rasmdan foydalaning.";
+/* Faqat shu telefonda turgan yozuvning serverdagi raqami yoʻq. */
+"attachment_unavailable_local_entry" = "Rasmlarni bu yozuv hisobingizga saqlangandan keyin qoʻshish mumkin.";
+
+/* §0.0.22 — /remind boshqa amallar uchun yozilgan ikkita kod bilan javob
+   beradi. Ularning eski matni odamga qarzni kechirmoqchi boʻldingiz derdi. */
+"error_code_remind_only_creditor" = "Eslatmani faqat qarz beruvchi yubora oladi.";
+"error_code_remind_invalid_state" = "Eslatadigan narsa yoʻq — bu qarz ochiq emas. Holatini koʻrish uchun yangilang.";
+
+/* §0.0.21 guvohlar (§13). Ular xeshlanadigan mazmun ichida: bir marta yaratishda
+   yoziladi, imzolangach oʻzgarmaydi va ularga hech narsa yuborilmaydi. */
+"debt_witnesses_title" = "Guvohlar";
+"debt_witnesses_hint" = "Kelishuv guvohi boʻlgan koʻpi bilan ikki kishi. Ismlari imzolanadigan hujjatga kiradi va keyin oʻzgartirilmaydi. Ularga xabar bormaydi, hisob ham kerak emas.";
+"debt_witness_add" = "Guvoh qoʻshish";
+"debt_witness_remove" = "Guvohni olib tashlash";
+"debt_witness_name_placeholder" = "Ism";
+"debt_witness_phone_placeholder" = "Telefon (ixtiyoriy)";
+"debt_witness_name_required" = "Guvohning ismi boʻlishi kerak.";
+"debt_witnesses_limit_note" = "Koʻpi bilan ikki guvoh.";
+"agreement_witnesses_title" = "Guvohlar";
+
+/* §0.0.22 — ikkala tomon bekor qilishga kelishgan qarz toʻlangan qarz bilan bir
+   xil tugamaydi, «yopilgan» esa birinchisini ikkinchisi deb atardi. */
+"debt_inactive_voided" = "Bu qarz oʻzaro kelishuv bilan bekor qilingan.";
+
+/* §0.0.20 — aʼzoni oʻchirishdagi 404 «u allaqachon chiqib ketgan» degani, marshrut
+   yoʻq degani emas. */
+"group_member_already_left" = "Bu odam endi bu guruhda yoʻq.";
+
+/* §0.0.10 — toʻlovchi balans tegishli boʻlgan guruhdan chiqib ketgan. Guruh
+   yoʻq, lekin qarz bor, shuning uchun toʻlov jimgina hammaga boʻlgan qarzga
+   yoyilmaydi, balki aniq odamga yoʻnaltiriladi. */
+"pay_left_group_choose_creditor_title" = "Kim bilan hisob-kitob qilmoqchisiz?";
+"pay_left_group_choose_creditor_note" = "Siz bu guruhdan chiqib ketgansiz, shuning uchun toʻlovni unga yoʻnaltirib boʻlmaydi. Toʻlayotgan odamingizni tanlang.";
+
+/* §0.0.13 / §0.0.21 — soʻralgan tilni emas, `display_locale` ni oʻqish kerak.
+   Tarjima yoʻq joyda server lotin oʻzbekchani beradi va buni yashirmaydi;
+   oʻquvchi ham oldidagi matn ilova tilida emasligini bilishi kerak. */
+"agreement_document_locale_notice" = "Bu hujjat imzolangan til — %@. Hujjatning oʻz matni oʻsha tilda qoladi.";

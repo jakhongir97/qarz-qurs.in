@@ -47,6 +47,14 @@ enum APIClientHeaders {
     ) -> String {
         switch language {
         case .uzbek: return "uz"
+        // Handoff §0.0.21: `uz-Cyrl` is understood everywhere from 2026-08-12,
+        // and §0.0.17 makes this header the only thing that sets
+        // `users.last_locale` — which is what decides the language a push is
+        // WRITTEN in. Cyrillic exists server-side for push bodies and the
+        // support page; terms, privacy and acceptance documents answer in Latin
+        // and say so through `display_locale`, so the fold is visible rather
+        // than silent.
+        case .uzbekCyrillic: return "uz-Cyrl"
         case .russian: return "ru"
         case .english: return "en"
         }

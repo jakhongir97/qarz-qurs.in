@@ -26,6 +26,16 @@ class PayViewModel: ObservableObject {
     @Published var targetOptions: [PayTargetOption] = []
     @Published var isLoadingTargets = false
     @Published var targetLoadError: String?
+    /// The distinct people this selection's balances say the payer owes. Built
+    /// on every `/me/balances` answer but read on exactly one path: the §0.0.10
+    /// re-aim below, which needs a counterparty to narrow by once the scope can
+    /// no longer be asserted.
+    @Published private(set) var selectionCreditors: [PayScopeCreditor] = []
+    /// Non-empty while the sheet is asking WHICH of them the payer means,
+    /// because a scoped settle-up was refused and more than one creditor was
+    /// found in it. The answer can never be "all of them": there is no filter
+    /// that says "this group" once you have left it.
+    @Published var scopeCreditorPrompt: [PayScopeCreditor] = []
     /// Whether a `/me/balances` fetch has ever finished on this sheet.
     ///
     /// `isLoadingTargets` alone cannot answer "did this fail?": it is still false
@@ -58,6 +68,17 @@ class PayViewModel: ObservableObject {
     /// through here makes the payer's own device the first writer and leaves the
     /// notification as a refresh hint.
     private weak var inboxStore: CashPaymentRequestInboxStore?
+    /// The creditor this sheet has been re-aimed at after a scope refusal
+    /// (§0.0.10), once — either because the scope held exactly one, or because
+    /// the payer picked. Latched for the life of the sheet: the membership that
+    /// was refused is not coming back, so every later preview and the execute go
+    /// out already re-aimed instead of failing the same 403 first.
+    private var reaimedCounterpartyUserId: Int?
+
+    /// Thrown in place of a scope refusal that has already been turned into the
+    /// prompt above. The banner would otherwise state the dead end §0.0.10 tells
+    /// us not to show, right beside the question that replaces it.
+    private struct ScopeReaimPrompted: Error {}
 
     var reviewedSnapshot: PayReviewedSnapshot? {
         reviewState.reviewedSnapshot
@@ -157,6 +178,10 @@ class PayViewModel: ObservableObject {
             // this one is free and keeps the picker honest against a backend
             // that ignores a parameter it does not know.
             targetOptions = PayTargetOptionsSupport.build(from: response.data.items, selection: selection)
+            selectionCreditors = PayTargetOptionsSupport.creditors(
+                from: response.data.items,
+                selection: selection
+            )
             isLoadingTargets = false
             didAttemptTargetLoad = true
             Analytics.track("pay_targets_loaded", properties: ["count": "\(targetOptions.count)"])
@@ -215,6 +240,10 @@ class PayViewModel: ObservableObject {
         } catch {
             isLoading = false
             guard reviewState.isCurrent(requestRevision) else { return false }
+            // The refusal has already been turned into a question the payer can
+            // answer (`reaimAtScopeCreditor`); a banner beside it would only
+            // restate the dead end.
+            if error is ScopeReaimPrompted { return false }
             recordFailure(error, fallbackKey: "pay_preview_failed_message")
             Analytics.track(
                 "pay_preview_failed",
@@ -222,6 +251,17 @@ class PayViewModel: ObservableObject {
             )
             return false
         }
+    }
+
+    /// The payer's answer to the re-aim prompt. From here on this sheet pays by
+    /// counterparty instead of by the scope it can no longer name — the caller
+    /// re-runs the preview, which now goes out already re-aimed.
+    func chooseScopeCreditor(_ creditor: PayScopeCreditor) {
+        reaimedCounterpartyUserId = creditor.userId
+        scopeCreditorPrompt = []
+        errorMessage = nil
+        errorCode = nil
+        Analytics.track("pay_preview_scope_reaim_chosen")
     }
 
     /// Previews `input`, and re-asks without the scope if the server says the
@@ -235,21 +275,27 @@ class PayViewModel: ObservableObject {
     ///
     /// The retry only happens when `droppingScope` supplies one, which is only
     /// when a source target still names what to pay — see that property for why an
-    /// unnarrowed retry would be an overpayment rather than a fallback.
+    /// unnarrowed retry would be an overpayment rather than a fallback. When it
+    /// supplies nothing, the refusal is re-aimed at a counterparty instead of
+    /// surfaced: `reaimAtScopeCreditor` below.
     private func requestPreview(
         _ input: PayOperationInput
     ) async throws -> (PayPreviewResult, PayOperationInput) {
+        // A scope that has refused this payer once refuses them for the rest of
+        // the sheet, so once a creditor has been named every later call goes out
+        // re-aimed rather than spending a round trip re-earning the same 403.
+        let attempted = reaimedCounterpartyUserId.map(input.reaimed(atCounterparty:)) ?? input
         do {
             let response: APIResponse<PayPreviewResult> = try await apiClient.request(
                 .unifiedPayPreview,
                 method: "POST",
-                body: input.makePreviewRequest()
+                body: attempted.makePreviewRequest()
             )
-            return (response.data, input)
+            return (response.data, attempted)
         } catch {
-            guard Self.isScopeMembershipRefusal(error),
-                  let unscoped = input.droppingScope else {
-                throw error
+            guard Self.isScopeMembershipRefusal(error) else { throw error }
+            guard let unscoped = attempted.droppingScope else {
+                return try await reaimAtScopeCreditor(attempted, refusal: error)
             }
             Analytics.track("pay_preview_scope_dropped")
             let response: APIResponse<PayPreviewResult> = try await apiClient.request(
@@ -259,6 +305,61 @@ class PayViewModel: ObservableObject {
             )
             return (response.data, unscoped)
         }
+    }
+
+    /// "Settle up here" on a group the payer has left — the one refusal
+    /// `droppingScope` deliberately will not take, because a scope-only
+    /// selection has no second filter and re-asking without the scope would
+    /// settle everything the payer owes anybody.
+    ///
+    /// §0.0.10 says not to leave that as a dead end, and the screen has what it
+    /// needs to re-aim: `GET /me/balances` is not membership-gated (it only ever
+    /// filters the caller's own obligations), so the rows for the group still
+    /// read back and each one names its creditor. One creditor is unambiguous
+    /// and re-asks immediately; several are a question only the payer can
+    /// answer. Zero — a refusal we cannot explain — is rethrown as itself.
+    ///
+    /// Nothing here ever substitutes *no filter* for the dropped scope.
+    private func reaimAtScopeCreditor(
+        _ input: PayOperationInput,
+        refusal: Error
+    ) async throws -> (PayPreviewResult, PayOperationInput) {
+        guard input.selection.scope != nil else { throw refusal }
+
+        let creditors = await loadSelectionCreditors()
+        guard creditors.count == 1, let only = creditors.first else {
+            guard !creditors.isEmpty else { throw refusal }
+            scopeCreditorPrompt = creditors
+            Analytics.track(
+                "pay_preview_scope_reaim_prompted",
+                properties: ["creditors": "\(creditors.count)"]
+            )
+            throw ScopeReaimPrompted()
+        }
+
+        Analytics.track("pay_preview_scope_reaimed")
+        let reaimed = input.reaimed(atCounterparty: only.userId)
+        let response: APIResponse<PayPreviewResult> = try await apiClient.request(
+            .unifiedPayPreview,
+            method: "POST",
+            body: reaimed.makePreviewRequest()
+        )
+        // Latched only now the server has agreed to it, so a re-aim that was
+        // itself refused does not silently redirect the payer's next attempt.
+        reaimedCounterpartyUserId = only.userId
+        return (response.data, reaimed)
+    }
+
+    /// The creditors inside this selection, fetching them if nothing has yet.
+    ///
+    /// A scope-level settle-up sheet never loads balances on its own — its
+    /// target picker is hidden (`BalanceListSupport.payAll(scope:)` passes
+    /// `allowTargetSelection: false`), so `onAppear` starts no fetch and this
+    /// refusal is the first thing that needs the rows.
+    private func loadSelectionCreditors() async -> [PayScopeCreditor] {
+        if !selectionCreditors.isEmpty { return selectionCreditors }
+        await fetchTargetOptions(forceRefresh: true)
+        return selectionCreditors
     }
 
     /// A 403 that means "you are not in that scope", as opposed to any other

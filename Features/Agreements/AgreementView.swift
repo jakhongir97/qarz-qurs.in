@@ -1,4 +1,7 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import SwiftUI
+import UIKit
 
 /// The keepable copy of what two people agreed over one debt or one expense
 /// share (handoff §0.0.13).
@@ -68,6 +71,12 @@ struct AgreementView: View {
                             // document SAYS; these are the evidence behind it,
                             // and folding them in would have cost the verbatim
                             // wording and the per-party method captions.
+                            //
+                            // The notice comes first because it is about the
+                            // block underneath: the prose is in the language it
+                            // was signed in, which is not always the one this
+                            // screen is drawn in.
+                            signedLanguageNotice
                             proseBlock(agreement)
                             signaturesBlock(agreement)
                             verificationBlock(agreement)
@@ -137,6 +146,20 @@ struct AgreementView: View {
     /// `content_hash` is taken over it, so it may never be summarised, restyled
     /// into the app's own copy, or dropped because the card is prettier without
     /// it (contract rule 6).
+    /// Names the language the document was signed in, when the screen around it
+    /// is in another one. Absent whenever they agree, which is the normal case.
+    @ViewBuilder
+    private var signedLanguageNotice: some View {
+        if let notice = viewModel.signedLanguageNotice {
+            Label(notice, systemImage: "character.book.closed")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("agreement_document_locale_notice")
+        }
+    }
+
     @ViewBuilder
     private func proseBlock(_ agreement: Agreement) -> some View {
         if let document = agreement.document {
@@ -251,13 +274,20 @@ struct AgreementView: View {
         }
     }
 
-    /// The public handle for this agreement.
+    /// The public handle for this agreement: the scannable code and the same
+    /// value in letters.
     ///
-    /// Printed as **text, not as a QR**. The code is real and stable, but the
-    /// `/v/{code}` page it resolves to is not live yet and answers 404 today, so
-    /// a scannable code would be worse evidence than none. The alphabet leaves
-    /// out I, L, O, U, 0 and 1 precisely so it can be read aloud and typed,
-    /// which is what this renders it for.
+    /// Both, not either. The QR is what somebody holding the printed copy points
+    /// a camera at; the text underneath is what they read down a phone line when
+    /// the camera will not focus, which is why the alphabet leaves out I, L, O,
+    /// U, 0 and 1 (handoff §0.0.13).
+    ///
+    /// The QR shipped once `GET /v/{token}` did (§0.0.21, verified serving on
+    /// 2026-08-13). It was deliberately withheld while that route 404'd, because
+    /// "a verification code that does not verify tells the person holding the
+    /// paper that the document is fake" — and `revoked` is that same rule for
+    /// one copy rather than for the route, so a stale paper still gets the
+    /// warning and nothing scannable.
     @ViewBuilder
     private func verificationBlock(_ agreement: Agreement) -> some View {
         if let verification = agreement.verification {
@@ -272,14 +302,25 @@ struct AgreementView: View {
                     Text("agreement_verification_code".localized)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.secondary)
-                    Text(code)
-                        .font(.system(.title3, design: .monospaced, weight: .semibold))
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("agreement_verification_code")
-                    Text("agreement_verification_hint".localized)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(alignment: .top, spacing: AppSpacing.medium) {
+                        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                            Text(code)
+                                .font(.system(.title3, design: .monospaced, weight: .semibold))
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("agreement_verification_code")
+                            Text("agreement_verification_hint".localized)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        if let url = verification.url,
+                           !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Spacer(minLength: 0)
+                            AgreementQRCodeView(urlString: url)
+                        }
+                    }
                 }
                 .padding(AppSpacing.cardInset)
                 .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
@@ -329,6 +370,106 @@ struct AgreementView: View {
         .accessibilityIdentifier("agreement_participant_picker")
     }
 
+}
+
+/// The scannable half of an agreement's public handle (handoff §0.0.13,
+/// §0.0.21).
+///
+/// The QR is rendered here rather than downloaded: the response carries the URL
+/// and nothing else, and §0.0.13 says so outright — "Render the QR yourself from
+/// `verification.url`". Nothing about the code is invented on this side; the
+/// string encoded is exactly what the server sent, and the letters printed
+/// beside it are `verification.code` untouched.
+///
+/// This became shippable on 2026-08-12. Until then `GET /v/{token}` answered
+/// 404, and §0.0.21 explains why a QR was withheld for it: "a verification code
+/// that does not verify tells the person holding the paper that the document is
+/// fake". The route now serves a real page, so the code resolves.
+@MainActor
+enum AgreementQRCode {
+    /// One context for the whole app. `CIContext` is expensive to build and
+    /// cheap to reuse, and building one per render would cost more than the
+    /// encode itself.
+    private static let context = CIContext()
+
+    /// Keyed by the URL, which handoff §0.0.13 guarantees is stable across
+    /// re-fetches — so re-rendering after a refresh reuses the bitmap instead of
+    /// re-encoding. A cache of a pure function of its key, never a store of the
+    /// handle itself: the value always comes off the response.
+    private static var cache: [String: UIImage] = [:]
+
+    /// Each QR module drawn this many pixels wide, so the bitmap is an exact
+    /// integer multiple of the symbol and `.interpolation(.none)` can scale it
+    /// without smearing module edges into grey — which is what a camera fails to
+    /// decode.
+    private static let modulePixels: CGFloat = 12
+
+    static func image(for urlString: String) -> UIImage? {
+        // Only a real web link is worth encoding. A scan that lands on nothing
+        // is the exact failure §0.0.21 describes, so a malformed or non-http
+        // value produces no QR at all rather than a scannable dead end.
+        guard let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return nil
+        }
+
+        if let cached = cache[urlString] { return cached }
+
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(urlString.utf8)
+        // Medium recovery (~15%). This code is printed, folded, handed over and
+        // photographed off paper; the extra redundancy over "L" costs a slightly
+        // denser symbol and buys back a scan through a crease or a thumb.
+        filter.correctionLevel = "M"
+
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(
+            by: CGAffineTransform(scaleX: modulePixels, y: modulePixels)
+        )
+        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+
+        let image = UIImage(cgImage: cgImage)
+        cache[urlString] = image
+        return image
+    }
+}
+
+/// Draws the verification QR, or nothing at all when the URL cannot be encoded.
+///
+/// The white plate and the inset around the symbol are not decoration. A QR
+/// needs a light quiet zone to be found by a scanner, and this app's surfaces go
+/// dark — black modules on a dark card is an unscannable code that looks
+/// perfectly fine on screen. The plate therefore stays white in both
+/// appearances.
+struct AgreementQRCodeView: View {
+    let urlString: String
+    var side: CGFloat = 104
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    // Nearest-neighbour: the bitmap is one pixel block per
+                    // module, and smoothing it is what breaks a scan.
+                    .interpolation(.none)
+                    .scaledToFit()
+                    .frame(width: side, height: side)
+                    .padding(AppSpacing.xSmall)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                    .accessibilityLabel("agreement_verification_qr_accessibility".localized)
+                    .accessibilityIdentifier("agreement_verification_qr")
+            }
+        }
+        // Encoded off `body` so a layout pass never runs CoreImage, and re-run
+        // only when the URL itself changes.
+        .task(id: urlString) {
+            image = AgreementQRCode.image(for: urlString)
+        }
+    }
 }
 
 /// One candidate for the "which agreement?" picker.

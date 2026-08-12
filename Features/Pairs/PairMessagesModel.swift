@@ -53,15 +53,54 @@ final class PairMessagesModel: ObservableObject {
     private let apiClient: APIClient
     private let idempotencyStore: CashLoanIdempotencyStore
     private let pageSize = 50
+    /// The thread's own realtime subscription, held here rather than on the
+    /// screen's money view model because that one refreshes the LEDGER: a
+    /// message push reached it, was planned as a full reload, and reloaded
+    /// everything except the words. Owning the observer beside the words is
+    /// what makes "a message arrived" and "reload the messages" the same event.
+    private var realtimeObserver: RealtimeScopeObserver?
+    /// Same job as `PairDetailViewModel`'s gate: a burst of messages is one
+    /// refetch, not one per push, and a second event during a fetch queues
+    /// instead of racing it.
+    private let realtimeGate = RealtimeRefreshGate()
 
     init(
         pairId: Int,
         apiClient: APIClient = .shared,
-        idempotencyStore: CashLoanIdempotencyStore = .shared
+        idempotencyStore: CashLoanIdempotencyStore = .shared,
+        realtimeRefreshDebounceNanoseconds: UInt64 = 300_000_000
     ) {
         self.pairId = pairId
         self.apiClient = apiClient
         self.idempotencyStore = idempotencyStore
+        self.realtimeObserver = RealtimeScopeObserver(
+            scopeType: .pair,
+            scopeId: pairId,
+            debounceNanoseconds: realtimeRefreshDebounceNanoseconds
+        ) { [weak self] event in
+            await self?.handleRealtimeEvent(event)
+        }
+    }
+
+    deinit {
+        realtimeObserver = nil
+    }
+
+    /// §14.4, the absolute one: a push or a broadcast is a REFRESH TRIGGER and
+    /// nothing else. The body is refetched from `GET /pairs/{pair}/messages` —
+    /// the event's own `payload` is never rendered, which also means a message
+    /// masked for a blocked author is masked here too, at decode, exactly as it
+    /// would have been on a cold load.
+    private func handleRealtimeEvent(_ event: ScopeUpdatedEvent) async {
+        guard RealtimeRefreshSupport.isPairMessageEntity(event.entityType) else { return }
+        // Nothing to catch up on before the first load has answered, and a
+        // thread the server does not serve (404-latched) must not be re-probed
+        // by every push that mentions it.
+        guard hasLoaded, !isUnavailable else { return }
+
+        await realtimeGate.run(onStart: {}, onFinish: {}) {
+            await self.loadInitial(force: true)
+        }
     }
 
     /// The composer waits for the probe to ANSWER, not merely to fail to refuse.

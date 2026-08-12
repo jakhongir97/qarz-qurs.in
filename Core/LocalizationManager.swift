@@ -15,7 +15,12 @@ class LocalizationManager: ObservableObject {
             // that row honest and makes system-supplied text (permission
             // alerts from InfoPlist.strings) follow the same language from the
             // next launch on.
-            defaults.set([language.rawValue], forKey: Self.systemLanguagesKey)
+            // `lprojName`, not `rawValue`: the bundle has no `uz-Cyrl.lproj`, so
+            // naming it here would send iOS looking for a catalogue that is not
+            // there and drop system-supplied text (the InfoPlist permission
+            // alerts) to English. Cyrillic readers keep Uzbek Latin there, which
+            // is what the rest of the chrome already shows them.
+            defaults.set([language.lprojName], forKey: Self.systemLanguagesKey)
         }
     }
 
@@ -51,8 +56,18 @@ class LocalizationManager: ObservableObject {
         preferredLanguages: [String] = Locale.preferredLanguages
     ) -> Language {
         for identifier in preferredLanguages {
-            let code = Locale(identifier: identifier).language.languageCode?.identifier
+            let resolved = Locale(identifier: identifier).language
+            let code = resolved.languageCode?.identifier
                 ?? String(identifier.prefix(2)).lowercased()
+            // A phone set to Uzbek can be set to either script, and the two are
+            // not interchangeable to the person reading them. `languageCode` is
+            // `uz` for both, so the script has to be asked for separately —
+            // `uz-Cyrl`, `uz_Cyrl` and `uz-Cyrl-UZ` all resolve here.
+            if code == Language.uzbek.rawValue,
+               resolved.script?.identifier == "Cyrl"
+                || identifier.range(of: "cyrl", options: .caseInsensitive) != nil {
+                return .uzbekCyrillic
+            }
             if let match = Language(rawValue: code) {
                 return match
             }
@@ -65,6 +80,7 @@ class LocalizationManager: ObservableObject {
         switch language {
         case .english: return Locale(identifier: "en_US")
         case .uzbek: return Locale(identifier: "uz_Latn_UZ")
+        case .uzbekCyrillic: return Locale(identifier: "uz_Cyrl_UZ")
         case .russian: return Locale(identifier: "ru_RU")
         }
     }
@@ -72,6 +88,7 @@ class LocalizationManager: ObservableObject {
     enum Language: String, CaseIterable {
         case english = "en"
         case uzbek = "uz"
+        case uzbekCyrillic = "uz-Cyrl"
         case russian = "ru"
 
         var displayName: String {
@@ -80,13 +97,30 @@ class LocalizationManager: ObservableObject {
             // Standard Uzbek Latin orthography uses the okina (U+02BB), not a
             // typewriter apostrophe.
             case .uzbek: return "Oʻzbekcha"
+            case .uzbekCyrillic: return "Ўзбекча"
             case .russian: return "Русский"
+            }
+        }
+
+        /// Which `.lproj` renders the app chrome.
+        ///
+        /// There is no `uz-Cyrl.lproj`: the backend's Cyrillic reaches only the
+        /// **push bodies** and the **support page** (handoff §0.0.21, §13.6), so
+        /// shipping a fourth catalogue would put a Cyrillic shell around terms,
+        /// privacy and acceptance documents that come back in Latin — and
+        /// `display_locale` would say `uz` while the screen said otherwise.
+        /// Cyrillic is a *content* choice here: it travels on `X-Locale` and
+        /// changes what the server writes, not what this bundle draws.
+        var lprojName: String {
+            switch self {
+            case .uzbekCyrillic: return Language.uzbek.rawValue
+            case .english, .uzbek, .russian: return rawValue
             }
         }
     }
 
     func localized(_ key: String) -> String {
-        localized(key: key, language: language.rawValue)
+        localized(key: key, language: language.lprojName)
     }
 
     private func localized(key: String, language: String) -> String {

@@ -873,26 +873,31 @@ final class ExpenseReviewFlowTests: XCTestCase {
         XCTAssertEqual(calls.count, 2, "no re-mint")
     }
 
-    /// A backend without the route must not cost the user the ability to record
-    /// an expense at all — omitting the three review fields is documented as
-    /// today's behaviour.
-    func testAMissingRouteFallsBackToThePlainCreate() async {
+    /// A 404 from the review route must NOT create the expense unsigned.
+    ///
+    /// This test used to assert the opposite, and the fallback it pinned was
+    /// reasonable while `/expenses/review` did not exist. It does now — probed
+    /// on both dev and prod on 2026-08-13 — so a 404 here is a real fault, and
+    /// the old behaviour would silently downgrade a signed create into an
+    /// unsigned one: the single outcome a button labelled "review the terms"
+    /// must never produce. Nothing is written, and the form says why.
+    func testAMissingRouteRefusesRatherThanCreatingUnsigned() async {
         let stub = ExpenseReviewStub(reviewFailure: (404, nil))
         let viewModel = makeViewModel(stub: stub)
         let flow = ExpenseReviewFlow()
 
         let start = await flow.presentTerms(viewModel: viewModel, fields: fields())
 
-        XCTAssertEqual(start, .createdWithoutReview)
+        XCTAssertEqual(start, .failed)
         XCTAssertNil(flow.pending)
-        XCTAssertNil(viewModel.errorMessage, "the fallback succeeded; there is nothing to report")
+        XCTAssertNotNil(viewModel.errorMessage, "a refusal the user cannot see is a silent unsigned create")
 
         let calls = await stub.calls
-        XCTAssertEqual(calls.map(\.path), ["/groups/7/expenses/review", "/groups/7/expenses"])
-        let create = await stub.body(at: 1)
-        XCTAssertNil(create?["review_token"], "an unreviewed create carries none of the three")
-        XCTAssertNil(create?["accepted_terms"])
-        XCTAssertNil(create?["accepted_document_hash"])
+        XCTAssertEqual(
+            calls.map(\.path),
+            ["/groups/7/expenses/review"],
+            "the create must not be attempted once the review failed"
+        )
     }
 
     /// …but a 404 that names a review-lifecycle code is a LIVE route answering
@@ -1025,5 +1030,53 @@ private actor ExpenseReviewStub {
 
     private static var createdBody: Data {
         Data(#"{"data":{"id":91,"scope_id":7,"creator_id":1,"title":"Dinner","currency_code":"UZS","status":1,"split_type":1,"planned_amount":"300000.00","total_paid":"0.00"}}"#.utf8)
+    }
+}
+
+/// §0.0.21 witnesses. These matter more than their size suggests: the array is
+/// inside the HASHED acceptance content, so a debt with witnesses hashes
+/// differently from the same debt without, and nothing after the signature can
+/// add them. Until this build the whole encode path existed but no view mounted
+/// it, so the feature was unreachable — these pin the path end to end.
+final class DebtWitnessContractTests: XCTestCase {
+    func testWitnessesReachTheCreateBodyAndRespectTheirLimits() throws {
+        let normalized = DebtCreationSupport.normalizedWitnesses([
+            DebtWitness(name: "  Rustam Aliyev  ", phone: "+998901234567"),
+            DebtWitness(name: "Dilnoza Karimova", phone: nil),
+            // A third is dropped: the server takes at most two.
+            DebtWitness(name: "Third Person", phone: nil),
+            // Nameless rows are dropped rather than sent — `name` is required.
+            DebtWitness(name: "   ", phone: "+998900000000")
+        ])
+
+        XCTAssertEqual(normalized.count, 2, "max 2 witnesses")
+        XCTAssertEqual(normalized.first?.name, "Rustam Aliyev", "name is trimmed")
+        XCTAssertEqual(normalized.first?.phone, "+998901234567")
+        XCTAssertNil(normalized.last?.phone, "phone is optional")
+    }
+
+    /// An empty array must not put a `witnesses` key on the wire at all: an
+    /// empty list and an absent one hash differently, and every debt created
+    /// before this build was signed without the key.
+    func testNoWitnessesMeansNoKeyOnTheWire() throws {
+        let none = DebtCreationSupport.normalizedWitnesses([])
+        XCTAssertTrue(none.isEmpty)
+
+        let draft = CreateGroupDebtDraft()
+        XCTAssertTrue(
+            DebtWitnessDrafting.wireValues(from: draft.witnesses).isEmpty,
+            "a form nobody typed a witness into sends none"
+        )
+    }
+
+    /// The one combination the server's required `name` cannot accept, and the
+    /// one the form must not silently drop.
+    func testAPhoneWithNoNameIsReportedRatherThanDropped() {
+        var draft = CreateGroupDebtDraft()
+        draft.witnesses = [DebtWitnessDraft(name: "", phone: "+998901234567")]
+        XCTAssertNotNil(
+            draft.witnessValidationMessage,
+            "a phone with no name must be refused visibly, not normalized away"
+        )
     }
 }

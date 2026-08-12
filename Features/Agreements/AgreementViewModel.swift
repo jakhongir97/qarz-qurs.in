@@ -26,6 +26,64 @@ final class AgreementViewModel: ObservableObject {
     /// 403 and no way back short of closing the sheet.
     @Published private(set) var needsParticipantChoice = false
 
+    /// The language the document on screen is actually written in, when that is
+    /// not the language the app is currently in — otherwise nil.
+    ///
+    /// The prose block renders `acceptance_text` verbatim, which is right: it is
+    /// the wording the signer read and the wording `content_hash` was taken
+    /// over. What that leaves is a Russian document sitting inside an English
+    /// screen with nothing saying which one is the agreement, so §0.0.21's
+    /// instruction — "Read `display_locale`, not the locale you asked for, and
+    /// show the mismatch if it matters" — is answered with one line naming the
+    /// signed language.
+    ///
+    /// It matters most to a Cyrillic reader. There is no Cyrillic acceptance
+    /// document: §0.0.21 says terms, privacy and acceptance documents come back
+    /// in Latin Uzbek with `display_locale: "uz"` even when `uz-Cyrl` was asked
+    /// for, and this is how that reader is told the script in front of them was
+    /// not a choice the app made silently.
+    ///
+    /// `display_locale` first because it describes the document itself; the
+    /// signature locales are the fallback for a server that predates the field,
+    /// debtor before creditor because the debtor is the one who accepted a
+    /// document rather than finalizing a record (`finalized_the_record` carries
+    /// no locale at all).
+    var signedLanguageNotice: String? {
+        let raw = agreement?.document?.displayLocale
+            ?? agreement?.signatures?.debtor?.locale
+            ?? agreement?.signatures?.creditor?.locale
+        guard let documentLanguage = Self.language(fromLocaleTag: raw) else { return nil }
+        guard documentLanguage != LocalizationManager.storedLanguage else { return nil }
+        return String(
+            format: "agreement_document_locale_notice".localized,
+            documentLanguage.displayName
+        )
+    }
+
+    /// Resolves a wire locale tag onto an app language.
+    ///
+    /// Written out rather than taking `prefix(2)`, because collapsing the tag is
+    /// exactly the bug §0.0.21 records on the server side: `substr(locale, 0, 2)`
+    /// folded `uz-Cyrl` into `uz` "before anything could tell the two scripts
+    /// apart", and a client that does the same can never report the one mismatch
+    /// a Cyrillic reader needs. `uz_Cyrl`, `uz-cyrl` and `uz-Cyrl-UZ` all resolve
+    /// to the same language there, so they do here.
+    static func language(fromLocaleTag tag: String?) -> LocalizationManager.Language? {
+        guard let normalized = tag?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "_", with: "-")
+            .lowercased(),
+            !normalized.isEmpty else {
+            return nil
+        }
+        let base = String(normalized.prefix(2))
+        if base == LocalizationManager.Language.uzbek.rawValue,
+           normalized.contains("cyrl") {
+            return .uzbekCyrillic
+        }
+        return LocalizationManager.Language(rawValue: base)
+    }
+
     private(set) var request: AgreementRequest
     private let apiClient: APIClient
 

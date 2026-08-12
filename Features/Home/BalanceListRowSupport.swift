@@ -131,9 +131,25 @@ enum BalanceListRowSupport {
             // Open rows only — the overdue rule: a settled row must not wear an
             // action-flavored marker off a stale flag.
             pendingReceiptBadge: (cardState == .open && item.pendingReceipt == true)
-                ? "receipt_pending_marker".localized
+                ? pendingReceiptBadgeText(for: item)
                 : nil
         )
+    }
+
+    /// §0.0.19 behaviour 1. The figure on this row has already been reduced by the
+    /// unconfirmed receipt, so the badge names the amount that came off it —
+    /// otherwise the reader sees a smaller number and a wordless pill, with no way
+    /// to tell how much of the drop is somebody's unagreed claim. The bare marker
+    /// stays as the fallback for a server that sends only the boolean.
+    static func pendingReceiptBadgeText(for item: MeBalanceItem) -> String {
+        guard let minor = item.pendingReceiptMinor else {
+            return "receipt_pending_marker".localized
+        }
+        let amount = MoneyCodec.currencyString(
+            fromMinorUnits: minor,
+            code: item.displayCurrencyCode ?? "UZS"
+        )
+        return String(format: "receipt_pending_marker_amount".localized, amount)
     }
 
     /// One initials rule for the whole app: a person pill here must read the same as

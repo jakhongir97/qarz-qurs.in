@@ -294,9 +294,12 @@ enum ActivityItemPresentationSupport {
             progress: progressText(for: item, fallbackCurrencyCode: obligation.currencyCode),
             dueDateLabel: dueDateLabel(for: item),
             overdue: overduePresentation(for: item, obligation: obligation),
-            // Open rows only, the same guard the overdue pill applies.
+            // Open rows only, the same guard the overdue pill applies. The wording
+            // is `BalanceListRowSupport`'s so that one obligation does not describe
+            // its unconfirmed receipt two different ways depending on which tab it
+            // is read from.
             pendingReceiptBadge: (obligation.status == .open && item?.pendingReceipt == true)
-                ? "receipt_pending_marker".localized
+                ? item.map(BalanceListRowSupport.pendingReceiptBadgeText(for:))
                 : nil
         )
     }

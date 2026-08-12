@@ -85,7 +85,11 @@ final class BalanceListViewModel: ObservableObject {
             let data = try await fetchBalances(forceRefresh: forceRefresh)
             totals = data.totals
             items = sortedItems(data.items)
-            totalItemCount = data.itemsCount ?? data.pagination?.total
+            // §0.0.20's `total_count` first: it counts the whole filtered query, so
+            // it stays right at the 200-row cap where `items_count` — the
+            // deprecated per-page alias, kept as the fallback for older servers —
+            // reads as a floor.
+            totalItemCount = data.resolvedTotalCount
         } catch {
             if isTransientCancellation(error) {
                 // Pull-to-refresh and view lifecycle can cancel in-flight tasks; don't surface as an error.

@@ -298,6 +298,11 @@ class APIClient: ObservableObject {
     ) -> String {
         switch language {
         case .uzbek:   return "uz, ru;q=0.8, en;q=0.5"
+        // Latin Uzbek ranks straight after Cyrillic: where no Cyrillic
+        // translation exists the server answers in Latin anyway (§0.0.21), so
+        // naming it second asks for the fold the server is going to perform
+        // rather than letting Russian win it.
+        case .uzbekCyrillic: return "uz-Cyrl, uz;q=0.9, ru;q=0.8, en;q=0.5"
         case .russian: return "ru, en;q=0.8, uz;q=0.5"
         case .english: return "en, ru;q=0.8, uz;q=0.5"
         }

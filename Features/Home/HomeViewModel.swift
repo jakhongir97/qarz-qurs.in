@@ -605,13 +605,22 @@ class HomeViewModel: ObservableObject {
         return "UZS"
     }
 
-    /// The backend computes `items_count` as `count($items)` over the page it just
-    /// capped at `meBalancesMaxLimit`, so at the cap it is a floor and not a total.
-    /// The hero renders it as an exact figure ("200 to pay") while the balance list
-    /// and Activity, one tap away, both state that the ledger was cut off — returning
-    /// nil drops the hero to its unnumbered label instead of letting the three screens
-    /// contradict each other.
+    /// §0.0.20's `total_count` is the row count behind the whole filtered query,
+    /// independent of `limit`, so it is exact at the cap and is taken as-is. That
+    /// is the point of the field: the hero can print "412 to pay" on a ledger the
+    /// list below it had to cut.
+    ///
+    /// The deprecated `items_count` is not the same number. The backend computes it
+    /// as `count($items)` over the page it just capped at `meBalancesMaxLimit`, so
+    /// at the cap it is a floor and not a total. The hero would render it as an
+    /// exact figure ("200 to pay") while the balance list and Activity, one tap
+    /// away, both state that the ledger was cut off — so on that path the count is
+    /// still dropped at the cap, and the hero falls back to its unnumbered label
+    /// instead of letting the three screens contradict each other.
     private static func exactItemCount(from data: MeBalancesData?) -> Int? {
+        if let totalCount = data?.totalCount {
+            return totalCount
+        }
         guard let count = data.flatMap({ $0.itemsCount ?? $0.pagination?.total }) else { return nil }
         return count >= APIEndpoints.meBalancesMaxLimit ? nil : count
     }

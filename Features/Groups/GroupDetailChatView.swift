@@ -156,10 +156,18 @@ struct GroupDetailChatView: View {
                         pendingDestructiveAction = .archive
                     }
                 },
+                // No identity gate, unlike Archive above it. §0.0.22 moved
+                // `POST /groups/{group}/leave` off the MyID gate onto the
+                // phone-only tier, alongside the rename and member-removal pair
+                // the info screen already leaves ungated (GroupDetailView's
+                // `performRename` says why). Leaving is not a money fact: the
+                // server refuses the cases that are — `group.owner_cannot_leave`
+                // and `group.leave_has_open_obligations` — and those refusals
+                // are the only ones the user should meet. Gating it locally
+                // raised the passport/DOB/face sheet and swallowed the request,
+                // so a phone-only member could not get out of a group at all.
                 onLeaveGroup: {
-                    appState.performAfterIdentityVerification {
-                        pendingDestructiveAction = .leave
-                    }
+                    pendingDestructiveAction = .leave
                 },
                 onOwnerLeaveBlocked: { showOwnerLeaveBlockedAlert = true }
             )

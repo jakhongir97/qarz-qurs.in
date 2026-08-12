@@ -1267,7 +1267,6 @@
 
 /* Server error codes — record lifecycle (404 / 409) */
 "error_code_resource_gone" = "This item is no longer available. Refresh to see the latest.";
-"error_code_not_draft" = "This is no longer a draft, so it can’t be changed.";
 "error_code_delete_has_obligations" = "The other side has accepted this, so it can’t be deleted any more.";
 "error_code_already_finalized" = "This was already confirmed. Refresh to see the current state.";
 "error_code_not_finalized" = "This has to be confirmed first.";
@@ -1782,7 +1781,7 @@
 
 /* §0.0.12 close, §0.0.6 forgive, §0.0.13 agreements, §0.0.2b expense review, §0.0.14. */
 "error_code_debt_not_settled" = "Only fully repaid debts can be closed.";
-"error_code_only_creditor_allowed" = "Only the person who is owed can write this off.";
+"error_code_only_creditor_allowed" = "Only the person who is owed can do that.";
 "error_code_obligation_not_open" = "This is already settled or closed.";
 "error_code_forgive_not_supported" = "A cash loan can’t be written off here — it has its own signed steps.";
 "error_code_agreement_not_a_party" = "This agreement is between two other people.";
@@ -1810,9 +1809,11 @@
 
 /* §0.0.13 — the keepable copy of one agreement. The document's own prose comes
    off the wire in the language it was signed in and is never translated here;
-   these are the labels around it. No QR is produced: the /v/{code} page the
-   verification URL points at is not live yet and answers 404 today, so the code
-   is printed as text to be read aloud or typed. */
+   these are the labels around it. GET /v/{token} went live on 2026-08-11
+   (§0.0.21) — the printed URL now opens a real, public verification page — so
+   the hint may finally tell the reader the code CAN be checked. It is still
+   printed as text because its alphabet omits I, L, O, U, 0 and 1 precisely so it
+   survives being read down a phone line. */
 "agreement_title" = "Agreement";
 "agreement_share" = "Share a copy";
 "agreement_record" = "Record";
@@ -1825,7 +1826,7 @@
 "agreement_not_signed_yet" = "Not signed yet";
 "agreement_unsigned_notice" = "Nobody has signed this yet. It is a record of what was proposed, not an agreement.";
 "agreement_verification_code" = "Verification code";
-"agreement_verification_hint" = "Quote this code to look the agreement up. Online checking isn’t live yet.";
+"agreement_verification_hint" = "Read this code out or type it in — the link printed on the copy opens a page that checks it.";
 "agreement_verification_revoked" = "This copy is out of date — the record changed after it was issued.";
 /* The document card. The wording matches the printed copy
    (AgreementHtmlRenderer::LABELS) so the screen and the file somebody keeps do
@@ -1853,3 +1854,75 @@
 "ui_state_agreement_document_subtitle" = "The signed document card: authenticity, amount, parties, checksum.";
 "ui_state_agreement_document_unsigned_title" = "Agreement document — unsigned";
 "ui_state_agreement_document_unsigned_subtitle" = "A record nobody has signed. It claims no authenticity.";
+
+
+/* ===== 2026-08-13 backend sync (§0.0.16–§0.0.23) =====================
+   Server error codes first, then the surfaces those sections added.
+   Every sentence below names what happened and what the reader does next;
+   the codes here previously fell through to "check the details" or
+   "something went wrong", both of which are false on a money screen. */
+
+/* §0.0.19 receipts — the person who was PAID records it. `nothing_to_allocate`
+   is a 422 by §0.0.22's correction, so it must NOT read as "already handled". */
+"error_code_receipt_nothing_to_allocate" = "They don’t owe you anything this could count toward.";
+"error_code_receipt_not_payer" = "Only the person who paid can confirm or dispute this.";
+"error_code_receipt_already_resolved" = "This was already confirmed or disputed. Refresh to see the result.";
+/* Shown in place of the allocation breakdown when the preview comes back with an
+   empty list — a 200, not a failure, so it cannot be left blank. */
+"receipt_preview_nothing_to_allocate" = "This person doesn’t owe you anything right now, so there’s nothing to record.";
+/* §0.0.19 behaviour 1 — the payer's balance row drops immediately and is marked
+   provisional. The bare marker stays for payloads that send only the flag. */
+"receipt_pending_marker_amount" = "%@ awaiting confirmation";
+/* §0.0.19 behaviour 2 — 72 hours of silence finalizes a receipt. A deadline the
+   payer is never shown is a deadline they cannot act on. */
+"receipt_auto_confirm_deadline" = "Confirms automatically on %@ if you do nothing.";
+"receipt_expires_at_format" = "Auto-confirms %@";
+/* §0.0.19 behaviour 3 — a dispute is the start of a conversation, so the payer's
+   own words have to reach the recorder. */
+"receipt_dispute_reason_format" = "Reason: %@";
+
+/* §0.0.20 attachments. `not_owner` is the one that fires in normal use: the
+   viewer always offers Delete because the server decides who uploaded a photo. */
+"error_code_attachment_not_owner" = "Only the person who added this photo can delete it.";
+"error_code_attachment_limit_reached" = "This record already has three photos. Delete one to add another.";
+"error_code_attachment_too_large" = "That photo is too big. The limit is 5 MB.";
+"error_code_attachment_unsupported_type" = "That kind of file can’t be attached. Use a JPEG or PNG photo.";
+/* A notebook entry that only exists on this phone has no server id to attach to. */
+"attachment_unavailable_local_entry" = "Photos can be added once this entry is saved to your account.";
+
+/* §0.0.22 — /remind answers with two codes first written for other actions.
+   Reusing their copy would tell the reader they tried to write a debt off. */
+"error_code_remind_only_creditor" = "Only the person who is owed can send a reminder.";
+"error_code_remind_invalid_state" = "There’s nothing to remind about — this debt isn’t open. Refresh to see where it stands.";
+
+/* §0.0.21 witnesses (§13). They sit INSIDE the hashed content: named once at
+   creation, immutable after signing, and they receive nothing at all. */
+"debt_witnesses_title" = "Witnesses";
+"debt_witnesses_hint" = "Up to two people who saw this agreed. Their names go into the signed document and can’t be changed afterwards. They aren’t notified and don’t need an account.";
+"debt_witness_add" = "Add a witness";
+"debt_witness_remove" = "Remove witness";
+"debt_witness_name_placeholder" = "Name";
+"debt_witness_phone_placeholder" = "Phone (optional)";
+"debt_witness_name_required" = "A witness needs a name.";
+"debt_witnesses_limit_note" = "Two witnesses at most.";
+"agreement_witnesses_title" = "Witnesses";
+
+/* §0.0.22 — a debt both sides agreed to cancel is not the same ending as one
+   that was repaid, and "closed" said the second about the first. */
+"debt_inactive_voided" = "This debt was cancelled by mutual agreement.";
+
+/* §0.0.20 — a 404 from member removal means they already left, not that the
+   route is missing. */
+"group_member_already_left" = "They’re no longer in this group.";
+
+/* §0.0.10 — the payer left the group the balance was filed under. The scope is
+   gone, but the debt is not, so the payment is re-aimed at a person rather than
+   quietly widened to everything they owe anybody. */
+"pay_left_group_choose_creditor_title" = "Who do you want to settle with?";
+"pay_left_group_choose_creditor_note" = "You’ve left this group, so a payment can’t be aimed at it any more. Pick the person you’re paying.";
+
+/* §0.0.13 / §0.0.21 — read `display_locale`, not the locale that was asked for.
+   Where no translation exists the server serves Latin Uzbek and says so rather
+   than folding silently, and the reader deserves to know the prose they are
+   looking at is not in their app language. */
+"agreement_document_locale_notice" = "This document was signed in %@. Its own wording stays in that language.";

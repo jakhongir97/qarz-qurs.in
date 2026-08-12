@@ -4,12 +4,28 @@ struct MeBalancesData: Decodable, Hashable {
     let type: BalanceType
     let totals: MeBalanceTotals
     let items: [MeBalanceItem]
+    /// The DEPRECATED alias (§0.0.20). It is `count($items)` over the page the
+    /// server just capped, so at the cap it is a floor and not a total — which is
+    /// exactly why it must keep being decoded rather than deleted: build-50
+    /// clients read it for the truncation banner, and every consumer here still
+    /// falls back to it against a server that predates `total_count`.
     let itemsCount: Int?
+    /// §0.0.20: the real row count behind the whole filtered query, independent of
+    /// `limit`. Where this is present the client stops guessing — the hero can
+    /// print an exact figure at the 200-row cap, and paging can stop on arithmetic
+    /// instead of on "the page came back full, so there is probably more".
+    let totalCount: Int?
+    /// §0.0.20: the server's own answer to "is there another page?", which is the
+    /// only one that is right at the boundary — a page that lands exactly on the
+    /// cap is indistinguishable from a truncated one by row count alone.
+    let hasMore: Bool?
     let pagination: APIPagination?
 
     enum CodingKeys: String, CodingKey {
         case type, totals, items, pagination
         case itemsCount = "items_count"
+        case totalCount = "total_count"
+        case hasMore = "has_more"
     }
 
     init(from decoder: Decoder) throws {
@@ -18,7 +34,19 @@ struct MeBalancesData: Decodable, Hashable {
         totals = try container.decodeIfPresent(MeBalanceTotals.self, forKey: .totals) ?? MeBalanceTotals(pay: 0, receive: 0)
         items = try container.decodeIfPresent([MeBalanceItem].self, forKey: .items) ?? []
         itemsCount = Self.decodeIntIfPresent(from: container, forKey: .itemsCount)
+        totalCount = Self.decodeIntIfPresent(from: container, forKey: .totalCount)
+        // Non-throwing like every other field on this payload: the balance feed is
+        // the pay-target picker's only source, and a paging hint is never worth
+        // emptying it.
+        hasMore = (try? container.decodeIfPresent(Bool.self, forKey: .hasMore)) ?? nil
         pagination = try container.decodeIfPresent(APIPagination.self, forKey: .pagination)
+    }
+
+    /// The count to render and to page on: the contracted total where the server
+    /// sends it, the deprecated per-page alias otherwise, and the envelope's own
+    /// total as the last resort.
+    var resolvedTotalCount: Int? {
+        totalCount ?? itemsCount ?? pagination?.total
     }
 
     private static func decodeIntIfPresent<K: CodingKey>(

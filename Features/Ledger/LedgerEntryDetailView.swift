@@ -20,6 +20,11 @@ struct LedgerEntryDetailView: View {
     /// §8: photos on the entry. Ledger attachments are phone-only end to end.
     @StateObject private var attachmentsModel: RecordAttachmentsModel
 
+    /// The attachments model is built for every entry, including the on-device
+    /// ones the section is not mounted for: a `@StateObject` has to be given a
+    /// value in `init`, and this one costs nothing until something renders it —
+    /// its initializer performs no I/O, and every request it makes comes from
+    /// the section's own `.task`.
     init(entryId: Int, store: LedgerStore = .shared) {
         self.entryId = entryId
         self.store = store
@@ -55,10 +60,28 @@ struct LedgerEntryDetailView: View {
 
                             // §8: the receipt photo. No write gate — ledger
                             // attachments are the phone-only attachable.
-                            RecordAttachmentsSection(
-                                model: attachmentsModel,
-                                performWrite: { work in work() }
-                            )
+                            //
+                            // Mounted only for a row the server holds. An
+                            // attachment pins to an `attachable_id`, and a
+                            // notebook row that has not been replayed yet
+                            // (§0.0.23) has only this phone's negative id, which
+                            // names no record at all. The section used to hide
+                            // itself on the 404 that answered such a query, but
+                            // §0.0.22 shipped `GET /attachments` and an empty
+                            // record now answers 200 with `[]` — so it would
+                            // paint an Add button whose upload could only
+                            // orphan the photo the moment the row acquires its
+                            // real id. Not mounting is the whole guard: `init`
+                            // does no I/O, and the only request comes from the
+                            // section's own `.task`.
+                            if LedgerStore.isLocalRow(entryId) {
+                                localRowAttachmentsNote
+                            } else {
+                                RecordAttachmentsSection(
+                                    model: attachmentsModel,
+                                    performWrite: { work in work() }
+                                )
+                            }
 
                             actionList(for: entry)
                         }
@@ -113,6 +136,25 @@ struct LedgerEntryDetailView: View {
         } message: {
             Text(fullSettleConfirmationMessage)
         }
+    }
+
+    /// The attachments section's stand-in on a row that only this phone holds.
+    /// Says why there is no Add button instead of leaving a gap where one was,
+    /// and frames it as a wait rather than a refusal — the §0.0.23 replay
+    /// happens on its own, with nothing for the user to do.
+    private var localRowAttachmentsNote: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Text("attachments_section_title".localized)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+            Text("attachment_unavailable_local_entry".localized)
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 
     /// "Karim 200 000 berdi" — one field, defaulting to the remainder; a full
@@ -371,15 +413,10 @@ struct LedgerEntryHeaderCard: View {
         }
     }
 
+    /// Shared with the row card (`PersonalLedgerEntry.ledgerStatusChip`) — the
+    /// two screens describe the same row and used to disagree about it.
     private var statusChip: (title: String, tint: Color) {
-        switch entry.status {
-        case .settled:
-            return ("ledger_status_settled".localized, AppColors.primary)
-        case .void:
-            return ("ledger_status_void".localized, .secondary)
-        default:
-            return ("ledger_chip_unconfirmed".localized, .secondary)
-        }
+        entry.ledgerStatusChip
     }
 
     var body: some View {

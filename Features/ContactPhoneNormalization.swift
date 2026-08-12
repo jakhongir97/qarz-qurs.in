@@ -22,40 +22,72 @@ enum ContactPhoneNormalization {
         let droppedCount: Int
     }
 
+    /// E.164 allows 15 digits including the country code, and the shortest
+    /// national numbering plans in service reach 8 with it. Anything outside
+    /// that is not a phone number — a house extension, an account reference, a
+    /// contact card storing a fax code — and posting it would only spend one of
+    /// the sync slots.
+    private static let minimumE164Digits = 8
+    private static let maximumE164Digits = 15
+
+    /// The digits to send for one address-book entry, country code included and
+    /// no `+` — the shape `POST /contacts/sync` and `POST /contacts/invite`
+    /// normalise to anyway.
+    ///
+    /// **Any valid E.164 number is accepted, not only Uzbek ones.** This used to
+    /// return nil for everything that was not +998, which is the exact bug the
+    /// backend fixed in handoff §0.0.21: sync "silently dropped every non-+998
+    /// number. Not rejected — dropped." Because the client dropped them too, the
+    /// server-side fix changed nothing on screen. The instruction there is
+    /// literal — "Send what the picker gives you, in any format; the server
+    /// normalises" — so the only job left here is to strip the punctuation, keep
+    /// the two Uzbek conveniences below, and refuse what cannot be a number.
+    ///
+    /// This is NOT the auth normalizer. Sign-in stays +998-only (§0.0.21: Eskiz
+    /// is a UZ gateway and the OTP has to actually arrive), and that rule lives
+    /// in `AuthViewModel` — nothing here is reachable from it.
     static func normalize(_ rawPhone: String) -> String? {
         guard !rawPhone.isEmpty else { return nil }
 
+        // A leading `+` or `00` says the country code is already written out, so
+        // the local shorthands below must not fire: `00123456789` is somebody
+        // else's country, not a 9-digit Uzbek subscriber number.
+        let trimmed = rawPhone.trimmingCharacters(in: .whitespacesAndNewlines)
         var digitsOnly = ""
         for scalar in rawPhone.unicodeScalars where (48...57).contains(scalar.value) {
             digitsOnly.append(Character(String(scalar)))
         }
         guard !digitsOnly.isEmpty else { return nil }
 
-        let withoutInternationalPrefix: String
+        var carriesCountryCode = trimmed.hasPrefix("+")
         if digitsOnly.hasPrefix("00") {
-            guard digitsOnly.hasPrefix("00998"), digitsOnly.count == 14 else { return nil }
-            withoutInternationalPrefix = String(digitsOnly.dropFirst(2))
-        } else {
-            withoutInternationalPrefix = digitsOnly
+            carriesCountryCode = true
+            digitsOnly = String(digitsOnly.dropFirst(2))
         }
 
-        if withoutInternationalPrefix.hasPrefix("998"), withoutInternationalPrefix.count == 12 {
-            return withoutInternationalPrefix
+        if !carriesCountryCode {
+            // The two shapes an Uzbek phonebook actually stores: a bare
+            // subscriber number, and the same with the domestic trunk `0`.
+            if digitsOnly.count == 9 {
+                return "998" + digitsOnly
+            }
+            if digitsOnly.count == 10, digitsOnly.hasPrefix("0") {
+                return "998" + String(digitsOnly.dropFirst())
+            }
         }
 
-        if withoutInternationalPrefix.count == 9 {
-            return "998" + withoutInternationalPrefix
-        }
-
-        if withoutInternationalPrefix.count == 10, withoutInternationalPrefix.hasPrefix("0") {
-            return "998" + String(withoutInternationalPrefix.dropFirst())
-        }
-
-        return nil
+        guard (minimumE164Digits...maximumE164Digits).contains(digitsOnly.count) else { return nil }
+        return digitsOnly
     }
 
+    /// Only ever handed an account phone, which is +998 by construction because
+    /// auth is +998-only — so the grouping below is the Uzbek one and a number
+    /// from anywhere else falls through to its raw form rather than being
+    /// regrouped into a shape its own country would not recognise.
     static func formattedForDisplay(_ rawPhone: String) -> String {
-        guard let normalized = normalize(rawPhone), normalized.count == 12 else {
+        guard let normalized = normalize(rawPhone),
+              normalized.count == 12,
+              normalized.hasPrefix("998") else {
             return rawPhone
         }
 

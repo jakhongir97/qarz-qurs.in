@@ -96,6 +96,10 @@ enum RealtimeRefreshSegment: Hashable {
     case bundles
     case members
     case dueSummary
+    /// The 1:1 thread's words (§9). Alone among the segments it moves no money,
+    /// which is why it is a segment at all: it names the one refresh a message
+    /// push needs so the rest of the plan can stay away from it.
+    case messages
 }
 
 enum RealtimeDetailRefreshPlan: Equatable {
@@ -125,6 +129,14 @@ enum RealtimeRefreshSupport {
         keywords.contains { normalizedEntityType.contains($0) }
     }
 
+    /// A word in a 1:1 thread arrived. §0.0.22 renamed the push's `entity_type`
+    /// from `pair_message` to `message`; both are accepted because an event
+    /// broadcast before the rename still says the old thing.
+    static func isPairMessageEntity(_ rawEntityType: String?) -> Bool {
+        guard let normalized = normalizedEntityType(rawEntityType) else { return false }
+        return containsAnyKeyword(normalized, keywords: ["message"])
+    }
+
     static func detailRefreshPlan(
         for scopeType: ScopeType,
         rawEntityType: String?
@@ -135,6 +147,14 @@ enum RealtimeRefreshSupport {
 
         switch scopeType {
         case .pair:
+            // FIRST, and it has to be first: the old spelling `pair_message`
+            // contains "pair", so any order that tests the money keywords
+            // before this one routes a message to `[.scopeSnapshot, .dueSummary]`
+            // and reloads balances that did not move while the words that did
+            // arrive stay off screen.
+            if isPairMessageEntity(normalized) {
+                return .partial([.messages])
+            }
             if containsAnyKeyword(normalized, keywords: ["expense"]) {
                 return .partial([.scopeSnapshot, .expenses, .dueSummary])
             }

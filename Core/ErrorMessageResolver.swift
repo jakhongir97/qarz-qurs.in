@@ -326,7 +326,12 @@ enum ErrorMessageResolver {
              "identity.myid.invalid_session_response",
              "identity.myid.invalid_token_response",
              "identity.myid.invalid_json_response",
-             "identity.myid.invalid_data_response":
+             "identity.myid.invalid_data_response",
+             // §16 lists these two beside the 502 family: MyID answered, but the
+             // answer had no subject / no job to read. Same shape of fault as an
+             // unparseable body, same recovery — start the session again.
+             "identity.myid.subject_missing",
+             "identity.myid.job_missing":
             return "auth_myid_session_failed"
         // Every one of these means the verification the app is holding can never
         // be completed, so the only way forward is a new MyID session. The app
@@ -359,7 +364,16 @@ enum ErrorMessageResolver {
         //
         // The scanned document is not the passport the user typed. An ordinary
         // mistake with an ordinary fix, and it already has copy.
-        case "identity.verification.subject_mismatch":
+        //
+        // §16's `myid.inconsistent_profile` / `.invalid_pinfl` / `.invalid_document`
+        // are the same fact reached from MyID's side rather than ours: what the
+        // scan carries and what the account claims do not agree. They joined the
+        // same sentence because the reader's move is identical — check the
+        // document and the details, do not burn another face scan on a retry.
+        case "identity.verification.subject_mismatch",
+             "identity.myid.inconsistent_profile",
+             "identity.myid.invalid_pinfl",
+             "identity.myid.invalid_document":
             return "auth_myid_details_mismatch"
         // A verified account whose PINFL column is null. Operator-only, and a
         // retry costs another face scan for nothing.
@@ -474,10 +488,10 @@ enum ErrorMessageResolver {
              "obligation_consolidation.not_in_pair":
             return "error_code_resource_gone"
 
-        // MARK: Debt / expense lifecycle
-        case "debt.not_draft",
-             "expense.not_draft":
-            return "error_code_not_draft"
+        // `debt.not_draft` / `expense.not_draft` used to map here. §0.0.3 retired
+        // both: the server no longer emits either, and the 409 a delete can still
+        // earn is `delete_has_obligations`, mapped below. A case that can never
+        // match is an invitation to re-derive a state the contract has dropped.
 
         // MARK: Filing a finished record away (§0.0.12)
         //
@@ -660,8 +674,17 @@ enum ErrorMessageResolver {
             return "error_code_payment_method_unsupported"
         case "payments.direct.disabled":
             return "error_code_payments_disabled"
+        // One sentence for every "you spent this key on a different body" refusal.
+        // §0.0.16 (ledger), §0.0.18 (debt/expense creates) and §0.0.19 (receipts)
+        // each minted their own namespaced spelling of the same 409; the reader's
+        // next move — the write did not happen, refresh and look — is identical,
+        // so they share the key their four siblings already used.
         case "obligation.idempotency_key_reused",
-             "payment.idempotency_key_invalid":
+             "payment.idempotency_key_invalid",
+             "debt.idempotency_key_reused",
+             "expense.idempotency_key_reused",
+             "ledger.idempotency_key_reused",
+             "receipt.idempotency_key_reused":
             return "error_code_duplicate_request"
         case "currency.rate_not_available",
              "currency.rate_invalid":
@@ -673,6 +696,28 @@ enum ErrorMessageResolver {
              "cash_payment.dispute.invalid_state",
              "cash_payment.confirm.no_allocations":
             return "error_code_cash_payment_state"
+
+        // MARK: Receipts — the person who was PAID records it (§0.0.19)
+        //
+        // §0.0.22 re-graded `nothing_to_allocate` from 409 to 422 precisely so it
+        // would stop reading as "already handled". Unmapped it landed on the 422
+        // fallback instead, which says "check the details" — a complaint about
+        // what the recorder typed, when the amount and the person are both fine
+        // and the counterparty simply owes nothing. Both spellings were wrong in
+        // opposite directions, so this needs its own sentence.
+        case "receipt.nothing_to_allocate":
+            return "error_code_receipt_nothing_to_allocate"
+        // Only the payer may confirm or dispute; the recorder has no cancel by
+        // design (§0.0.19), so a bare "not allowed" leaves them looking for a
+        // control that does not exist.
+        case "receipt.not_payer":
+            return "error_code_receipt_not_payer"
+        // The store refetches underneath this one (CashReceiptsStore), so the
+        // honest instruction is "the answer is already on its way", not "retry".
+        case "receipt.already_resolved":
+            return "error_code_receipt_already_resolved"
+        // `receipt.idempotency_key_reused` shares `error_code_duplicate_request`
+        // with its siblings, above.
 
         // MARK: Cash loans
         //
@@ -731,6 +776,11 @@ enum ErrorMessageResolver {
         case "obligation_acceptance.document_hash_mismatch",
              "obligation_acceptance.document_hash_missing",
              "obligation_acceptance.document_hash_required",
+             // Deliberately NOT folded in with its consolidation twin below,
+             // whose copy names a consolidation the signer is not looking at. On
+             // an acceptance it means the record behind the document is gone, and
+             // "open the record again" is exactly the recovery this key states.
+             "obligation_acceptance.source_missing",
              "obligation_consolidation.document_hash_mismatch",
              "obligation_consolidation.document_hash_required":
             return "error_code_acceptance_document_outdated"
@@ -799,6 +849,27 @@ enum ErrorMessageResolver {
             return "error_code_moderation_already_reported"
         case "moderation.report_rate_limited":
             return "error_code_moderation_report_rate_limited"
+
+        // MARK: Attachments (§0.0.20)
+        //
+        // The live one is `not_owner`: the viewer always offers Delete on
+        // purpose — the server is the judge of who uploaded a photo — so the
+        // refusal is the only thing that can explain the rule, and today it says
+        // the context-free "you don't have permission".
+        case "attachment.not_owner":
+            return "error_code_attachment_not_owner"
+        // The other three are pre-empted client-side (a per-record count gate,
+        // and a 2048px JPEG re-encode that also disposes of the HEIC case), so
+        // they fire only on a multi-device race or a photo that survives the
+        // downscale oversized. Mapped anyway: 413 has no status fallback at all
+        // and lands on "something went wrong", and both 422s land on "check the
+        // details" — on a section whose only input is a picked photo.
+        case "attachment.limit_reached":
+            return "error_code_attachment_limit_reached"
+        case "attachment.too_large":
+            return "error_code_attachment_too_large"
+        case "attachment.unsupported_type":
+            return "error_code_attachment_unsupported_type"
 
         default:
             return nil

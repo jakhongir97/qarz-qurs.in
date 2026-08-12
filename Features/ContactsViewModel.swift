@@ -340,8 +340,14 @@ class ContactsViewModel: ObservableObject {
         inviteErrorPayload = nil
 
         do {
-            // The field groups digits as they are typed; the wire format stays
-            // the same canonical 998XXXXXXXXX the sync payload uses.
+            // The field groups digits as they are typed; the wire format is the
+            // same country-code-and-no-plus shape the sync payload uses. Since
+            // §0.0.21 that is any E.164 number, not only `998XXXXXXXXX` —
+            // invite and sync were widened together, so a foreign contact this
+            // book can now sync can also be invited. The `?? phone` keeps the
+            // raw value when it does not normalise, so the server's
+            // `contact.phone_invalid` says so rather than the button doing
+            // nothing.
             let body = InviteContactRequest(phone: ContactPhoneNormalization.normalize(phone) ?? phone)
             let response: InviteResponse = try await apiClient.request(.inviteContact, method: "POST", body: body)
             inviteLink = response.inviteLink

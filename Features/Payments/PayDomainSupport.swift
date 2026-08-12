@@ -107,6 +107,26 @@ enum PaySelection: Hashable {
     }
 }
 
+/// One person the payer owes inside a selection — the unit the §0.0.10 re-aim
+/// is offered in when a scope can no longer be named.
+///
+/// Deliberately identified by `userId` alone: the re-aim sends
+/// `counterparty_user_id`, and a name is only how the payer recognises them.
+struct PayScopeCreditor: Identifiable, Hashable {
+    let userId: Int
+    let name: String?
+
+    var id: Int { userId }
+
+    /// Blocked and missing names both land on the app's placeholder — the name
+    /// on this row is already masked by `MeBalanceItem`'s decoder, so nothing
+    /// here re-decides it.
+    var displayName: String {
+        guard let name, !name.isEmpty else { return "user_default_name".localized }
+        return name
+    }
+}
+
 struct PayOperationInput: Hashable {
     let selection: PaySelection
     let amount: Int?
@@ -211,6 +231,9 @@ struct PayOperationInput: Hashable {
     /// one debt" and withheld for "settle up here" — where a group has no single
     /// counterparty to narrow by, and quietly paying one creditor of several would
     /// be worse than the dead end.
+    ///
+    /// That second case is not left as a dead end either; it is re-aimed rather
+    /// than un-narrowed. See `reaimed(atCounterparty:)`.
     var droppingScope: PayOperationInput? {
         guard includesScope, selection.scope != nil else { return nil }
         let unscoped = PayOperationInput(
@@ -224,6 +247,32 @@ struct PayOperationInput: Hashable {
         )
         guard unscoped.filters.hasNonScopeFilter else { return nil }
         return unscoped
+    }
+
+    /// The same payment, aimed at one creditor instead of at the scope.
+    ///
+    /// This is the other half of §0.0.10's fallback, for the settle-up that
+    /// `droppingScope` refuses to take: a scope-only selection has nothing else
+    /// narrowing it, so re-asking without the scope would widen the call from one
+    /// group to everything the payer owes anybody. `counterparty_user_id` narrows
+    /// instead of widening — it is the one filter that asserts no membership, so
+    /// it still reaches debts inside a group the payer has left — and it is
+    /// **never** substituted for the scope silently: the caller either found
+    /// exactly one creditor there, or asked the payer which one they mean.
+    ///
+    /// It does span scopes, which the refused call did not: this settles what the
+    /// payer owes that person everywhere. The payer sees the whole allocation on
+    /// the review stage before anything is executed, which is where that widening
+    /// is theirs to accept or abandon.
+    func reaimed(atCounterparty userId: Int) -> PayOperationInput {
+        PayOperationInput(
+            selection: .counterparty(userId: userId),
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode
+        )
     }
 
     func makePreviewRequest() -> UnifiedPayPreviewRequest {
@@ -602,6 +651,43 @@ enum PayTargetOptionsSupport {
             }
             return lhs.id < rhs.id
         }
+    }
+
+    /// The distinct people the payer owes among these rows, in the order the
+    /// server returned them.
+    ///
+    /// Built from the raw balance items rather than from `build`'s options on
+    /// purpose: options are folded per source, and a bundle that nets against
+    /// two creditors folds into one option that names neither (see
+    /// `PayTargetOption.merging`). Losing a creditor here would let the §0.0.10
+    /// re-aim auto-retry against "the only creditor" when there were two, and
+    /// settle half of what the payer asked to settle.
+    ///
+    /// Rows with nothing left to pay are skipped: a settled obligation is not
+    /// somebody to be re-aimed at.
+    static func creditors(from items: [MeBalanceItem], selection: PaySelection) -> [PayScopeCreditor] {
+        var seen: Set<Int> = []
+        var creditors: [PayScopeCreditor] = []
+
+        for item in items {
+            switch selection {
+            case .scope(let scope):
+                guard matchesCurrentScope(item, scope: scope) else { continue }
+            case .counterparty(let userId):
+                guard item.counterpartyUserId == userId else { continue }
+            case .everything:
+                break
+            }
+            guard let userId = item.counterpartyUserId else { continue }
+            let remainingAmount = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
+            guard remainingAmount > 0 else { continue }
+            guard seen.insert(userId).inserted else { continue }
+            creditors.append(
+                PayScopeCreditor(userId: userId, name: nonEmpty(item.counterpartyFullName))
+            )
+        }
+
+        return creditors
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

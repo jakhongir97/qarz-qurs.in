@@ -1036,7 +1036,10 @@ final class AuditFixesTests: XCTestCase {
         ("user.delete_has_unresolved_borrow_activity", "account_delete_unresolved_borrow_activity"),
         ("user.delete_has_pending_financial_approvals", "error_code_delete_pending_approvals"),
         ("resource_not_found", "error_code_resource_gone"),
-        ("debt.not_draft", "error_code_not_draft"),
+        // `debt.not_draft` / `expense.not_draft` are deliberately absent: §0.0.3
+        // retired both when DELETE stopped being gated on draft status and
+        // started being gated on whether an obligation exists. The surviving
+        // 409 is `delete_has_obligations`, which is mapped below.
         ("debt.delete_has_obligations", "error_code_delete_has_obligations"),
         ("debt.invalid_state", "error_code_already_finalized"),
         ("debt.not_finalized", "error_code_not_finalized"),

@@ -65,13 +65,23 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
     let contentHidden: Bool
     /// Backend §4's balance-honesty marker: this row's figure already reflects
     /// a recorded-but-unconfirmed cash receipt. Absent on every server that
-    /// predates receipts — decodes nil, drives no UI (the `contentHidden`
-    /// precedent for a key the server does not send yet).
+    /// predates receipts, where it decodes nil and the row simply wears no
+    /// provisional pill.
     let pendingReceipt: Bool?
-    /// §11.2: present only on archive rows (`state=settled`, backend §9.2). Its
-    /// PRESENCE is the honesty gate — a server that ignored the state parameter
-    /// returns open rows without it, and the archive drops those rather than
-    /// filing live money as settled.
+    /// §0.0.19 behaviour 1: how much of this row's figure is the unconfirmed
+    /// receipt. The headline totals have already dropped by exactly this amount,
+    /// so printing it is what makes the two agree — without it the reader sees a
+    /// reduced number and a wordless "pending" pill, with no way to tell how much
+    /// of the drop is somebody's unagreed claim.
+    ///
+    /// Minor units, like every other amount on this row.
+    let pendingReceiptMinor: Int?
+    /// §11.2: present on archive rows (`state=settled`, backend §9.2) — but NOT on
+    /// all of them, and nothing may be inferred from its absence. §0.0.6: a
+    /// FORGIVEN obligation closes with `settled_at` still null, because no money
+    /// moved, and §0.0.20 puts forgiven and voided obligations in this archive too
+    /// (it answers "is this over?", not "how did it end?"). So this is a date to
+    /// print when there is one, never a membership test.
     let settledAt: String?
 
     enum CodingKeys: String, CodingKey {
@@ -120,6 +130,7 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         case total
         case remaining
         case paid
+        case pendingReceiptMinor = "pending_receipt_minor"
         case currencyCode = "currency_code"
         case sourceCurrencyCode = "source_currency_code"
         case payCurrencyCode = "pay_currency_code"
@@ -266,6 +277,11 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         if let amountsContainer {
             totalAmount = try amountsContainer.decodeMinorUnitsIfPresent(forKey: .total)
             paidAmount = try amountsContainer.decodeMinorUnitsIfPresent(forKey: .paid)
+            // Read through the same minor-units helper as its siblings, not a plain
+            // Int decode: this block ships the amount in whatever shape the rest of
+            // `amounts` uses, and a bare Int decode would drop it on any server that
+            // sends a string.
+            pendingReceiptMinor = (try? amountsContainer.decodeMinorUnitsIfPresent(forKey: .pendingReceiptMinor)) ?? nil
             remainingAmount =
                 (try? amountsContainer.decodeMinorUnitsIfPresent(forKey: .remaining)) ??
                 (try? container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)) ??
@@ -277,6 +293,7 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         } else {
             totalAmount = nil
             paidAmount = nil
+            pendingReceiptMinor = nil
             remainingAmount =
                 (try? container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)) ??
                 (try? container.decodeMinorUnitsIfPresent(forKey: .remaining)) ??
@@ -441,7 +458,14 @@ extension MeBalanceItem {
 }
 
 extension MeBalanceItem {
-    func asObligation(direction: BalanceType, fallbackId: Int, fallbackDate: String) -> Obligation {
+    /// `fallbackDate` is the pre-§0.0.15 shim and defaults to nothing on purpose.
+    /// Every `/me/balances` item now carries `created_at` — strict ISO-8601, UTC,
+    /// never null — so substituting a caller-supplied date here would hide a real
+    /// wire regression behind a plausible-looking timestamp. When the date is
+    /// genuinely missing the row must say so: the empty string parses to nil, which
+    /// `ActivitySectionTitleSupport` renders as "unknown date" rather than as
+    /// today.
+    func asObligation(direction: BalanceType, fallbackId: Int, fallbackDate: String = "") -> Obligation {
         let resolvedType = sourceType ?? .debt
         let resolvedSourceId = sourceId ?? fallbackId
         let rawAmount = remainingAmount ?? amount ?? 0

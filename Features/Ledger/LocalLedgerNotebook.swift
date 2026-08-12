@@ -3,10 +3,10 @@ import Foundation
 /// The private notebook's on-device copy — the notebook as it exists when the
 /// server has no notebook at all.
 ///
-/// **Why this exists.** `/me/ledger-entries` is unbuilt on every backend branch
-/// (`origin/dev`, `origin/main`, `origin/flow-fix`), and production runs an
-/// older deploy still. Against that server the list load 404s, which
-/// `LedgerStore` used to remember as "unavailable" and render as nothing at
+/// **Why this exists.** `/me/ledger-entries` was unbuilt on every backend
+/// branch when build 51 shipped, and production ran an older deploy still.
+/// Against that server the list load 404s, which `LedgerStore` used to
+/// remember as "unavailable" and render as nothing at
 /// all. The consequence was the whole App Store problem: a phone-only user who
 /// skipped MyID reached an app with no core functionality, so the passport
 /// screen was the only thing in it that did anything — the precise shape of
@@ -32,6 +32,14 @@ import Foundation
 ///    positive, so the two id spaces cannot collide, `id < 0` is a reliable
 ///    "this row lives only on this phone" test, and `LedgerStore` can route
 ///    each write by its row rather than by the mode it happened to load in.
+///    §0.0.23 pins the positive half of that guarantee, so the test survives
+///    the migration rather than being retired by it.
+///
+/// **The route shipped on 2026-08-13**, and these rows now leave for it
+/// (§0.0.23, `LedgerStore.migrateLocalEntries`) — but this file does not go
+/// away with them. It is still the notebook whenever the list load 404s, it
+/// still holds every row whose replay has not succeeded yet, and `create`
+/// still writes here first when the server has no notebook to write to.
 ///
 /// Refusals speak the server's own error contract (backend spec §3.2:
 /// `ledger.not_editable`, `ledger.not_voidable`, `ledger.settle_exceeds_amount`)
@@ -105,7 +113,14 @@ actor LocalLedgerNotebook {
             note: note,
             status: .unconfirmed,
             createdAt: now,
-            updatedAt: now
+            updatedAt: now,
+            // Minted here, at the only moment a row comes into existence, and
+            // written to disk with it — so it is already on the row long before
+            // any upload is attempted (§0.0.23). That ordering is the whole
+            // point: if the POST succeeds and its 201 is lost, the next launch
+            // finds this same ref echoed on the server's copy and deletes the
+            // local row instead of creating a second debt.
+            clientRef: UUID().uuidString
         )
         rows.insert(entry, at: 0)
         try persist(rows, userId: userId)
@@ -170,6 +185,30 @@ actor LocalLedgerNotebook {
         }
     }
 
+    // MARK: - Migration (§0.0.23)
+
+    /// Removes one row after the server has taken it over, and only then.
+    ///
+    /// This is the ONLY deletion the app performs on a row the user wrote, so
+    /// the caller must have a 2xx (or the row's `client_ref` echoed on a fetched
+    /// server row) in hand before calling it: nothing else in existence holds a
+    /// copy. It throws on a failed write like every other mutator here, so a
+    /// notebook that could not be rewritten keeps the row and retries next
+    /// launch rather than silently losing it.
+    ///
+    /// Returns whether the row was there to begin with — a second call for the
+    /// same row is a no-op, not an error, because a migration interrupted
+    /// mid-flight is expected to be re-run.
+    @discardableResult
+    func delete(userId: Int?, entryId: Int) throws -> Bool {
+        guard let userId else { throw Self.refusal(500, nil) }
+        var rows = load(userId: userId)
+        guard let index = rows.firstIndex(where: { $0.id == entryId }) else { return false }
+        rows.remove(at: index)
+        try persist(rows, userId: userId)
+        return true
+    }
+
     // MARK: - Purge
 
     /// Account deletion only. Logout deliberately does NOT reach this: the rows
@@ -189,7 +228,13 @@ actor LocalLedgerNotebook {
         guard let userId else { throw Self.refusal(500, nil) }
         var rows = load(userId: userId)
         guard let index = rows.firstIndex(where: { $0.id == entryId }) else {
-            throw Self.refusal(404, "ledger.entry_terminal")
+            // The row is not here at all, which is `resource_not_found` (§0.0.16
+            // gives that code even to an entry belonging to somebody else).
+            // `ledger.entry_terminal` reads as "this entry is already closed",
+            // which describes a row that IS present — and the migration makes
+            // this path ordinarily reachable, because a detail sheet left open
+            // over an uploaded row still holds its old negative id.
+            throw Self.refusal(404, "resource_not_found")
         }
         let updated = try change(rows[index])
         rows[index] = updated
@@ -252,7 +297,10 @@ actor LocalLedgerNotebook {
             note: note ?? entry.note,
             status: status ?? entry.status,
             createdAt: entry.createdAt,
-            updatedAt: timestampFormatter.string(from: Date())
+            updatedAt: timestampFormatter.string(from: Date()),
+            // Carried, never re-minted: a settle or an edit is the same row, and
+            // a new ref would make the migration upload it a second time.
+            clientRef: entry.clientRef
         )
     }
 
