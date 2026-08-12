@@ -654,14 +654,18 @@ struct ProfileLegalDocumentsView: View {
 private struct ProfileLegalDocumentCard: View {
     let document: LegalDocument
 
+    /// The agreement the user already accepted, shown in their language when a
+    /// pinned translation matches it — this is the copy they go back to read.
+    private var display: LegalDocumentDisplay { document.display() }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(document.title)
+            Text(display.title)
                 .font(.headline)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let summary = document.summary, !summary.isEmpty {
+            if let summary = display.summary, !summary.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(summary, id: \.self) { item in
                         Text("• \(item)")
@@ -672,7 +676,15 @@ private struct ProfileLegalDocumentCard: View {
                 }
             }
 
-            if let body = document.renderableBody {
+            Text((display.isTranslation
+                  ? "auth_legal_translation_notice"
+                  : "auth_legal_language_notice").localized)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let body = display.renderableBody {
                 DisclosureGroup("legal_full_text".localized) {
                     Text(body)
                         .font(.body)

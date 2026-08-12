@@ -1492,15 +1492,26 @@ final class AppCapabilitiesTests: XCTestCase {
         )
         appState.recordSuccessfulMyIDCompletion()
 
+        // No user action is parked behind this notification: it stands for a
+        // background read that came back 403, which every ordinary list load
+        // does on a phone-only session against a server that still gates reads.
         NotificationCenter.default.post(name: .apiIdentityVerificationRequired, object: nil)
-        for _ in 0..<20 where appState.identityVerificationRequest == nil {
+        for _ in 0..<20 {
             await Task.yield()
         }
 
         XCTAssertFalse(appState.hasTrustedMyIDCompletion)
         XCTAssertTrue(appState.isIdentityVerificationForcedByServer)
         XCTAssertEqual(appState.identityAccessState, .required)
-        XCTAssertNotNil(appState.identityVerificationRequest)
+        // The gate is forced — the read-only banner now carries it — but the
+        // passport sheet is NOT raised. This assertion used to be `NotNil`, and
+        // that behaviour is what App Review saw: a modal demanding date of birth
+        // and passport data, appearing on its own after sign-in with nothing the
+        // user had asked for behind it, and returning on every refresh no matter
+        // how often it was dismissed. Guideline 5.1.1(v) is written against
+        // exactly that. A tap that needs identity still opens the sheet, because
+        // that path parks its action first (`performAfterIdentityVerification`).
+        XCTAssertNil(appState.identityVerificationRequest)
     }
 
     @MainActor

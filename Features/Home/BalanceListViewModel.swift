@@ -17,6 +17,10 @@ final class BalanceListViewModel: ObservableObject {
     /// summary badge should quote the server's own number rather than re-count the
     /// array, but nothing may present it as "of N".
     @Published private(set) var totalItemCount: Int?
+    /// Non-nil when what is on screen came off disk rather than the wire, with
+    /// the moment it was captured. Drives `OfflineSnapshotBanner`; nothing here
+    /// is ever presented as live when it is not.
+    @Published private(set) var snapshotCapturedAt: Date?
 
     /// True when the response came back holding the whole `limit` we asked for. At
     /// that point the list may or may not be complete and the endpoint says nothing
@@ -94,13 +98,19 @@ final class BalanceListViewModel: ObservableObject {
     }
 
     private func fetchBalances(forceRefresh: Bool) async throws -> MeBalancesData {
-        let result = await balancesRepository.fetch(
+        // `fetchOutcome`, not the old `fetch`: the discarded half of that call
+        // was the snapshot marker, so this list rendered balances restored from
+        // disk as though they were live money — the one screen in the app where
+        // a stale figure is indistinguishable from a current one, and the figure
+        // is what somebody is owed. The marker travels with the data now.
+        let result = await balancesRepository.fetchOutcome(
             type: type,
             forceRefresh: forceRefresh
         )
         switch result {
-        case .success(let data):
-            return data
+        case .success(let outcome):
+            snapshotCapturedAt = outcome.snapshotCapturedAt
+            return outcome.data
         case .failure(let error):
             throw error
         }

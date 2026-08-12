@@ -67,6 +67,13 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
     let onBack: (() -> Void)?
     let showLogo: Bool
     let showsBottomSurface: Bool
+    /// Whether the "n / N" counter and its progress bar are drawn.
+    ///
+    /// False for the post-login verification sheet, which is not a step in
+    /// any sequence: a modal that offers identity verification as an option
+    /// must not wear the furniture of a mandatory multi-step flow. Signup keeps
+    /// it, because there the steps are real.
+    let showsStepProgress: Bool
 
     @ViewBuilder var content: (AuthMetrics) -> Content
     @ViewBuilder var bottom: (AuthMetrics) -> Bottom
@@ -78,6 +85,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
         showBackButton: Bool,
         showLogo: Bool = true,
         showsBottomSurface: Bool = true,
+        showsStepProgress: Bool = true,
         isBackEnabled: Bool = true,
         onBack: (() -> Void)?,
         @ViewBuilder content: @escaping (AuthMetrics) -> Content,
@@ -89,6 +97,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
         self.isBackEnabled = isBackEnabled
         self.showLogo = showLogo
         self.showsBottomSurface = showsBottomSurface
+        self.showsStepProgress = showsStepProgress
         self.onBack = onBack
         self.content = content
         self.bottom = bottom
@@ -125,6 +134,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                     showBackButton: showBackButton,
                     isBackEnabled: isBackEnabled,
                     showLogo: showLogo,
+                    showsStepProgress: showsStepProgress,
                     onBack: onBack,
                     metrics: metrics
                 )
@@ -170,6 +180,7 @@ private struct AuthHeader: View {
     let showBackButton: Bool
     let isBackEnabled: Bool
     let showLogo: Bool
+    let showsStepProgress: Bool
     let onBack: (() -> Void)?
     let metrics: AuthMetrics
 
@@ -204,7 +215,9 @@ private struct AuthHeader: View {
                 }
             }
 
-            AuthStepProgress(step: step, totalSteps: totalSteps)
+            if showsStepProgress {
+                AuthStepProgress(step: step, totalSteps: totalSteps)
+            }
         }
         .padding(.horizontal, metrics.horizontalPadding)
         .padding(.top, metrics.headerTopPadding)

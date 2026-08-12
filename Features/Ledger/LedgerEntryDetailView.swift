@@ -11,6 +11,7 @@ struct LedgerEntryDetailView: View {
     @State private var isSettleFieldShown = false
     @State private var isWorking = false
     @State private var showVoidConfirmation = false
+    @State private var showFullSettleConfirmation = false
     @State private var editRequest: PersonalLedgerEntry?
     @State private var duplicateDraft: LedgerDuplicateDraftRequest?
     @Environment(\.dismiss) private var dismiss
@@ -100,6 +101,18 @@ struct LedgerEntryDetailView: View {
         } message: {
             Text("ledger_void_confirm_message".localized)
         }
+        .confirmationDialog(
+            "ledger_settle_full_confirm_title".localized,
+            isPresented: $showFullSettleConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("ledger_settle_confirm".localized) {
+                Task { await performSettle() }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text(fullSettleConfirmationMessage)
+        }
     }
 
     /// "Karim 200 000 berdi" — one field, defaulting to the remainder; a full
@@ -144,7 +157,15 @@ struct LedgerEntryDetailView: View {
                 }
 
                 Button {
-                    Task { await performSettle(entry: entry) }
+                    // An empty field means "the remainder", so the cheapest
+                    // gesture on this card is also the terminal one — status 4
+                    // cannot be undone in Cut 1. Void, which is strictly less
+                    // final, already asks; this had to as well.
+                    if settleClosesEntry {
+                        showFullSettleConfirmation = true
+                    } else {
+                        Task { await performSettle() }
+                    }
                 } label: {
                     HStack {
                         if isWorking { ProgressView().tint(AppColors.onPrimary) }
@@ -161,7 +182,7 @@ struct LedgerEntryDetailView: View {
                     settleAmountText = ""
                     isSettleFieldShown = true
                 } label: {
-                    Label("ledger_settle_button".localized, systemImage: "checkmark.circle")
+                    Label(settleButtonTitle(for: entry), systemImage: "checkmark.circle")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                         .contentShape(Rectangle())
@@ -172,6 +193,46 @@ struct LedgerEntryDetailView: View {
         }
         .padding(AppSpacing.large)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+    }
+
+    /// The notebook's money verb has to follow the direction. On an `iOweThem`
+    /// entry the user is the one handing money over, so the one-directional
+    /// "Pul oldim" sat directly under a header reading "Siz unga qarzsiz" and
+    /// named the wrong party. Same `case .theyOweMe, .none:` shape as every
+    /// other direction switch on this screen — an unknown integer decodes to
+    /// nil (§19.1) and must read as the common case, not crash the caption.
+    private func settleButtonTitle(for entry: PersonalLedgerEntry) -> String {
+        switch entry.direction {
+        case .theyOweMe, .none:
+            return "ledger_settle_button".localized
+        case .iOweThem:
+            return "ledger_settle_button_paid".localized
+        }
+    }
+
+    /// Whether confirming right now would close the entry outright. An EMPTY
+    /// field is the default and means the whole remainder, so this is true
+    /// before the user types anything — the grey placeholder reads as a filled
+    /// figure, and that misreading costs the entire entry.
+    private var settleClosesEntry: Bool {
+        guard let entry else { return false }
+        let trimmed = settleAmountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        guard let parsed = MoneyCodec.minorUnits(fromMajorString: trimmed) else { return false }
+        return parsed >= entry.remainingMinor
+    }
+
+    /// The remainder stated exactly — this is a figure the user is warned
+    /// about, not a list row, so tiyin must not round away.
+    private var fullSettleConfirmationMessage: String {
+        guard let entry else { return "" }
+        return String(
+            format: "ledger_settle_full_confirm_message".localized,
+            MoneyCodec.exactCurrencyString(
+                fromMinorUnits: entry.remainingMinor,
+                code: entry.currency ?? "UZS"
+            )
+        )
     }
 
     private func actionList(for entry: PersonalLedgerEntry) -> some View {
@@ -214,11 +275,15 @@ struct LedgerEntryDetailView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(role: role, action: action) {
+            // Padding BEFORE `contentShape`: the shape is taken from the frame
+            // it wraps, so padding applied afterwards lies outside the hit
+            // region and left a dead strip down both edges of a row the
+            // full-bleed card makes look uniformly tappable.
             Label(title, systemImage: systemImage)
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .contentShape(Rectangle())
                 .padding(.horizontal, AppSpacing.large)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(role == .destructive ? AppColors.error : AppColors.primary)
@@ -242,9 +307,12 @@ struct LedgerEntryDetailView: View {
         return true
     }
 
+    /// Reads the entry back off the store rather than taking it as a parameter:
+    /// the confirmation dialog runs a frame after the tap that raised it, and
+    /// the figure that gets settled must be the one the store holds now.
     @MainActor
-    private func performSettle(entry: PersonalLedgerEntry) async {
-        guard isSettleAmountValid else { return }
+    private func performSettle() async {
+        guard let entry, isSettleAmountValid else { return }
         isWorking = true
         defer { isWorking = false }
 
@@ -254,7 +322,7 @@ struct LedgerEntryDetailView: View {
         let requested = trimmed.isEmpty
             ? nil
             : MoneyCodec.minorUnits(fromMajorString: trimmed)
-        let settlesInFull = requested == nil || requested == entry.remainingMinor
+        let settlesInFull = settleClosesEntry
 
         if await store.settle(entryId: entry.id, amountMinor: requested) {
             isSettleFieldShown = false

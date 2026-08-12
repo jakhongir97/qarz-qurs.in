@@ -118,13 +118,19 @@ struct IdentityVerificationFlowView: View {
                     VerifyOTPView(
                         viewModel: viewModel,
                         onVerified: onVerified,
-                        onCancel: onCancel
+                        onCancel: onCancel,
+                        // Not a step in a sequence: this sheet is raised by a
+                        // user tap on something that needs identity, and
+                        // declining it is a supported answer. The "n / N"
+                        // counter would say the opposite.
+                        showsStepProgress: false
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else {
                     AuthMyIDDetailsView(
                         viewModel: viewModel,
-                        onCancel: onCancel
+                        onCancel: onCancel,
+                        showsStepProgress: false
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 }

@@ -883,7 +883,7 @@
 "error_code_phone_confirmation_required" = "Прежде чем продолжить, подтвердите номер телефона.";
 "error_code_user_inactive" = "Аккаунт неактивен. Обратитесь в поддержку, чтобы восстановить доступ.";
 "error_code_identity_verification_required" = "Подтвердите личность через MyID, чтобы продолжить.";
-"identity_readonly_banner" = "Подтвердите личность через MyID, чтобы создавать, принимать и платить.";
+"identity_readonly_banner" = "Ваш блокнот работает без MyID. Подтверждение нужно только для соглашений и платежей с другим человеком.";
 "duplicate_action" = "Создать копию";
 "debt_more_actions" = "Другие действия";
 "debt_creditor_excluded_caption" = "Кредитор не входит в число должников — его доля исключается из деления.";
@@ -903,6 +903,9 @@
 "ledger_entry_missing" = "Эта запись не найдена.";
 "ledger_settle_title" = "Возврат";
 "ledger_settle_button" = "Я получил деньги";
+"ledger_settle_button_paid" = "Я отдал деньги";
+"ledger_settle_full_confirm_title" = "Закрыть запись?";
+"ledger_settle_full_confirm_message" = "Это запишет весь оставшийся %@ и закроет запись. Отменить будет нельзя.";
 "ledger_settle_confirm" = "Записать возврат";
 "ledger_settle_amount_invalid" = "Введите сумму или оставьте поле пустым, чтобы закрыть весь остаток.";
 "ledger_edit_action" = "Изменить";
@@ -1254,6 +1257,7 @@
 "profile_support_title" = "Поддержка";
 "profile_support_subtitle" = "Помощь с вашим аккаунтом";
 "auth_legal_language_notice" = "Это соглашение доступно только на английском языке. Английский текст является оригиналом.";
+"auth_legal_translation_notice" = "Перевод предоставлен для удобства. Оригиналом является английский текст, он имеет преимущественную силу.";
 "auth_push_rationale_title" = "Будьте в курсе";
 "auth_push_rationale_subtitle" = "Уведомления — единственный способ связаться с вами, когда приложение закрыто. Это можно изменить позже в профиле.";
 "auth_push_rationale_point_confirmations" = "Когда кто-то подтверждает переданные вами наличные";

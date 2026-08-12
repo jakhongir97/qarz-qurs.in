@@ -1099,7 +1099,7 @@
 "error_code_phone_confirmation_required" = "Davom etishdan oldin telefon raqamingizni tasdiqlang.";
 "error_code_user_inactive" = "Hisob faol emas. Kirishni tiklash uchun qoʻllab-quvvatlash xizmatiga murojaat qiling.";
 "error_code_identity_verification_required" = "Davom etish uchun MyID orqali shaxsingizni tasdiqlang.";
-"identity_readonly_banner" = "Yozish, tasdiqlash yoki toʻlash uchun MyID orqali tasdiqdan oʻting.";
+"identity_readonly_banner" = "Daftaringiz MyIDsiz ham ishlaydi. Tasdiqlash faqat boshqa odam bilan kelishish yoki toʻlash uchun kerak.";
 "duplicate_action" = "Nusxa yaratish";
 "debt_more_actions" = "Boshqa amallar";
 "debt_creditor_excluded_caption" = "Kreditor qarzdorlarga kirmaydi — uning ulushi boʻlinishdan chiqariladi.";
@@ -1119,6 +1119,9 @@
 "ledger_entry_missing" = "Bu yozuv topilmadi.";
 "ledger_settle_title" = "Qaytarilgan pul";
 "ledger_settle_button" = "Pul oldim";
+"ledger_settle_button_paid" = "Pul berdim";
+"ledger_settle_full_confirm_title" = "Yozuv yopilsinmi?";
+"ledger_settle_full_confirm_message" = "Bu qolgan %@ ni toʻliq qayd etadi va yozuvni yopadi. Buni ortga qaytarib boʻlmaydi.";
 "ledger_settle_confirm" = "Qaytarilganini yozish";
 "ledger_settle_amount_invalid" = "Summani kiriting yoki qolganini toʻliq yopish uchun boʻsh qoldiring.";
 "ledger_edit_action" = "Tahrirlash";
@@ -1470,6 +1473,7 @@
 "profile_support_title" = "Qoʻllab-quvvatlash";
 "profile_support_subtitle" = "Hisobingiz boʻyicha yordam oling";
 "auth_legal_language_notice" = "Ushbu shartnoma faqat ingliz tilida taqdim etilgan. Ingliz tilidagi matn asl nusxa hisoblanadi.";
+"auth_legal_translation_notice" = "Qulaylik uchun tarjima qilingan. Ingliz tilidagi matn asl nusxa hisoblanadi va ustunlikka ega.";
 "auth_push_rationale_title" = "Xabardor boʻlib turing";
 "auth_push_rationale_subtitle" = "Ilova yopiq boʻlganda siz bilan bogʻlanishimizning yagona yoʻli — bildirishnomalar. Buni keyinroq Profilda oʻzgartirishingiz mumkin.";
 "auth_push_rationale_point_confirmations" = "Kimdir siz bergan naqd pulni tasdiqlaganda";

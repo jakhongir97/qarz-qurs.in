@@ -68,19 +68,26 @@ actor MeBalancesRepository {
         type == .pay ? 1 : 2
     }
 
-    /// `page`/`perPage` are accepted and deliberately ignored: the route reads neither
-    /// (see `APIEndpoints.Path.meBalances`). They stay on the signature only until the
-    /// remaining callers stop passing them.
-    func fetch(
-        type: BalanceType,
-        forceRefresh: Bool,
-        page: Int = 1,
-        perPage: Int? = nil
-    ) async -> Result<MeBalancesData, Error> {
-        await fetchOutcome(type: type, forceRefresh: forceRefresh).map(\.data)
+    /// Session end. The id is actor state on a process-wide singleton, so a
+    /// sign-out that left it set had the NEXT account's bytes written into the
+    /// previous user's snapshot directory — and that user's file restored as the
+    /// new session's "last known state" — for as long as it took the new Home to
+    /// call `attachSession`. Cache and in-flight go with it: both belong to a
+    /// token that no longer exists.
+    func detachSession() {
+        snapshotUserId = nil
+        for task in inFlight.values {
+            task.cancel()
+        }
+        inFlight.removeAll()
+        cache.removeAll()
+        cachedToken = nil
     }
 
-    /// The outcome-carrying variant: same behavior, plus the snapshot marker.
+    /// The one read path. There used to be a second, `fetch(type:forceRefresh:)`,
+    /// that returned `.map(\.data)` and so threw the snapshot marker away — which
+    /// is exactly how the Receive/Pay list came to render disk-restored balances
+    /// as live money. Every caller takes the outcome, marker included.
     func fetchOutcome(
         type: BalanceType,
         forceRefresh: Bool
@@ -396,9 +403,9 @@ class HomeViewModel: ObservableObject {
             snapshotCapturedAt = outcome.snapshotCapturedAt ?? snapshotCapturedAt
         case .failure(let error):
             payItems = []
-            collectedErrors.append(
-                (message: ErrorMessageResolver.readableMessage(for: error), payload: APIErrorPayload.from(error))
-            )
+            if let failure = Self.reportableFailure(for: error) {
+                collectedErrors.append(failure)
+            }
         }
 
         let receiveItems: [MeBalanceItem]
@@ -409,9 +416,9 @@ class HomeViewModel: ObservableObject {
             snapshotCapturedAt = outcome.snapshotCapturedAt ?? snapshotCapturedAt
         case .failure(let error):
             receiveItems = []
-            collectedErrors.append(
-                (message: ErrorMessageResolver.readableMessage(for: error), payload: APIErrorPayload.from(error))
-            )
+            if let failure = Self.reportableFailure(for: error) {
+                collectedErrors.append(failure)
+            }
         }
 
         // Either direction restored from disk marks the whole surface; two live
@@ -450,6 +457,30 @@ class HomeViewModel: ObservableObject {
         activityErrorMessage = collectedErrors.first?.message
         activityErrorPayload = collectedErrors.first?.payload
         isLoadingActivity = false
+    }
+
+    /// The identity 403 is a gate, not a failure to print.
+    ///
+    /// `IdentityReadOnlyBanner` at the top of Home already carries the standing
+    /// explanation, and MyID is raised only when a user action is waiting on it —
+    /// so resolving this code into a red RECENT ACTIVITY banner said the same
+    /// thing a second time, in the grammar of something having gone wrong. Worse,
+    /// the banner takes the branch that would otherwise render the empty state, so
+    /// against a pre-deploy server (where `/me/balances` still sits inside
+    /// `identity.verified`) a phone-only session lost the notebook call to action —
+    /// the one thing on this screen that works without MyID — and was handed a
+    /// demand for identity documents in its place. That is the shape of the
+    /// 5.1.1(v) rejection, on the landing screen.
+    ///
+    /// Sentence and payload are filtered together: a live 403 payload sitting
+    /// behind a nil sentence is the trap that gives the next reader a Retry with
+    /// nothing to say. Same rule as `ActivityViewModel.messageUnlessIdentityGate`.
+    private static func reportableFailure(
+        for error: Error
+    ) -> (message: String, payload: APIErrorPayload?)? {
+        let payload = APIErrorPayload.from(error)
+        guard payload?.code != "identity.verification_required" else { return nil }
+        return (message: ErrorMessageResolver.readableMessage(for: error), payload: payload)
     }
 
     private func calculateStats(currentUser: User?) {

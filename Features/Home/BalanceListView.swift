@@ -140,6 +140,14 @@ struct BalanceListView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
+                    // Above the totals, because it qualifies every figure below
+                    // it. Home already says this about the same numbers; the
+                    // full list said nothing, so money restored from disk read
+                    // here as money confirmed a moment ago.
+                    if let capturedAt = viewModel.snapshotCapturedAt {
+                        OfflineSnapshotBanner(capturedAt: capturedAt)
+                    }
+
                     BalanceOverviewCard(
                         title: headerSubtitle,
                         subtitle: headerDescription,

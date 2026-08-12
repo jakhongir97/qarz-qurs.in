@@ -519,7 +519,20 @@ class AppState: ObservableObject {
             return
         }
 
-        presentIdentityVerificationRequest(pendingAction ?? {})
+        // Only a 403 that a user action is waiting on may raise the sheet.
+        //
+        // A background read's 403 is a GATE, not a request: nobody asked for
+        // anything, so answering it with a full-screen passport form is the app
+        // demanding identity documents unprompted — the exact shape of
+        // guideline 5.1.1(v), and on the deployed backend (where `/me/balances`,
+        // `/pairs` and `/groups` all still sit inside `identity.verified`) it
+        // fired on the first Home load after sign-in and again on every refresh,
+        // so declining it never stuck. `isIdentityVerificationForcedByServer` is
+        // still set above, so the standing `IdentityReadOnlyBanner` explains the
+        // tier — quietly, once, and without taking the screen.
+        if let pendingAction {
+            presentIdentityVerificationRequest(pendingAction)
+        }
         fetchMe(force: true)
     }
 
@@ -716,6 +729,12 @@ class AppState: ObservableObject {
         accountDeletionErrorMessage = nil
         do {
             try await apiClient.requestVoid(.deleteAccount, method: "DELETE")
+            // The private notebook is the one store that deliberately outlives a
+            // logout, because no server holds a copy of its rows. Deletion is
+            // the moment the user has actually asked for them to be gone — and
+            // it has to happen here, while `currentUser` can still name the file
+            // to remove.
+            await LedgerStore.shared.purgeLocalNotebook(userId: currentUser?.id)
             // Everything below tears down an account the server has already deleted,
             // which is why it now runs *after* the DELETE. It used to run before:
             // a refusal — open debts being the realistic one — left the user signed
@@ -1164,6 +1183,13 @@ class AppState: ObservableObject {
         // that earned them. Detached like the snapshot repositories' own
         // purges — the stores are actors and this path is synchronous.
         Task { await DiskSnapshotStore.shared.purgeAll() }
+        // The balances repository is a process-wide actor holding the previous
+        // user's id, cached pages and in-flight tasks. Left set across a switch,
+        // the NEXT account's bytes were written into the previous user's
+        // snapshot directory — and that user's file restored as the new
+        // session's "last known state" — until the new Home called
+        // `attachSession`.
+        Task { await MeBalancesRepository.shared.detachSession() }
         // Not a cache but session-scoped all the same: the mute/archive sets are
         // stored under unnamespaced device-wide keys.
         PairChatLocalStateStore.shared.clearForSessionEnd()

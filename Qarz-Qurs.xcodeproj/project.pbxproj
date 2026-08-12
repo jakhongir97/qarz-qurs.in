@@ -15,6 +15,7 @@
 		27FBA32C8C45FFF8E86F90B8 /* BlockedUsersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7833D2AB61AE5762F61F4C /* BlockedUsersView.swift */; };
 		B15F7ED2B6A7A99388C5D851 /* AuthWelcomeConsent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26076C66958D446ABB44F2D /* AuthWelcomeConsent.swift */; };
 		F4FE12C0A2A410D63434CA12 /* AuthLegalGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C18483E3B1C3C7E7B0B54A04 /* AuthLegalGate.swift */; };
+		B2E4F19A3C7D5806AF41CD23 /* LegalDocumentTranslations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D61A75C2B930E4FD8A6C107 /* LegalDocumentTranslations.swift */; };
 		F804EB66C1A95F30B4DBE38C /* ModerationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1BEB6FF689643A64E4E2A70 /* ModerationStore.swift */; };
 		1BCFD6F51C172D7028507BA4 /* ObjectionableTextScreening.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E89928C89DCDA01EEBD43B2 /* ObjectionableTextScreening.swift */; };
 		916A64A320BA7612194CB245 /* Moderation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13676433A2D5EA7CAEA32165 /* Moderation.swift */; };
@@ -109,6 +110,7 @@
 		3910EB016FB27C404C11398C /* DiskSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B7F8A7DB03961B8B3C8ABB7 /* DiskSnapshotStore.swift */; };
 		C2A4DC657F88AB3A03681620 /* PersonalLedgerEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00BCA9B506793DA982B1D7FE /* PersonalLedgerEntry.swift */; };
 		DFEE8748639F03F44276EE1D /* LedgerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E101EBAFB8F851B93BD4630 /* LedgerStore.swift */; };
+		5C9B8E7D6A4F3210BD57EF89 /* LocalLedgerNotebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3C1D2E4F5B6098AC12DE34 /* LocalLedgerNotebook.swift */; };
 		9886209411705F61BA6CB508 /* LedgerReminderScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5ACABB055E69F98DE9C831B /* LedgerReminderScheduler.swift */; };
 		4F83AFA3A49413E7A5C1E152 /* LedgerEntryFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 302469C12B85FD65D9AE4970 /* LedgerEntryFormView.swift */; };
 		68E035BBB1658D4638A33BD8 /* LedgerEntryDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B301624CC87004EF4A1015 /* LedgerEntryDetailView.swift */; };
@@ -266,6 +268,7 @@
 		9E7833D2AB61AE5762F61F4C /* BlockedUsersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockedUsersView.swift; sourceTree = "<group>"; };
 		C26076C66958D446ABB44F2D /* AuthWelcomeConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthWelcomeConsent.swift; sourceTree = "<group>"; };
 		C18483E3B1C3C7E7B0B54A04 /* AuthLegalGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthLegalGate.swift; sourceTree = "<group>"; };
+		8D61A75C2B930E4FD8A6C107 /* LegalDocumentTranslations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentTranslations.swift; sourceTree = "<group>"; };
 		C1BEB6FF689643A64E4E2A70 /* ModerationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModerationStore.swift; sourceTree = "<group>"; };
 		9E89928C89DCDA01EEBD43B2 /* ObjectionableTextScreening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectionableTextScreening.swift; sourceTree = "<group>"; };
 		13676433A2D5EA7CAEA32165 /* Moderation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Moderation.swift; sourceTree = "<group>"; };
@@ -312,6 +315,7 @@
 		7B7F8A7DB03961B8B3C8ABB7 /* DiskSnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskSnapshotStore.swift; sourceTree = "<group>"; };
 		00BCA9B506793DA982B1D7FE /* PersonalLedgerEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalLedgerEntry.swift; sourceTree = "<group>"; };
 		9E101EBAFB8F851B93BD4630 /* LedgerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerStore.swift; sourceTree = "<group>"; };
+		7A3C1D2E4F5B6098AC12DE34 /* LocalLedgerNotebook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalLedgerNotebook.swift; sourceTree = "<group>"; };
 		F5ACABB055E69F98DE9C831B /* LedgerReminderScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerReminderScheduler.swift; sourceTree = "<group>"; };
 		302469C12B85FD65D9AE4970 /* LedgerEntryFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerEntryFormView.swift; sourceTree = "<group>"; };
 		A1B301624CC87004EF4A1015 /* LedgerEntryDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerEntryDetailView.swift; sourceTree = "<group>"; };
@@ -664,6 +668,7 @@
 			isa = PBXGroup;
 			children = (
 				9E101EBAFB8F851B93BD4630 /* LedgerStore.swift */,
+				7A3C1D2E4F5B6098AC12DE34 /* LocalLedgerNotebook.swift */,
 				A81D97BF21EFA8498530C3F7 /* AttachmentsSection.swift */,
 				F5ACABB055E69F98DE9C831B /* LedgerReminderScheduler.swift */,
 				302469C12B85FD65D9AE4970 /* LedgerEntryFormView.swift */,
@@ -935,6 +940,7 @@
 			children = (
 				C26076C66958D446ABB44F2D /* AuthWelcomeConsent.swift */,
 				C18483E3B1C3C7E7B0B54A04 /* AuthLegalGate.swift */,
+				8D61A75C2B930E4FD8A6C107 /* LegalDocumentTranslations.swift */,
 				D8A87834539DD2427663DAC9 /* AuthCard.swift */,
 				3A07D0DBFDD4C062C8D3D30C /* AuthErrorText.swift */,
 				0E257FF7E9073A298102B6F3 /* AuthFieldLabel.swift */,
@@ -1109,6 +1115,7 @@
 				27FBA32C8C45FFF8E86F90B8 /* BlockedUsersView.swift in Sources */,
 				B15F7ED2B6A7A99388C5D851 /* AuthWelcomeConsent.swift in Sources */,
 				F4FE12C0A2A410D63434CA12 /* AuthLegalGate.swift in Sources */,
+				B2E4F19A3C7D5806AF41CD23 /* LegalDocumentTranslations.swift in Sources */,
 				F804EB66C1A95F30B4DBE38C /* ModerationStore.swift in Sources */,
 				1BCFD6F51C172D7028507BA4 /* ObjectionableTextScreening.swift in Sources */,
 				916A64A320BA7612194CB245 /* Moderation.swift in Sources */,
@@ -1135,6 +1142,7 @@
 				3910EB016FB27C404C11398C /* DiskSnapshotStore.swift in Sources */,
 				C2A4DC657F88AB3A03681620 /* PersonalLedgerEntry.swift in Sources */,
 				DFEE8748639F03F44276EE1D /* LedgerStore.swift in Sources */,
+				5C9B8E7D6A4F3210BD57EF89 /* LocalLedgerNotebook.swift in Sources */,
 				9886209411705F61BA6CB508 /* LedgerReminderScheduler.swift in Sources */,
 				4F83AFA3A49413E7A5C1E152 /* LedgerEntryFormView.swift in Sources */,
 				68E035BBB1658D4638A33BD8 /* LedgerEntryDetailView.swift in Sources */,
@@ -1488,7 +1496,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = Icon;
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 50;
+				CURRENT_PROJECT_VERSION = 51;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1581,7 +1589,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = Icon;
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.Release.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 50;
+				CURRENT_PROJECT_VERSION = 51;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;

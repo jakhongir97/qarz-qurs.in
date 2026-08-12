@@ -1162,11 +1162,40 @@ class AuthViewModel: ObservableObject {
             return
         }
 
+        // The terms fetch failed and left nothing postable, so Skip used to be
+        // hidden outright — and with Continue disabled for the same reason, the
+        // only remaining move on a passport-and-date-of-birth form was to start
+        // over into the same wall. A person's way out of an identity form must
+        // not depend on a network call succeeding. Fetch once more from here:
+        // it either succeeds and the ordinary path below runs, or it fails and
+        // says so on the step. What it never does is leave the form unexitable.
+        //
+        // Safe to call directly: the loader no-ops unless the list is empty, and
+        // it redeems the welcome screen's tick against whatever it fetches.
+        if !canSkipMyIDForNow, requiredLegalDocuments.isEmpty {
+            isRecordingPreSessionAcceptance = true
+            await loadRequiredLegalDocuments()
+            isRecordingPreSessionAcceptance = false
+            guard case .onboarding = appState.sessionState, currentStep == 3 else { return }
+            if canSkipMyIDForNow {
+                skipMyIDForNow(appState: appState)
+                return
+            }
+        }
+
         // The remaining eligible state: server-fetched documents on screen with
         // the tick on. Only that list is postable — the bundled offline copy's
         // placeholder hash would be refused (`size:64`) and deliberately never
         // maps into a request body.
-        guard acceptedLegalTerms, !requiredLegalDocuments.isEmpty else { return }
+        guard acceptedLegalTerms, !requiredLegalDocuments.isEmpty else {
+            // Reachable only when the retry above fetched documents the tick
+            // does not cover. Silence here is what would make the button look
+            // broken; name the one thing that is missing instead.
+            errorMessage = requiredLegalDocuments.isEmpty
+                ? "auth_terms_not_loaded".localized
+                : "auth_accept_required_terms".localized
+            return
+        }
 
         isRecordingPreSessionAcceptance = true
         errorMessage = nil

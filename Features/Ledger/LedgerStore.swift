@@ -6,20 +6,39 @@ import Foundation
 ///
 /// Phone-only by design: every route it calls is mounted outside
 /// `identity.verified` (backend §3.2) — this is the surface a zero-coverage,
-/// no-MyID user gets to act on. Against a server that predates the feature the
-/// list load answers 404, which is remembered as "unavailable" and renders as
-/// nothing at all — never an error banner on Home for a feature the server has
-/// not shipped yet.
+/// no-MyID user gets to act on.
+///
+/// Against a server that predates the feature the list load answers 404. That
+/// used to render as nothing at all, which made the notebook — the one thing a
+/// phone-only user can do — depend on a deploy that has not happened on any
+/// branch. It no longer does: a 404 switches the notebook to
+/// `LocalLedgerNotebook`, its on-device copy, and the user writes, settles,
+/// edits and cancels entries exactly as before. Nothing is lost when the
+/// backend does ship, because rows are routed by their own id rather than by
+/// the mode the store happens to be in: a locally-held row (negative id) is
+/// always served locally, and both sets render in one list.
 @MainActor
 final class LedgerStore: ObservableObject {
     static let shared = LedgerStore()
 
+    /// What every surface renders: the on-device rows first, then the server's.
+    /// Recomputed by `republish()` — never assigned directly, so the two
+    /// sources can never drift apart or double-count a row.
     @Published private(set) var entries: [PersonalLedgerEntry] = []
+    /// Rows this phone holds (negative ids). The whole notebook when
+    /// `/me/ledger-entries` 404s; still rendered, and still writable, when it
+    /// does not.
+    private var localEntries: [PersonalLedgerEntry] = []
+    /// Rows the server holds (positive ids), including anything restored from
+    /// the offline snapshot.
+    private var serverEntries: [PersonalLedgerEntry] = []
     @Published private(set) var isLoading = false
     @Published private(set) var hasMore = false
     @Published private(set) var hasLoaded = false
-    /// The pre-deploy server: `/me/ledger-entries` 404s. Surfaces render no
-    /// ledger UI and no error; the next session retries.
+    /// The pre-deploy server: `/me/ledger-entries` 404s, so the notebook runs
+    /// entirely on this device. Not an error state and never rendered as one —
+    /// the only difference the user can observe is that these rows are on their
+    /// phone, which the "only in your notebook" chip already says.
     @Published private(set) var isUnavailable = false
     @Published var errorMessage: String?
     /// Non-nil when what is on screen came off disk rather than the wire, and
@@ -30,6 +49,9 @@ final class LedgerStore: ObservableObject {
     private let apiClient: APIClient
     private let reminderScheduler: LedgerReminderScheduler
     private let snapshotStore: DiskSnapshotStore
+    /// The on-device notebook. Holds every row the server does not (or cannot)
+    /// hold, and is the whole notebook whenever `/me/ledger-entries` 404s.
+    private let localNotebook: LocalLedgerNotebook
     /// Which user's notebook is being cached. Set by the surfaces from
     /// `AppState.currentUser?.id` — a snapshot without it is never written, so
     /// one account's rows can never be restored into another's session.
@@ -39,17 +61,23 @@ final class LedgerStore: ObservableObject {
     /// the class carries its first user's name.
     private let idempotencyStore: CashLoanIdempotencyStore
     private let pageSize = 50
+    /// Why the last server mutation failed, so `create` can tell "this route is
+    /// missing" apart from "this write was refused" without re-throwing through
+    /// the `Bool`-returning API every caller already uses.
+    private var lastMutationFailure: Error?
 
     init(
         apiClient: APIClient = .shared,
         idempotencyStore: CashLoanIdempotencyStore = .shared,
         reminderScheduler: LedgerReminderScheduler = .shared,
-        snapshotStore: DiskSnapshotStore = .shared
+        snapshotStore: DiskSnapshotStore = .shared,
+        localNotebook: LocalLedgerNotebook = .shared
     ) {
         self.apiClient = apiClient
         self.idempotencyStore = idempotencyStore
         self.reminderScheduler = reminderScheduler
         self.snapshotStore = snapshotStore
+        self.localNotebook = localNotebook
     }
 
     /// Called by the surfaces as the session becomes known. Restoring here
@@ -57,7 +85,19 @@ final class LedgerStore: ObservableObject {
     func attachSession(userId: Int?) async {
         guard snapshotUserId != userId else { return }
         snapshotUserId = userId
-        guard !hasLoaded, userId != nil else { return }
+        guard userId != nil else { return }
+        // The on-device rows are not a cache of anything the server holds, so
+        // they load unconditionally and before the network is consulted: on a
+        // pre-deploy server they ARE the notebook, and the app must open on
+        // them rather than on emptiness.
+        localEntries = await localNotebook.entries(userId: userId)
+        republish()
+        if !localEntries.isEmpty {
+            // Their due dates earn their reminders now, without waiting for a
+            // network answer that may never come.
+            await rescheduleReminders()
+        }
+        guard !hasLoaded else { return }
         await restoreSnapshot()
     }
 
@@ -73,7 +113,11 @@ final class LedgerStore: ObservableObject {
         ), !snapshot.value.isEmpty else {
             return false
         }
-        entries = snapshot.value
+        // A snapshot only ever holds what the server sent (`save` is fed
+        // `serverEntries`), so restoring it cannot resurrect a local row that
+        // was since settled — the on-device file is that row's only authority.
+        serverEntries = snapshot.value
+        republish()
         snapshotCapturedAt = snapshot.capturedAt
         // Deliberately NOT `hasLoaded`: that flag means "the server has
         // answered", and it is the guard `loadInitial` reads. Setting it here
@@ -112,7 +156,8 @@ final class LedgerStore: ObservableObject {
             let page: PersonalLedgerEntriesPage = try await apiClient.request(
                 .meLedgerEntries(limit: pageSize)
             )
-            entries = page.items
+            serverEntries = page.items
+            republish()
             hasMore = page.hasMore
             hasLoaded = true
             isUnavailable = false
@@ -122,15 +167,22 @@ final class LedgerStore: ObservableObject {
             await rescheduleReminders()
         } catch {
             if Self.isFeatureMissing(error) {
+                // The server has no notebook. This is not a failure and must
+                // not read as one: the on-device notebook is the notebook now,
+                // and it is already on screen from `attachSession`.
                 isUnavailable = true
                 hasLoaded = true
+                hasMore = false
+                await rescheduleReminders()
                 return
             }
             // Offline: render the snapshot with its timestamp instead of an
             // error, but ONLY when there is nothing on screen already — a
             // failed refresh over live rows keeps the live rows (the
-            // keep-stale rule every other surface follows).
-            if ConnectivityFailure.isOffline(error), entries.isEmpty,
+            // keep-stale rule every other surface follows). Local rows do not
+            // count as "something on screen" here: they are never stale, and
+            // letting them suppress the restore would hide the server's half.
+            if ConnectivityFailure.isOffline(error), serverEntries.isEmpty,
                await restoreSnapshot() {
                 return
             }
@@ -139,7 +191,10 @@ final class LedgerStore: ObservableObject {
     }
 
     func loadMore() async {
-        guard !isLoading, hasMore, let last = entries.last else { return }
+        // The cursor must be the last row the SERVER sent. Paging from
+        // `entries.last` would feed a local row's negative id to a keyset query
+        // the moment the merged list ends on one.
+        guard !isLoading, hasMore, let last = serverEntries.last else { return }
         isLoading = true
         defer { isLoading = false }
 
@@ -147,8 +202,9 @@ final class LedgerStore: ObservableObject {
             let page: PersonalLedgerEntriesPage = try await apiClient.request(
                 .meLedgerEntries(limit: pageSize, beforeId: last.id)
             )
-            let known = Set(entries.map(\.id))
-            entries.append(contentsOf: page.items.filter { !known.contains($0.id) })
+            let known = Set(serverEntries.map(\.id))
+            serverEntries.append(contentsOf: page.items.filter { !known.contains($0.id) })
+            republish()
             hasMore = page.hasMore
         } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
@@ -174,6 +230,29 @@ final class LedgerStore: ObservableObject {
         note: String?,
         formToken: String
     ) async -> Bool {
+        // No server notebook: write the row on this phone. There is no
+        // idempotency key because there is no transport to replay the write —
+        // two saves of one form are two entries the user deliberately made.
+        let writeLocally: () async -> Bool = {
+            await self.performLocalMutation {
+                let entry = try await self.localNotebook.create(
+                    userId: self.snapshotUserId,
+                    counterpartyName: counterpartyName,
+                    counterpartyPhone: counterpartyPhone,
+                    direction: direction,
+                    amountMinor: amountMinor,
+                    currency: currency,
+                    dueDate: dueDate,
+                    note: note
+                )
+                self.localEntries.insert(entry, at: 0)
+                self.republish()
+            }
+        }
+        if isUnavailable {
+            return await writeLocally()
+        }
+
         let request = CreateLedgerEntryRequest(
             counterpartyName: counterpartyName,
             counterpartyPhone: counterpartyPhone,
@@ -192,7 +271,7 @@ final class LedgerStore: ObservableObject {
             dueDate ?? "-", note ?? "-"
         ].joined(separator: "|")
 
-        return await performMutation(intent: intent) {
+        let wrote = await performMutation(intent: intent) {
             let response: APIResponse<PersonalLedgerEntry> = try await self.apiClient.request(
                 .meLedgerEntries(),
                 method: "POST",
@@ -201,12 +280,33 @@ final class LedgerStore: ObservableObject {
             )
             self.upsert(response.data, insertFirst: true)
         }
+        // The latch is only set by a COMPLETED list load, and the "+" button is
+        // tappable on the first frame — so the very first entry a new user
+        // writes can race ahead of it and be posted to a route that is not
+        // there. Discovering the absence here is just as good: latch now and
+        // keep the row, rather than answering "something went wrong" and
+        // dropping what they typed.
+        if !wrote, Self.isFeatureMissing(lastMutationFailure) {
+            isUnavailable = true
+            return await writeLocally()
+        }
+        return wrote
     }
 
     /// "Karim 200 000 berdi": nil amount settles the remainder (the server's
     /// own default). The key clears on every resolved answer, so tomorrow's
     /// second partial settle of the same figure is a new intent, not a replay.
     func settle(entryId: Int, amountMinor: Int?) async -> Bool {
+        if Self.isLocalRow(entryId) {
+            return await performLocalMutation {
+                let entry = try await self.localNotebook.settle(
+                    userId: self.snapshotUserId,
+                    entryId: entryId,
+                    amountMinor: amountMinor
+                )
+                self.upsertLocal(entry)
+            }
+        }
         // The progress ALREADY recorded is part of the intent. Two equal
         // installments on the same entry — the normal repayment pattern — are
         // two different acts, and keying only on (entry, amount) made the
@@ -231,6 +331,15 @@ final class LedgerStore: ObservableObject {
     }
 
     func void(entryId: Int) async -> Bool {
+        if Self.isLocalRow(entryId) {
+            return await performLocalMutation {
+                let entry = try await self.localNotebook.void(
+                    userId: self.snapshotUserId,
+                    entryId: entryId
+                )
+                self.upsertLocal(entry)
+            }
+        }
         let intent = "ledger-void|v1|\(entryId)"
         return await performMutation(intent: intent) {
             let response: APIResponse<PersonalLedgerEntry> = try await self.apiClient.request(
@@ -244,6 +353,16 @@ final class LedgerStore: ObservableObject {
 
     /// PATCH — allowed only while the entry is status 1 (409 `ledger.not_editable`).
     func update(entryId: Int, request: UpdateLedgerEntryRequest) async -> Bool {
+        if Self.isLocalRow(entryId) {
+            return await performLocalMutation {
+                let entry = try await self.localNotebook.update(
+                    userId: self.snapshotUserId,
+                    entryId: entryId,
+                    request: request
+                )
+                self.upsertLocal(entry)
+            }
+        }
         errorMessage = nil
         do {
             let response: APIResponse<PersonalLedgerEntry> = try await apiClient.request(
@@ -257,7 +376,7 @@ final class LedgerStore: ObservableObject {
             // `performMutation`, but the offline snapshot must still follow the
             // edit — otherwise a corrected amount reverts to its old value the
             // next time the notebook is restored from disk.
-            await snapshotStore.save(entries, surface: .ledgerEntries, userId: snapshotUserId)
+            await snapshotStore.save(serverEntries, surface: .ledgerEntries, userId: snapshotUserId)
             return true
         } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
@@ -267,16 +386,33 @@ final class LedgerStore: ObservableObject {
 
     /// Session end: the notebook is one user's private data and must not
     /// survive into the next session (`AppState.resetSessionScopedCaches`).
+    ///
+    /// This clears memory only. The on-device rows stay in their per-user file,
+    /// because they are not a cache of anything: purging them at logout would
+    /// delete records no server holds a copy of. They come back when that same
+    /// user signs in, they are unreachable from any other account, and
+    /// `purgeLocalNotebook` removes them when the account itself is deleted.
     func reset() {
         Task { await reminderScheduler.cancelAll() }
         snapshotUserId = nil
         snapshotCapturedAt = nil
         entries = []
+        localEntries = []
+        serverEntries = []
         hasMore = false
         hasLoaded = false
         isUnavailable = false
         errorMessage = nil
         isLoading = false
+    }
+
+    /// Account deletion — the one moment the user has asked for their own rows
+    /// to be gone. Called from `AppState.deleteAccount` while the user id is
+    /// still known, since afterwards nothing can name the file to remove.
+    func purgeLocalNotebook(userId: Int?) async {
+        await localNotebook.purge(userId: userId)
+        localEntries = []
+        republish()
     }
 
 #if DEBUG
@@ -285,7 +421,8 @@ final class LedgerStore: ObservableObject {
     /// them through. DEBUG-only: nothing in a shipped build may write the
     /// notebook without the server saying so.
     func adoptForDebug(_ seeded: [PersonalLedgerEntry]) {
-        entries = seeded
+        serverEntries = seeded
+        republish()
         hasLoaded = true
     }
 #endif
@@ -297,13 +434,14 @@ final class LedgerStore: ObservableObject {
         _ work: @escaping () async throws -> Void
     ) async -> Bool {
         errorMessage = nil
+        lastMutationFailure = nil
         do {
             try await work()
             idempotencyStore.clear(for: intent)
             // Due-day reminders follow the entries: a settle or void cancels
             // them, a new or re-dated entry earns them (§6's local half).
             await rescheduleReminders()
-            await snapshotStore.save(entries, surface: .ledgerEntries, userId: snapshotUserId)
+            await snapshotStore.save(serverEntries, surface: .ledgerEntries, userId: snapshotUserId)
             return true
         } catch {
             // Same discipline as the cash-loan commands: a terminal refusal
@@ -313,20 +451,60 @@ final class LedgerStore: ObservableObject {
             if Self.isTerminalRefusal(error) {
                 idempotencyStore.clear(for: intent)
             }
+            lastMutationFailure = error
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            return false
+        }
+    }
+
+    /// A local write cannot be replayed by a retrying transport and has no
+    /// server copy to reconcile against, so it needs neither an idempotency key
+    /// nor a snapshot: the on-device file is written synchronously inside
+    /// `work`, and is itself the record. Reminders still follow the rows.
+    private func performLocalMutation(_ work: @escaping () async throws -> Void) async -> Bool {
+        errorMessage = nil
+        do {
+            try await work()
+            await rescheduleReminders()
+            return true
+        } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
 
     private func upsert(_ entry: PersonalLedgerEntry, insertFirst: Bool = false) {
-        if let index = entries.firstIndex(where: { $0.id == entry.id }) {
-            entries[index] = entry
+        if let index = serverEntries.firstIndex(where: { $0.id == entry.id }) {
+            serverEntries[index] = entry
         } else if insertFirst {
-            entries.insert(entry, at: 0)
+            serverEntries.insert(entry, at: 0)
         } else {
-            entries.append(entry)
+            serverEntries.append(entry)
         }
+        republish()
     }
+
+    private func upsertLocal(_ entry: PersonalLedgerEntry) {
+        if let index = localEntries.firstIndex(where: { $0.id == entry.id }) {
+            localEntries[index] = entry
+        } else {
+            localEntries.insert(entry, at: 0)
+        }
+        republish()
+    }
+
+    /// The one place `entries` is assigned. On-device rows lead because they
+    /// are the rows this user typed themselves and the only ones that exist at
+    /// all against a pre-deploy server.
+    private func republish() {
+        entries = localEntries + serverEntries
+    }
+
+    /// Ids below zero are minted by `LocalLedgerNotebook`; the server's are
+    /// always positive. Routing each write by its row — rather than by whether
+    /// the last load happened to 404 — means a locally-held entry keeps working
+    /// on the day the backend ships underneath it.
+    private static func isLocalRow(_ id: Int) -> Bool { id < 0 }
 
     private static func isTerminalRefusal(_ error: Error) -> Bool {
         guard case APIError.serverError(let payload) = error else { return false }
@@ -339,8 +517,11 @@ final class LedgerStore: ObservableObject {
         }
     }
 
-    private static func isFeatureMissing(_ error: Error) -> Bool {
-        guard case APIError.serverError(let payload) = error else { return false }
-        return payload.status == 404
+    /// "This server has no notebook." 405 counts alongside 404: a deploy that
+    /// mounts the collection path for some other verb answers Method Not
+    /// Allowed, which is the same absence wearing a different number.
+    private static func isFeatureMissing(_ error: Error?) -> Bool {
+        guard let error, case APIError.serverError(let payload) = error else { return false }
+        return payload.status == 404 || payload.status == 405
     }
 }

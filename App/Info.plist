@@ -25,11 +25,13 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Required for document and facial capture during MyID identity verification</string>
+	<string>Qarz-Qurs uses the camera only if you choose to verify your identity with MyID. Verification is optional and the app works without it.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>$(INFOPLIST_KEY_NSContactsUsageDescription)</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>$(INFOPLIST_KEY_NSFaceIDUsageDescription)</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Qarz-Qurs opens your photo library only when you pick a photo to attach to one of your own records.</string>
 	<key>PUSH_APP_ENV</key>
 	<string>$(INFOPLIST_KEY_PUSH_APP_ENV)</string>
 	<key>REALTIME_APP_KEY</key>

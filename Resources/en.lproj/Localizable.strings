@@ -1099,7 +1099,7 @@
 "error_code_phone_confirmation_required" = "Confirm your phone number before continuing.";
 "error_code_user_inactive" = "This account is not active. Contact support to restore access.";
 "error_code_identity_verification_required" = "Verify your identity with MyID to continue.";
-"identity_readonly_banner" = "Verify with MyID to create, accept or pay.";
+"identity_readonly_banner" = "Your notebook works without MyID. Verify only to agree or pay with someone else.";
 "duplicate_action" = "Duplicate";
 "debt_more_actions" = "More actions";
 "debt_creditor_excluded_caption" = "The lender is not one of the borrowers — their share is removed from the split.";
@@ -1119,6 +1119,9 @@
 "ledger_entry_missing" = "This entry is gone.";
 "ledger_settle_title" = "Repayment";
 "ledger_settle_button" = "I received money";
+"ledger_settle_button_paid" = "I paid them";
+"ledger_settle_full_confirm_title" = "Close this entry?";
+"ledger_settle_full_confirm_message" = "This records the whole remaining %@ and closes the entry. It cannot be undone.";
 "ledger_settle_confirm" = "Record repayment";
 "ledger_settle_amount_invalid" = "Enter an amount, or leave it empty to settle the whole remainder.";
 "ledger_edit_action" = "Edit";
@@ -1468,6 +1471,7 @@
 "profile_support_title" = "Support";
 "profile_support_subtitle" = "Get help with your account";
 "auth_legal_language_notice" = "This agreement is available in English only. The English text is the original.";
+"auth_legal_translation_notice" = "Translated for your convenience. The English text is the original and prevails.";
 "auth_push_rationale_title" = "Stay in the loop";
 "auth_push_rationale_subtitle" = "Notifications are the only way we can reach you when the app is closed. You can change this later in Profile.";
 "auth_push_rationale_point_confirmations" = "When someone confirms the cash you handed over";

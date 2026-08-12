@@ -21,6 +21,11 @@ struct AuthMyIDDetailsView: View {
     /// can never land behind a legal gate. Only the signup flow passes this; the
     /// post-login verification sheet leaves it nil and keeps its own dismissal.
     var onSkip: (() -> Void)? = nil
+    /// Signup draws its "3 / 6"; the post-login sheet does not. A modal that
+    /// exists to OFFER verification must not wear a mandatory flow's progress
+    /// bar — a reviewer reading "1 / 2" over a passport form is reading a
+    /// requirement, which is the whole of guideline 5.1.1(v).
+    var showsStepProgress = true
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focusedField: MyIDDetailsField?
     @State private var birthDateText = ""
@@ -90,6 +95,7 @@ struct AuthMyIDDetailsView: View {
             showBackButton: true,
             showLogo: true,
             showsBottomSurface: true,
+            showsStepProgress: showsStepProgress,
             onBack: goBack
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
@@ -183,7 +189,7 @@ struct AuthMyIDDetailsView: View {
                             }
 
                             Toggle(isOn: $viewModel.acceptedLegalTerms) {
-                                Text(viewModel.requiredLegalDocuments.first?.acceptanceText ?? "legal_accept_fallback".localized)
+                                Text(viewModel.requiredLegalDocuments.first?.display().acceptanceText ?? "legal_accept_fallback".localized)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(OnboardingColors.textPrimary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -267,7 +273,12 @@ struct AuthMyIDDetailsView: View {
                 // on money, not the app. Hidden — not disabled — while the terms
                 // fetch has failed: with nothing postable and nothing vouched, the
                 // retry above is the only honest affordance.
-                if let onSkip, viewModel.canSkipMyIDBeforeSession {
+                // Also offered while the terms fetch has failed
+                // (`.unavailable`): `skipMyIDBeforeSession` re-fetches from the
+                // tap before deciding, so the button is never dead, and hiding
+                // it there was what left a passport form with no way out on a
+                // bad connection.
+                if let onSkip, viewModel.canSkipMyIDBeforeSession || legalConsentState == .unavailable {
                     AuthSecondaryButton(
                         title: "skip_for_now".localized,
                         metrics: metrics,
@@ -279,6 +290,22 @@ struct AuthMyIDDetailsView: View {
                             ? 0.55
                             : 1
                     )
+                } else if let onCancel {
+                    // The post-login sheet. Its only exits used to be an
+                    // unlabelled chevron and a swipe — both real, neither
+                    // saying that staying is allowed. Naming the way out is
+                    // what makes this an offer rather than a wall, and it is
+                    // deliberately NOT inside the `onSkip` branch above:
+                    // `canSkipMyIDBeforeSession` is about whether a legal
+                    // acceptance row can be written, which has nothing to do
+                    // with whether this modal may be dismissed.
+                    AuthSecondaryButton(
+                        title: "skip_for_now".localized,
+                        metrics: metrics,
+                        action: onCancel
+                    )
+                    .disabled(viewModel.isLoading)
+                    .opacity(viewModel.isLoading ? 0.55 : 1)
                 }
             }
         }
@@ -412,14 +439,19 @@ struct MyIDLegalDocumentSummary: View {
     let document: LegalDocument
     @State private var showsFullTerms = false
 
+    /// The document in the reader's language when this build carries a
+    /// translation pinned to exactly this text, and the server's English
+    /// otherwise. Acceptance is still recorded from `document` itself.
+    private var display: LegalDocumentDisplay { document.display() }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(document.title)
+            Text(display.title)
                 .font(.headline.weight(.bold))
                 .foregroundStyle(OnboardingColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let summary = document.summary {
+            if let summary = display.summary {
                 ForEach(summary, id: \.self) { item in
                     // A hanging indent: an inlined "• " lets wrapped lines fall
                     // back to the bullet's own margin, which reads as a ragged
@@ -437,19 +469,24 @@ struct MyIDLegalDocumentSummary: View {
                 }
             }
 
-            // The offer is served in English only — `config/legal.php` carries a
-            // single hardcoded English document with no per-locale variant — and it
-            // lands in the middle of a screen that is otherwise fully translated, on
-            // the one tick that is legally load-bearing. Until translations are
-            // published, say plainly which language the reader is agreeing in rather
-            // than letting the English card pass for the app's own copy.
-            Text("auth_legal_language_notice".localized)
+            // `config/legal.php` carries a single English document with no
+            // per-locale variant, so the one tick that is legally load-bearing
+            // used to land in English in the middle of a fully translated
+            // screen. This build ships the Uzbek and Russian renderings itself
+            // (`LegalDocumentTranslations`, pinned to the document's content
+            // hash) — so the line says either "this is a translation, English
+            // prevails" or, when no pinned translation matches, the older
+            // "English only". Either way the reader is told which language they
+            // are agreeing in.
+            Text((display.isTranslation
+                  ? "auth_legal_translation_notice"
+                  : "auth_legal_language_notice").localized)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(OnboardingColors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let body = document.renderableBody {
+            if let body = display.renderableBody {
                 // Reading legal text is a transient task, so the full body opens
                 // in a dismissible sheet instead of expanding the step's card
                 // inline and pushing the consent toggle off-screen.
@@ -493,7 +530,7 @@ struct MyIDLegalDocumentSummary: View {
                     .padding(AppSpacing.large)
             }
             .appBoundedScroll()
-            .navigationTitle(document.title)
+            .navigationTitle(display.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

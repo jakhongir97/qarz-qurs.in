@@ -1,3 +1,4 @@
-"NSCameraUsageDescription" = "Qarz-Qurs uses the camera for document and facial capture during MyID identity verification.";
+"NSCameraUsageDescription" = "Qarz-Qurs uses the camera only if you choose to verify your identity with MyID. Verification is optional and the app works without it.";
 "NSContactsUsageDescription" = "Qarz-Qurs uses your contacts to find friends already using the app.";
 "NSFaceIDUsageDescription" = "Qarz-Qurs uses Face ID to protect your data inside the app.";
+"NSPhotoLibraryUsageDescription" = "Qarz-Qurs opens your photo library only when you pick a photo to attach to one of your own records.";

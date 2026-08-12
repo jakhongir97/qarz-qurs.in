@@ -20,6 +20,14 @@ struct ReceiveCashSheet: View {
     @State private var preview: CashReceiptPreview?
     @State private var isSubmitting = false
     @State private var previewTask: Task<Void, Never>?
+    /// The currency the SERVER allocates in, as stated by its own preview.
+    ///
+    /// Latched rather than read off `preview` directly because `schedulePreview`
+    /// clears the breakdown on every keystroke: the allocation currency belongs
+    /// to this counterparty and scope, not to the last request, so re-guessing it
+    /// between debounces would flicker the label on the amount field and, worse,
+    /// re-open the decimal rule the server already closed.
+    @State private var serverCurrencyCode: String?
     /// One sheet = one intent; retries replay, a second sheet is a new act.
     @State private var formToken = UUID().uuidString
     @Environment(\.dismiss) private var dismiss
@@ -43,8 +51,20 @@ struct ReceiveCashSheet: View {
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
+    /// What the figures on this sheet are stated in.
+    ///
+    /// `defaultCurrencyCode` is the caller's DISPLAY currency — from a pair it is
+    /// `balances_currency_code`, which `Models/Pair.swift` documents as the FX
+    /// currency of two converted scalars that "carry no currency of their own".
+    /// It is not the currency of any obligation, so it may seed the field but it
+    /// must never survive an answer from the server: `POST /receipts/preview`
+    /// returns the currency it actually allocates in, and that is the only party
+    /// entitled to name it — `CreateCashReceiptRequest` carries no currency at
+    /// all, so the client cannot state one and must not pretend otherwise.
     private var currencyCode: String {
-        defaultCurrencyCode ?? "UZS"
+        MoneyCodec.normalizedCurrencyCode(serverCurrencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(defaultCurrencyCode)
+            ?? "UZS"
     }
 
     private var amountMinor: Int? {
@@ -93,8 +113,16 @@ struct ReceiveCashSheet: View {
                     }
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
+                    // The one field here is a `.decimalPad`: no return key, so
+                    // without a background tap the pad can only be dismissed by
+                    // scrolling — and `appBoundedScroll`'s `.basedOnSize` bounce
+                    // means a sheet this short does not scroll at all. The Done
+                    // toolbar below is compiled out on the simulator, so this is
+                    // the only escape a rig can ever see.
+                    .dismissKeyboardOnTap()
                 }
                 .appBoundedScroll()
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle("receipt_sheet_title".localized)
             .navigationBarTitleDisplayMode(.inline)
@@ -106,6 +134,10 @@ struct ReceiveCashSheet: View {
             }
         }
         .appSheetChrome()
+        // Outside the NavigationStack, after the chrome — the placement every
+        // other create sheet uses. A `ToolbarItemGroup(placement: .keyboard)`
+        // declared deeper in the hierarchy does not reliably resolve.
+        .keyboardToolbar()
         .onDisappear { previewTask?.cancel() }
     }
 
@@ -130,6 +162,21 @@ struct ReceiveCashSheet: View {
                             amountText = normalized
                         }
                         schedulePreview()
+                    }
+                    // The sanitizer only ever saw keystrokes, and until the
+                    // preview lands the code behind it is the caller's display
+                    // guess. When the server names a zero-decimal currency the
+                    // tiyin typed under that guess have to go, or the record
+                    // comes back 422 amount.sub_unit_not_allowed.
+                    .onChange(of: currencyCode) { newCode in
+                        let current = amountText
+                        let normalized = MoneyInput.normalizedForDisplay(
+                            current,
+                            currencyCode: newCode
+                        )
+                        if normalized != current {
+                            amountText = normalized
+                        }
                     }
                     .accessibilityLabel("receipt_amount_label".localized)
 
@@ -197,6 +244,14 @@ struct ReceiveCashSheet: View {
             let result = await store.preview(request)
             guard !Task.isCancelled else { return }
             preview = result
+            // Latch the currency the server actually allocated in, and keep the
+            // last one it named: `preview` is cleared on every keystroke, so
+            // reading the code off it directly would drop the sheet back to the
+            // caller's display guess between debounces — relabelling live money
+            // mid-typing. Only ever widened by an answer, never by a request.
+            if let named = MoneyCodec.normalizedCurrencyCode(result?.currency) {
+                serverCurrencyCode = named
+            }
         }
     }
 

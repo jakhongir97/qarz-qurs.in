@@ -1,3 +1,4 @@
-"NSCameraUsageDescription" = "Qarz-Qurs MyID orqali shaxsni tasdiqlashda hujjat va yuz tasvirini olish uchun kameradan foydalanadi.";
+"NSCameraUsageDescription" = "Qarz-Qurs kameradan faqat siz MyID orqali shaxsingizni tasdiqlashni tanlasangiz foydalanadi. Tasdiqlash ixtiyoriy, ilova usiz ham ishlaydi.";
 "NSContactsUsageDescription" = "Qarz-Qurs ilovadan foydalanayotgan tanishlaringizni topish uchun kontaktlaringizdan foydalanadi.";
 "NSFaceIDUsageDescription" = "Qarz-Qurs ilovadagi maʼlumotlaringizni himoya qilish uchun Face IDʼdan foydalanadi.";
+"NSPhotoLibraryUsageDescription" = "Qarz-Qurs suratlar kutubxonangizni faqat siz oʻz yozuvingizga surat biriktirish uchun tanlaganingizda ochadi.";

@@ -76,7 +76,7 @@ struct AuthWelcomeConsentCard: View {
     /// explicitly). The generic fallback is the same one the step-3 toggle and the
     /// re-acceptance gate use, so all three read alike when it is missing.
     private var acceptanceText: String {
-        viewModel.preAuthLegalDocuments.first?.acceptanceText
+        viewModel.preAuthLegalDocuments.first?.display().acceptanceText
             ?? "legal_accept_fallback".localized
     }
 }

@@ -700,7 +700,7 @@ private struct LegalReacceptanceView: View {
                         }
 
                         Toggle(isOn: $hasAccepted) {
-                            Text(appState.requiredLegalDocuments.first?.acceptanceText ?? "legal_accept_fallback".localized)
+                            Text(appState.requiredLegalDocuments.first?.display().acceptanceText ?? "legal_accept_fallback".localized)
                                 .font(.body)
                                 .foregroundStyle(.primary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -772,14 +772,19 @@ private struct LegalReacceptanceView: View {
 private struct LegalDocumentReviewCard: View {
     let document: LegalDocument
 
+    /// Same rule as every other surface that renders an agreement: the
+    /// reader's language when a pinned translation matches this exact text,
+    /// the server's English otherwise.
+    private var display: LegalDocumentDisplay { document.display() }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(document.title)
+            Text(display.title)
                 .font(.headline)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let summary = document.summary, !summary.isEmpty {
+            if let summary = display.summary, !summary.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(summary, id: \.self) { item in
                         Text("• \(item)")
@@ -790,7 +795,15 @@ private struct LegalDocumentReviewCard: View {
                 }
             }
 
-            if let body = document.renderableBody {
+            Text((display.isTranslation
+                  ? "auth_legal_translation_notice"
+                  : "auth_legal_language_notice").localized)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let body = display.renderableBody {
                 DisclosureGroup("legal_full_text".localized) {
                     Text(body)
                         .font(.body)

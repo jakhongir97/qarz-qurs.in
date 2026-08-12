@@ -12,6 +12,9 @@ struct VerifyOTPView: View {
     var onVerified: () -> Void = {}
     var onCancel: () -> Void = {}
     var onSkip: (() -> Void)? = nil
+    /// See `AuthMyIDDetailsView.showsStepProgress`: the post-login sheet is an
+    /// offer, not step 2 of 2 of anything.
+    var showsStepProgress = true
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -120,6 +123,7 @@ struct VerifyOTPView: View {
             // A §2.5 refusal is terminal, and Back lands on a pre-filled step 3
             // whose Continue mints a brand-new MyID session — the one move the
             // contract says not to make. While one stands, Close is the only exit.
+            showsStepProgress: showsStepProgress,
             isBackEnabled: !isBusy && !showsTerminalFailure,
             onBack: {
                 guard !isBusy, !showsTerminalFailure else { return }
@@ -210,6 +214,18 @@ struct VerifyOTPView: View {
                         title: "skip_for_now".localized,
                         metrics: metrics,
                         action: onSkip
+                    )
+                    .disabled(isBusy)
+                    .opacity(isBusy ? 0.55 : 1)
+                } else if !showsStepProgress {
+                    // The post-login sheet (the one call site that hides the
+                    // step counter) carries no `onSkip`, so without this its
+                    // second screen was chevron-only too — a face scan with no
+                    // stated way to decline it.
+                    AuthSecondaryButton(
+                        title: "skip_for_now".localized,
+                        metrics: metrics,
+                        action: onCancel
                     )
                     .disabled(isBusy)
                     .opacity(isBusy ? 0.55 : 1)
