@@ -651,3 +651,327 @@ private final class LedgerFixTokenStore: SessionTokenStore {
     func getToken() -> String? { token }
     func clearToken() { token = nil }
 }
+
+/// The notebook against a server that has no notebook — which is every server
+/// that exists today: `/me/ledger-entries` is unbuilt on every wepay branch, and
+/// production runs older code still.
+///
+/// This is the path an App Store reviewer takes. They tap "Skip for now" at the
+/// identity step and land in the app with a phone-only token; if writing a name
+/// and an amount does not work there, the only thing in the app that does
+/// anything is the passport screen, which is what guideline 5.1.1(v) was cited
+/// for. So these are not edge cases — they are the product.
+final class LocalLedgerNotebookTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() {
+        super.setUp()
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalNotebookTests-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: root)
+        super.tearDown()
+    }
+
+    /// Every notebook route answers 404 by default: that IS the deployed server.
+    @MainActor
+    private func makeStore(
+        status: @escaping (String, String) -> Int = { _, _ in 404 },
+        body: @escaping (String) -> String = { _ in #"{"message":"Not Found"}"# },
+        capturedURLs: URLCapture? = nil
+    ) -> (LedgerStore, String) {
+        let suiteName = "LocalNotebookTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let tokenStore = LedgerTokenStore(token: "phone-only-token")
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let path = request.url?.path ?? ""
+            capturedURLs?.record(request.url)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: status(path, request.httpMethod ?? "GET"),
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (Data(body(path).utf8), response)
+        }
+        let store = LedgerStore(
+            apiClient: client,
+            idempotencyStore: CashLoanIdempotencyStore(defaults: defaults),
+            // Isolated too, and for a reason worth stating: the shared snapshot
+            // store lives in Application Support, so without this a store built
+            // here restored the PREVIOUS test's rows through `attachSession` and
+            // the assertions passed or failed on another test's data.
+            snapshotStore: DiskSnapshotStore(rootDirectory: root.appendingPathComponent("Snapshots")),
+            localNotebook: LocalLedgerNotebook(rootDirectory: root.appendingPathComponent("Notebook"))
+        )
+        return (store, suiteName)
+    }
+
+    @MainActor
+    private func write(
+        _ store: LedgerStore,
+        name: String = "Karim",
+        amount: Int = 200_000,
+        direction: LedgerDirection = .theyOweMe,
+        formToken: String = "form-1"
+    ) async -> Bool {
+        await store.create(
+            counterpartyName: name,
+            counterpartyPhone: nil,
+            direction: direction,
+            amountMinor: amount,
+            currency: "UZS",
+            dueDate: nil,
+            note: nil,
+            formToken: formToken
+        )
+    }
+
+    @MainActor
+    func testAServerWithNoNotebookStillGetsAWorkingNotebook() async {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        await store.loadInitial()
+        XCTAssertTrue(store.isUnavailable, "404 means the server has no notebook")
+
+        let result1 = await write(store)
+        XCTAssertTrue(result1)
+
+        XCTAssertNil(store.errorMessage, "a local write must not report a failure")
+        XCTAssertEqual(store.entries.count, 1)
+        let entry = store.entries[0]
+        XCTAssertLessThan(entry.id, 0, "locally held rows use negative ids so they can never collide with the server's")
+        XCTAssertEqual(entry.counterpartyName, "Karim")
+        XCTAssertTrue(entry.isOpen)
+    }
+
+    /// The "+" button is tappable on the first frame, before the list load has
+    /// answered — so the very first entry a new user writes can beat the latch.
+    /// It must be kept, not answered with "something went wrong".
+    @MainActor
+    func testAWriteThatRacesTheLatchIsKeptRatherThanLost() async {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        XCTAssertFalse(store.isUnavailable, "nothing has discovered the absence yet")
+
+        let result2 = await write(store)
+        XCTAssertTrue(result2)
+
+        XCTAssertTrue(store.isUnavailable, "the failed POST is just as good a discovery as the failed GET")
+        XCTAssertNil(store.errorMessage)
+        XCTAssertEqual(store.entries.count, 1)
+        XCTAssertLessThan(store.entries[0].id, 0)
+    }
+
+    /// No server holds a copy, so logout must not take them — but the next
+    /// account must never see them either.
+    @MainActor
+    func testRowsOutliveTheStoreForTheirOwnUserAndForNobodyElse() async {
+        let (first, suite1) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite1) }
+        await first.attachSession(userId: 7)
+        await first.loadInitial()
+        let result3 = await write(first)
+        XCTAssertTrue(result3)
+
+        let (same, suite2) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite2) }
+        await same.attachSession(userId: 7)
+        XCTAssertEqual(same.entries.map(\.counterpartyName), ["Karim"], "the same user gets their own notebook back")
+
+        let (other, suite3) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite3) }
+        await other.attachSession(userId: 8)
+        XCTAssertTrue(other.entries.isEmpty, "another account must never be handed these rows")
+    }
+
+    @MainActor
+    func testSettlingLocallyTakesPartAndThenClosesTheEntry() async {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        await store.loadInitial()
+        let result4 = await write(store)
+        XCTAssertTrue(result4)
+        let id = store.entries[0].id
+
+        let result5 = await store.settle(entryId: id, amountMinor: 50_000)
+        XCTAssertTrue(result5)
+        XCTAssertEqual(store.entries[0].settledMinor, 50_000)
+        XCTAssertEqual(store.entries[0].remainingMinor, 150_000)
+        XCTAssertTrue(store.entries[0].isOpen)
+
+        // nil is "the whole remainder", the server's own default.
+        let result6 = await store.settle(entryId: id, amountMinor: nil)
+        XCTAssertTrue(result6)
+        XCTAssertEqual(store.entries[0].status, .settled)
+        XCTAssertEqual(store.entries[0].remainingMinor, 0)
+        XCTAssertTrue(store.openEntries.isEmpty)
+        XCTAssertEqual(store.settledEntries.map(\.id), [id])
+    }
+
+    /// Terminal is terminal locally too, and it must refuse in the server's own
+    /// words so the sentence the user reads is already translated.
+    @MainActor
+    func testASettledEntryRefusesFurtherWritesTheWayTheServerWould() async {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        await store.loadInitial()
+        let result7 = await write(store)
+        XCTAssertTrue(result7)
+        let id = store.entries[0].id
+        let result8 = await store.settle(entryId: id, amountMinor: nil)
+        XCTAssertTrue(result8)
+
+        let result9 = await store.settle(entryId: id, amountMinor: 1_000)
+        XCTAssertFalse(result9)
+        XCTAssertNotNil(store.errorMessage)
+        XCTAssertEqual(store.entries[0].status, .settled, "a refused write must not move the row")
+
+        let result10 = await store.void(entryId: id)
+        XCTAssertFalse(result10)
+        XCTAssertEqual(store.entries[0].status, .settled)
+    }
+
+    @MainActor
+    func testOverSettlingIsRefusedAndLeavesTheRowAlone() async {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        await store.loadInitial()
+        let result11 = await write(store)
+        XCTAssertTrue(result11)
+        let id = store.entries[0].id
+
+        let result12 = await store.settle(entryId: id, amountMinor: 200_001)
+        XCTAssertFalse(result12)
+        XCTAssertEqual(store.entries[0].settledMinor, 0)
+        XCTAssertNotNil(store.errorMessage)
+    }
+
+    @MainActor
+    func testVoidingKeepsTheRowAsCancelled() async {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        await store.loadInitial()
+        let result13 = await write(store)
+        XCTAssertTrue(result13)
+        let id = store.entries[0].id
+
+        let result14 = await store.void(entryId: id)
+        XCTAssertTrue(result14)
+        XCTAssertEqual(store.entries.count, 1, "cancelling keeps the record — the copy promises nothing is deleted")
+        XCTAssertEqual(store.entries[0].status, .void)
+        XCTAssertTrue(store.openEntries.isEmpty)
+    }
+
+    /// The edit form always submits every field, so a cleared due date is an
+    /// explicit instruction — the same reading the PATCH encoder buys with a null.
+    @MainActor
+    func testEditingClearsTheFieldsTheFormCleared() async {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        await store.loadInitial()
+        _ = await store.create(
+            counterpartyName: "Karim",
+            counterpartyPhone: "+998901234567",
+            direction: .theyOweMe,
+            amountMinor: 200_000,
+            currency: "UZS",
+            dueDate: "2026-09-01",
+            note: "guruch",
+            formToken: "form-1"
+        )
+        let id = store.entries[0].id
+
+        var request = UpdateLedgerEntryRequest()
+        request.counterpartyName = "Karim aka"
+        request.amountMinor = 250_000
+        let result15 = await store.update(entryId: id, request: request)
+        XCTAssertTrue(result15)
+
+        XCTAssertEqual(store.entries[0].counterpartyName, "Karim aka")
+        XCTAssertEqual(store.entries[0].amountMinor, 250_000)
+        XCTAssertNil(store.entries[0].dueDate, "an omitted clearable field is a clear, not a keep")
+        XCTAssertNil(store.entries[0].note)
+    }
+
+    /// Deletion is the one moment the user asked for these rows to be gone.
+    @MainActor
+    func testPurgeRemovesTheNotebookForGood() async {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        await store.loadInitial()
+        let result16 = await write(store)
+        XCTAssertTrue(result16)
+
+        await store.purgeLocalNotebook(userId: 7)
+        XCTAssertTrue(store.entries.isEmpty)
+
+        let (reopened, suite2) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite2) }
+        await reopened.attachSession(userId: 7)
+        XCTAssertTrue(reopened.entries.isEmpty, "purge must reach the file, not just the screen")
+    }
+
+    /// Local rows lead the merged list, so paging from `entries.last` would have
+    /// fed a negative id to a keyset query the moment the list ended on one.
+    @MainActor
+    func testPagingUsesTheLastServerRowNotTheLocalOne() async {
+        let capture = URLCapture()
+        let (store, suite) = makeStore(
+            status: { path, method in path.hasSuffix("/me/ledger-entries") && method == "GET" ? 200 : 404 },
+            body: { _ in #"{"items":[{"id":41,"counterparty_name":"Server","amount_minor":100,"status":1}],"has_more":true}"# },
+            capturedURLs: capture
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.attachSession(userId: 7)
+        await store.loadInitial()
+        // A create still 404s (only GET is served), so this row lands locally.
+        let result17 = await write(store, name: "OnThisPhone")
+        XCTAssertTrue(result17)
+        XCTAssertEqual(store.entries.first?.counterpartyName, "OnThisPhone", "local rows lead the list")
+
+        await store.loadMore()
+
+        let cursors = capture.queries.compactMap { $0 }.filter { $0.contains("before_id") }
+        XCTAssertEqual(cursors.count, 1)
+        XCTAssertTrue(cursors[0].contains("before_id=41"), "the cursor must be the server's last row, got \(cursors[0])")
+    }
+}
+
+/// Records every URL the transport was handed, so a test can assert on the query
+/// string rather than only on the path.
+final class URLCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [URL?] = []
+
+    func record(_ url: URL?) {
+        lock.lock()
+        storage.append(url)
+        lock.unlock()
+    }
+
+    var queries: [String?] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage.map { $0?.query }
+    }
+}

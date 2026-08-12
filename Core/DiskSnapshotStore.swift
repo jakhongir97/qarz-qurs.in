@@ -46,11 +46,19 @@ actor DiskSnapshotStore {
     private let fileManager: FileManager
     private let rootDirectory: URL
 
-    init(fileManager: FileManager = .default) {
+    /// - Parameter rootDirectory: overrides where snapshots live. Only tests
+    ///   pass it: sharing one Application Support tree meant a store built in
+    ///   one test restored the previous test's rows through `attachSession`,
+    ///   which is a false pass waiting to happen and was a real one.
+    init(fileManager: FileManager = .default, rootDirectory: URL? = nil) {
         self.fileManager = fileManager
+        if let rootDirectory {
+            self.rootDirectory = rootDirectory
+            return
+        }
         let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fileManager.temporaryDirectory
-        rootDirectory = base.appendingPathComponent("Snapshots", isDirectory: true)
+        self.rootDirectory = base.appendingPathComponent("Snapshots", isDirectory: true)
     }
 
     // MARK: - Writes

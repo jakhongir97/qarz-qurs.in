@@ -50,11 +50,19 @@ actor LocalLedgerNotebook {
         return formatter
     }()
 
-    init(fileManager: FileManager = .default) {
+    /// - Parameter rootDirectory: overrides where the notebook lives. Only tests
+    ///   pass it, so each one gets its own tree instead of writing the real
+    ///   Application Support directory — a test that settled an entry would
+    ///   otherwise settle it in the simulator's actual notebook.
+    init(fileManager: FileManager = .default, rootDirectory: URL? = nil) {
         self.fileManager = fileManager
+        if let rootDirectory {
+            self.rootDirectory = rootDirectory
+            return
+        }
         let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fileManager.temporaryDirectory
-        rootDirectory = base.appendingPathComponent("LocalNotebook", isDirectory: true)
+        self.rootDirectory = base.appendingPathComponent("LocalNotebook", isDirectory: true)
     }
 
     // MARK: - Reads
