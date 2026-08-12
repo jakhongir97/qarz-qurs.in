@@ -64,12 +64,18 @@ struct LedgerEntryRowCard: View {
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: AppSpacing.small) {
-                HStack(alignment: .firstTextBaseline) {
+                // Through the app's money row rather than a bare HStack: the
+                // visible grouping separator is an ASCII space (`currencyString`
+                // keeps it that way on purpose), so an unconstrained figure is
+                // free to break "1 200 000 soʻm" across lines the moment the
+                // reader is at an accessibility size and the one-line name
+                // beside it truncates instead of yielding width.
+                AppAdaptiveMoneyRow(verticalAlignment: .firstTextBaseline) {
                     Text(entry.counterpartyName ?? "user_default_name".localized)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Spacer()
+                } trailing: { _ in
                     Text(MoneyCodec.currencyString(
                         fromMinorUnits: entry.headlineMinor,
                         code: entry.currency ?? "UZS"
@@ -77,6 +83,8 @@ struct LedgerEntryRowCard: View {
                     .font(.subheadline.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                     .accessibilityLabel(MoneyCodec.voiceOverAmountString(
                         fromMinorUnits: entry.headlineMinor,
                         code: entry.currency ?? "UZS"

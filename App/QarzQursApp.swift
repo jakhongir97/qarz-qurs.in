@@ -1,5 +1,6 @@
 import LocalAuthentication
 import SwiftUI
+import UIKit
 
 @main
 struct QarzQursApp: App {
@@ -300,17 +301,9 @@ private struct RootView: View {
                     )
                 }
 
-            if shouldProtectAuthenticatedContent {
-                AppLockView(
-                    manager: appLockManager,
-                    onUnlock: retryUnlock,
-                    onDisableLock: disableAppLock,
-                    onLogout: { await appState.logout() }
-                )
-                .transition(.opacity)
-                .zIndex(30)
-            }
-
+            // The app lock is NOT here any more, and cannot be: see
+            // `AppProtectionOverlayWindow`. It is the one state that has to cover a
+            // presented sheet, and nothing inside this ZStack can.
             if showLaunch {
                 LaunchAnimationView(
                     heroTargetFrame: $toolbarLogoFrame,
@@ -348,6 +341,14 @@ private struct RootView: View {
             // Only the app-switcher snapshot needs the opaque cover. Blanking the app
             // for every `.inactive` also blanked it behind system alerts and Control
             // Center, which read as an app lock the user never turned on.
+            //
+            // Kept in the tree even though `AppProtectionOverlayWindow` covers the same
+            // moment: this copy is laid out already and is therefore the one that is
+            // certain to be on screen when the system takes the snapshot, and the
+            // window's copy — which arrives with a fresh layout pass — is what extends
+            // the cover over any presented sheet. Both are opaque, so the user sees one
+            // cover either way; on a locked app the window's is the lock screen, which
+            // hides just as much and names the state the app is in.
             if scenePhase == .background {
                 AppPrivacyShield()
                     .transition(.opacity)
@@ -404,6 +405,15 @@ private struct RootView: View {
             )
             authenticatePendingRequestIfPossible()
             syncPushPermissionPrimer()
+            syncProtectionOverlay()
+        }
+        // Every state the overlay window reads, so it can never be left standing over
+        // an app the user has unlocked — or missing from one they have not.
+        .onChange(of: shouldProtectAuthenticatedContent) { _ in
+            syncProtectionOverlay()
+        }
+        .onChange(of: showLaunch) { _ in
+            syncProtectionOverlay()
         }
         // Both directions are wanted. Rising presents the primer at the first moment
         // it can be answered; falling dismisses it the instant the answer lands, and
@@ -418,6 +428,7 @@ private struct RootView: View {
                 isLoggedIn: isAppLockEligible,
                 isFaceIDEnabled: isFaceIDEnabled
             )
+            syncProtectionOverlay(phase: phase)
             if phase == .active {
                 authenticatePendingRequestIfPossible()
             }
@@ -466,6 +477,70 @@ private struct RootView: View {
         }
     }
 
+    /// Keeps `AppProtectionOverlayWindow` in step with the two states that must
+    /// cover everything on screen, presented sheets included.
+    ///
+    /// `phase` is passed in from the `scenePhase` observer so the decision is made
+    /// on the value that observer was handed rather than on whatever the
+    /// environment has settled to.
+    private func syncProtectionOverlay(phase reportedPhase: ScenePhase? = nil) {
+        let phase = reportedPhase ?? scenePhase
+        switch AppScreenProtection.resolve(
+            phase: phase,
+            shouldProtectAuthenticatedContent: shouldProtectAuthenticatedContent,
+            isLaunchOverlayVisible: showLaunch
+        ) {
+        case .shield?:
+            AppProtectionOverlayWindow.shared.show(.shield) {
+                AppPrivacyShield()
+                    // The overlay lives in its own `UIWindow`, which inherits nothing
+                    // from the root's `preferredColorScheme`. Without this, a user who
+                    // overrides the appearance against the device gets the inverted
+                    // theme in the app-switcher card, since every colour in the shield
+                    // is dynamic and would otherwise resolve against the device.
+                    .preferredColorScheme(appAppearance.colorScheme)
+            }
+        case .lock?:
+            // Read here, while the view is installed, so the escaping closures below
+            // hold the objects themselves rather than re-reading property wrappers
+            // from a copy of this struct. Same shape as the review-prompt provider.
+            let manager = appLockManager
+            let state = appState
+            AppProtectionOverlayWindow.shared.show(.lock) {
+                AppLockView(
+                    manager: manager,
+                    // `authenticatePendingRequestIfPossible`'s two guards are not
+                    // repeated here: this view only exists while
+                    // `shouldProtectAuthenticatedContent` is true, which is both of
+                    // them. `authenticateIfRequested` still refuses a request that
+                    // reaches it off-screen.
+                    onUnlock: {
+                        manager.requestManualAuthentication()
+                        Task { await manager.authenticateIfRequested() }
+                    },
+                    // The escape hatch for a device that can evaluate no
+                    // authentication policy: clearing the preference runs the normal
+                    // preference-change path, which clears the lock state and drops
+                    // this window. Written straight to the store `@AppStorage` reads
+                    // — the root's own binding is not reachable from another window.
+                    onDisableLock: {
+                        UserDefaults.standard.set(false, forKey: AppPreferenceKey.faceIDEnabled)
+                    },
+                    onLogout: { await state.logout() }
+                )
+                // The chrome the root applies. A separate window inherits none of
+                // it, and the lock screen must not be the one surface that ignores
+                // the appearance, text size and language the user chose.
+                .preferredColorScheme(appAppearance.colorScheme)
+                .appTextScale(textScale)
+                .environment(\.locale, Locale(identifier: localizationManager.language.rawValue))
+                .tint(AppColors.primary)
+            }
+        case nil:
+            AppProtectionOverlayWindow.shared.hide()
+        }
+    }
+
     private func syncPushPermissionPrimer() {
         let warranted = isPushPermissionPrimerWarranted
         guard showsPushPermissionPrimer != warranted else { return }
@@ -489,19 +564,91 @@ private struct RootView: View {
         )
     }
 
-    /// The escape hatch for a device that can evaluate no authentication policy:
-    /// clearing the preference runs the normal preference-change path, which
-    /// clears the lock state and drops the overlay. Signing out is no longer the
-    /// only way past the lock screen.
-    private func disableAppLock() {
-        isFaceIDEnabled = false
+}
+
+/// Which of the two full-screen protections must be up, or `nil` for neither.
+///
+/// The rule lives here, apart from the view, because the *order* of the two tests
+/// is the whole of it: an active lock outranks the background shield. Asking about
+/// `.background` first made a locked app that gets backgrounded swap its live
+/// `AppLockView` for the shield and then build a third one on the way back — which
+/// is exactly the rebuild `AppProtectionOverlayWindow.show` promises not to do,
+/// and it resets any work the lock screen had in flight (a logout waiting on its
+/// round trip). Both covers are opaque, so nothing leaks either way; the locked
+/// app's snapshot now simply says the state it is actually in.
+enum AppScreenProtection: Equatable {
+    case lock
+    case shield
+
+    static func resolve(
+        phase: ScenePhase,
+        shouldProtectAuthenticatedContent: Bool,
+        isLaunchOverlayVisible: Bool
+    ) -> AppScreenProtection? {
+        // The launch overlay is its own full-screen cover and the lock is not yet
+        // prepared behind it, so the shield still takes a cold launch that
+        // backgrounds mid-animation.
+        if shouldProtectAuthenticatedContent, !isLaunchOverlayVisible {
+            return .lock
+        }
+        if phase == .background {
+            return .shield
+        }
+        return nil
+    }
+}
+
+/// The two full-screen protections, hosted in their own `UIWindow` above
+/// `UIWindow.Level.alert`.
+///
+/// They used to be siblings of `gatedRootContent` inside the root `ZStack`,
+/// concealing it with the `.opacity` / `.allowsHitTesting` / `.accessibilityHidden`
+/// trio that is still there. That trio cannot reach a presented sheet: a SwiftUI
+/// `.sheet` is a UIKit modal owned by the hosting controller, so its content is not
+/// a descendant of the presenter's view and no `zIndex` inside the root stack can
+/// rise above it. A Pay sheet therefore stayed visible — and tappable — over "App
+/// Locked", and rode into the app-switcher snapshot the shield exists to hide.
+/// A separate window is the only presentation that sits above a modal.
+@MainActor
+private final class AppProtectionOverlayWindow {
+    static let shared = AppProtectionOverlayWindow()
+
+    private var window: UIWindow?
+    private var content: AppScreenProtection?
+
+    /// Idempotent: re-showing the content already up keeps the live view (and its
+    /// state — a logout in flight, say) instead of rebuilding it. Which is only
+    /// true as long as callers ask `AppScreenProtection.resolve` what to show, so
+    /// that a locked app does not alternate between the two contents.
+    func show<Body: View>(_ content: AppScreenProtection, _ body: () -> Body) {
+        guard self.content != content || window == nil else { return }
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState != .unattached }) else { return }
+
+        let host = UIHostingController(rootView: body())
+        // Opaque from the first frame rather than clear: this window exists to
+        // hide what is behind it, and a transparent moment before SwiftUI paints
+        // is exactly the leak.
+        host.view.backgroundColor = AppColors.backgroundUIColor
+        let overlay = window ?? UIWindow(windowScene: scene)
+        overlay.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
+        overlay.rootViewController = host
+        overlay.isHidden = false
+        // The shield has to be in place before the system takes the app-switcher
+        // snapshot, which happens as the app finishes backgrounding — a fresh
+        // window would otherwise wait for the next layout pass.
+        overlay.layoutIfNeeded()
+        window = overlay
+        self.content = content
     }
 
-    private func retryUnlock() {
-        appLockManager.requestManualAuthentication()
-        authenticatePendingRequestIfPossible()
+    func hide() {
+        window?.isHidden = true
+        window?.rootViewController = nil
+        window = nil
+        content = nil
     }
-
 }
 
 private struct AppPrivacyShield: View {
@@ -594,12 +741,24 @@ private struct AppLockView: View {
                         // mutually exclusive branches, so they must not render as
                         // two different kinds of button depending on whether the
                         // device can evaluate a biometric policy.
-                        Button("app_lock_turn_off".localized, action: onDisableLock)
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .appPrimaryGlassButton()
-                            .disabled(isLoggingOut)
-                            .accessibilityIdentifier("app_lock_turn_off")
+                        //
+                        // The ink is pinned on the LABEL, exactly as Unlock does
+                        // above. A `foregroundStyle` applied to the Button from
+                        // outside is overridden by `.borderedProminent`'s own white
+                        // label — the pre-iOS 26 fallback in
+                        // `appPrimaryGlassButton()` — which on this palette in dark
+                        // mode is white text on a white capsule, i.e. the only way
+                        // out of a lock this device cannot satisfy, invisible.
+                        Button(action: onDisableLock) {
+                            Text("app_lock_turn_off".localized)
+                                .font(.headline)
+                                .foregroundStyle(AppColors.onPrimary)
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 50)
+                        }
+                        .appPrimaryGlassButton()
+                        .disabled(isLoggingOut)
+                        .accessibilityIdentifier("app_lock_turn_off")
 
                         Text("app_lock_turn_off_hint".localized)
                             .font(.footnote)

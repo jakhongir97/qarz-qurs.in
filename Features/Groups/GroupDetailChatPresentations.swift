@@ -69,10 +69,18 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
                     target: $detailNavigationTarget
                 )
             ) {
+                // A second in-thread push replaces one record id with another while
+                // the presented Bool never moves, and `.debt` → `.debt` stays the
+                // same `switch` branch — so the leaf detail keeps record A's loaded
+                // snapshot while its Pay button reads the live id. The target's own
+                // stable id is the identity, so a different record rebuilds the
+                // leaf; the same record leaves it alone. Twin of the fix in
+                // `PairChatPresentations.swift`.
                 GroupChatDetailDestination(
                     groupId: groupId,
                     detailNavigationTarget: detailNavigationTarget
                 )
+                .id(detailNavigationTarget?.id)
             }
             .navigationDestination(isPresented: $showCreatedBundleDetail) {
                 if let bundleId = createdBundleDetailId {

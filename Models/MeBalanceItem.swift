@@ -277,11 +277,19 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         if let amountsContainer {
             totalAmount = try amountsContainer.decodeMinorUnitsIfPresent(forKey: .total)
             paidAmount = try amountsContainer.decodeMinorUnitsIfPresent(forKey: .paid)
-            // Read through the same minor-units helper as its siblings, not a plain
-            // Int decode: this block ships the amount in whatever shape the rest of
-            // `amounts` uses, and a bare Int decode would drop it on any server that
-            // sends a string.
-            pendingReceiptMinor = (try? amountsContainer.decodeMinorUnitsIfPresent(forKey: .pendingReceiptMinor)) ?? nil
+            // `pending_receipt_minor` is a RAW minor-unit integer on the wire, unlike
+            // every `Money::fromMinor()` sibling above it: ListCurrentUserBalanceItemsAction.php:328
+            // emits `$reservedMinor` directly, the same minor figure it subtracts
+            // from `remaining_minor` one line earlier. So it must NOT go through
+            // `decodeMinorUnitsIfPresent`, which reads a bare Int as MAJOR units and
+            // multiplies it by 100 — the badge printed 100x the reserved amount.
+            // The helper stays as the fallback so a future string-shaped value is
+            // still read instead of dropping the badge.
+            if let rawPendingReceiptMinor = (try? amountsContainer.decodeIfPresent(Int.self, forKey: .pendingReceiptMinor)) ?? nil {
+                pendingReceiptMinor = rawPendingReceiptMinor
+            } else {
+                pendingReceiptMinor = (try? amountsContainer.decodeMinorUnitsIfPresent(forKey: .pendingReceiptMinor)) ?? nil
+            }
             remainingAmount =
                 (try? amountsContainer.decodeMinorUnitsIfPresent(forKey: .remaining)) ??
                 (try? container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)) ??

@@ -1702,3 +1702,12 @@
    перевода нет, сервер отдаёт латинский узбекский и честно об этом сообщает, а
    читателю стоит знать, что текст перед ним не на языке приложения. */
 "agreement_document_locale_notice" = "Язык подписания документа — %@. Его собственный текст остаётся на этом языке.";
+
+/* Build 51 pre-ship audit fixes */
+"ledger_load_more_entries" = "Показать более старые записи";
+"ledger_reminder_due_body_owed" = "%1$@ должен вам %2$@ — срок сегодня.";
+"ledger_reminder_due_body_owing" = "Вы должны %1$@ %2$@ — срок сегодня.";
+"ledger_reminder_overdue_body_owed" = "%1$@ должен вам %2$@ — срок был три дня назад.";
+"ledger_reminder_overdue_body_owing" = "Вы должны %1$@ %2$@ — срок был три дня назад.";
+"agreement_verification_qr_accessibility" = "QR-код проверки — отсканируйте, чтобы проверить это соглашение";
+"attachment_load_failed" = "Не удалось загрузить это фото.";

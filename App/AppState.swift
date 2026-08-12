@@ -194,6 +194,20 @@ class AppState: ObservableObject {
 
     private static let onboardingCompleteKey = "onboarding_completed"
     private static let onboardingStepKey = "auth_onboarding_step"
+    /// The account the stored token belongs to, remembered across launches.
+    ///
+    /// Every per-user store on this device is scoped by a user id — the private
+    /// notebook (§4) and the offline snapshots (§7) both refuse to load without
+    /// one — and the only id in reach used to be `currentUser?.id`, which a cold
+    /// launch does not have until `/me` answers. Offline it never answers, so the
+    /// user's own notebook read as empty for the whole session: the one feature a
+    /// phone-only account has, invisible exactly when the network is.
+    ///
+    /// Written beside every session state that names a user and removed with the
+    /// session, so it can only ever name this token's account. Deliberately the
+    /// same key `PushNotificationManager.syncCurrentUserId` writes — one id, one
+    /// meaning, whichever half of the app happens to record it first.
+    private static let sessionUserIdKey = "session_user_id"
     private static let adoptedCashPaymentRequestsKeyPrefix = "adopted_cash_payment_requests_v1_"
     private let contactsSyncSkippedKey = "contacts_sync_skipped"
     private let contactsSyncRemindAtKey = "contacts_sync_remind_at"
@@ -201,6 +215,10 @@ class AppState: ObservableObject {
     private var isFetchingMe = false
     private var shouldRefetchMeAfterCurrentRequest = false
     private var lastMeRefreshAt: Date?
+    /// The last id `applySessionState` saw, seeded from disk at launch — see
+    /// `sessionUserIdKey`. Not `@Published`: it only ever changes alongside
+    /// `currentUser`, which is.
+    private(set) var lastKnownUserId: Int?
     private var activatedPushUserId: Int?
     private var activatedPushToken: String?
     /// One `GET /me/blocks` per verified session, not one per `/me`. `/me` re-runs on
@@ -238,6 +256,9 @@ class AppState: ObservableObject {
         self.isLoggedIn = initialSessionState.isLoggedIn
         self.isOnboardingComplete = initialSessionState.isOnboardingComplete
         self.currentUser = initialSessionState.currentUser
+        self.lastKnownUserId = initialSessionState.isLoggedIn
+            ? defaults.object(forKey: Self.sessionUserIdKey) as? Int
+            : nil
         refreshContactsSyncReminder()
         pushManager.setOpenedNotificationHandler { [weak self] route in
             self?.requestNavigation(to: route)
@@ -279,6 +300,14 @@ class AppState: ObservableObject {
 
     var requiresAuthenticatedSession: Bool {
         sessionState.requiresAuthenticatedSession
+    }
+
+    /// The id every per-user store on this device is scoped by. `/me` is the
+    /// better answer once it has landed; the remembered one is what keeps the
+    /// private notebook and the offline snapshots readable on a launch where it
+    /// has not — which offline is every launch. See `sessionUserIdKey`.
+    var sessionUserId: Int? {
+        currentUser?.id ?? lastKnownUserId
     }
 
     var identityAccessState: IdentityAccessState {
@@ -390,7 +419,16 @@ class AppState: ObservableObject {
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
         activateSessionServices(for: user, token: token)
-        resetSessionScopedCaches()
+        // Only when the ACCOUNT changes. Deferred (in-app) MyID re-enters this
+        // method with the SAME user to swap in the rotated token, and an
+        // unconditional purge there wiped the signed-in user's own archived and
+        // muted chats, notebook and snapshots. `applySessionState` has always
+        // made this distinction (`userId != previousUserId`); this did not.
+        // Must stay ABOVE `applySessionState`, which is what advances
+        // `currentUser` — the comparison needs the OUTGOING id.
+        if currentUser?.id != user.id {
+            resetSessionScopedCaches()
+        }
         applySessionState(.authenticated(user: user))
         lastMeRefreshAt = Date()
         defaults.set(true, forKey: Self.onboardingCompleteKey)
@@ -727,14 +765,22 @@ class AppState: ObservableObject {
         let requestRevision = sessionRevision
         let requestSession = tokenStore.captureSessionIdentity()
         accountDeletionErrorMessage = nil
+        // Read BEFORE the round trip. `currentUser` is state another task can null
+        // out — a concurrent 401 posts `.apiSessionExpired`, which clears the whole
+        // session — and read after the await it was a silent no-op at every level
+        // below (`purgeLocalNotebook` → `LocalLedgerNotebook.purge` both `guard let
+        // userId else { return }`), leaving a file of counterparty names, phone
+        // numbers and amounts on a device whose owner was told it was deleted.
+        // `sessionUserId` also answers on a launch where `/me` never landed.
+        let deletedUserId = sessionUserId
         do {
             try await apiClient.requestVoid(.deleteAccount, method: "DELETE")
             // The private notebook is the one store that deliberately outlives a
             // logout, because no server holds a copy of its rows. Deletion is
             // the moment the user has actually asked for them to be gone — and
-            // it has to happen here, while `currentUser` can still name the file
+            // it has to happen here, while the session can still name the file
             // to remove.
-            await LedgerStore.shared.purgeLocalNotebook(userId: currentUser?.id)
+            await LedgerStore.shared.purgeLocalNotebook(userId: deletedUserId)
             // Everything below tears down an account the server has already deleted,
             // which is why it now runs *after* the DELETE. It used to run before:
             // a refusal — open debts being the realistic one — left the user signed
@@ -1103,6 +1149,10 @@ class AppState: ObservableObject {
         isOnboardingComplete = newState.isOnboardingComplete
         currentUser = newState.currentUser
         if let userId = newState.currentUser?.id, userId != previousUserId {
+            // Remembered before anything else reads it: the next launch scopes the
+            // notebook and the snapshots by this id whether or not `/me` answers.
+            lastKnownUserId = userId
+            defaults.set(userId, forKey: Self.sessionUserIdKey)
             restoreAdoptedCashPaymentRequests(for: userId)
             // Blocked ids come back from disk here rather than after the first
             // `GET /me/blocks`, so the very first frame this account renders is
@@ -1121,6 +1171,10 @@ class AppState: ObservableObject {
         if let userId = currentUser?.id {
             defaults.removeObject(forKey: cashPaymentRequestsKey(for: userId))
         }
+        // The remembered scope id names the account whose token is being cleared,
+        // so it ends with the session — nothing in the next one may be scoped by it.
+        defaults.removeObject(forKey: Self.sessionUserIdKey)
+        lastKnownUserId = nil
         // The persisted pay idempotency keys are not namespaced by user, so this
         // purge is what keeps a second account from ever replaying the first
         // account's execute. See `ExecuteIdempotencyStore`.
@@ -1128,7 +1182,15 @@ class AppState: ObservableObject {
         // Its documented twin, for the same reason: the cash-loan keys are keyed
         // by intent, not by user, and a key that survives into the next account
         // replays the previous account's command — or 409s their first one.
-        CashLoanIdempotencyStore.shared.clearAll()
+        //
+        // The notebook migration is the one intent that already carries the user
+        // id in its key (`LedgerStore.migrateLocalEntries`), and the server scopes
+        // idempotency per (user_id, key), so keeping it cannot replay into
+        // anyone else. Dropping it can lose a row twice over: there is no
+        // server-side `client_ref` dedupe on `POST /me/ledger-entries`, so if a
+        // 201 is lost and the user signs out before the retry, the next launch
+        // mints a fresh key and writes the entry a second time.
+        CashLoanIdempotencyStore.shared.clearAll(keepingPrefix: "ledger-migrate|")
         // The mirror of `applySessionState`'s `activate(userId:)`. Without it the
         // next account decodes its very first response against the previous
         // account's blocked set — `BlockedContentMasking.Registry` is a process-wide
@@ -1332,7 +1394,24 @@ class AppState: ObservableObject {
                 // token. Remove this migration after those installs have aged out.
                 markOnboardingStep(3)
                 updateSessionUser(user)
-            } else if case .onboarding = sessionState, user.hasStrongMyIDProof {
+            } else if case let .onboarding(resumeStep, _) = sessionState,
+                      resumeStep < 5,
+                      user.hasStrongMyIDProof {
+                // Only a resume that has NOT passed MyID yet may be promoted. The
+                // step bound here is what `verifyOTP` sets (3), where a returning
+                // already-verified user must land in the app rather than be sent
+                // back through a signup they finished long ago.
+                //
+                // Steps 5 (display name) and 6 (contacts sync) come AFTER MyID, and
+                // `completeMyID` reaches this line with `resumeStep: 5` and a `/me`
+                // carrying full MyID proof — so the unqualified check promoted every
+                // real signup to `.authenticated` mid-flow. `shouldShowMainTabs` is
+                // `isOnboardingComplete`, so MainTabView replaced the signup while
+                // `completeMyID` was still running and both steps silently never
+                // rendered: the MyID passport legal name shipped to every
+                // counterparty as the display name without the user being offered a
+                // choice, and `contacts_sync_skipped` was never written, so the
+                // reminder banner could never appear either.
                 applySessionState(.authenticated(user: user))
                 defaults.set(true, forKey: Self.onboardingCompleteKey)
                 clearOnboardingProgress()

@@ -766,7 +766,7 @@ struct CashLoanCommandResponse: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         data = try container.decode(BorrowRequest.self, forKey: .data)
-        idempotentReplay = (try? container.decodeIfPresent(Bool.self, forKey: .idempotentReplay)) as? Bool ?? false
+        idempotentReplay = (try? container.decodeIfPresent(Bool.self, forKey: .idempotentReplay)) ?? false
     }
 }
 

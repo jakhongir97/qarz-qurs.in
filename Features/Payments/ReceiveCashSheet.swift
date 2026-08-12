@@ -54,6 +54,9 @@ struct ReceiveCashSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
+    /// `@MainActor` so the `.shared` default argument resolves where reading a
+    /// main-actor isolated singleton is legal; every call site is a view body.
+    @MainActor
     init(
         counterpartyUserId: Int,
         counterpartyName: String?,
@@ -164,7 +167,18 @@ struct ReceiveCashSheet: View {
         // other create sheet uses. A `ToolbarItemGroup(placement: .keyboard)`
         // declared deeper in the hierarchy does not reliably resolve.
         .keyboardToolbar()
-        .onDisappear { previewTask?.cancel() }
+        // The store is process-wide, so its `errorMessage` outlives whichever
+        // surface set it: a failed confirm in the Activity inbox opened this
+        // sheet with a red banner about a receipt nobody is recording here, and
+        // a failed record left one painted over the inbox after the sheet was
+        // gone. The message belongs to the act, so it is cleared at both ends —
+        // `record` only dismisses on success, so a real failure still keeps the
+        // sheet up with its own message.
+        .onAppear { store.errorMessage = nil }
+        .onDisappear {
+            previewTask?.cancel()
+            store.errorMessage = nil
+        }
     }
 
     private var amountCard: some View {
@@ -240,7 +254,9 @@ struct ReceiveCashSheet: View {
 
     /// Where the money would land — advisory, from the server's own preview.
     private func previewCard(_ preview: CashReceiptPreview) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.small) {
+        let unallocatedMinor = Self.unallocatedMinorUnits(in: preview)
+
+        return VStack(alignment: .leading, spacing: AppSpacing.small) {
             Text("receipt_preview_title".localized)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
@@ -259,9 +275,57 @@ struct ReceiveCashSheet: View {
                     }
                 }
             }
+
+            if preview.amountMinor != nil || unallocatedMinor != nil {
+                Divider()
+            }
+
+            // `amount_minor` is what the server WOULD allocate, not what was
+            // typed: `PreviewCashReceiptController` answers a partial plan as a
+            // clean 200, and `RecordCashReceiptAction` then stores "what was
+            // actually allocated, not what was asked for". With only the
+            // per-obligation rows on screen, a receipt written for more than the
+            // open debts recorded less than the cash that changed hands and the
+            // difference was never said out loud.
+            if let allocatedMinor = preview.amountMinor {
+                summaryRow(title: "label_allocated".localized, minorUnits: allocatedMinor)
+            }
+
+            if let unallocatedMinor {
+                summaryRow(
+                    title: "pay_amount_not_allocated".localized,
+                    minorUnits: unallocatedMinor
+                )
+            }
         }
         .padding(AppSpacing.large)
         .appSurface(cornerRadius: AppRadius.large, shadow: .none)
+    }
+
+    /// A total line under the breakdown: the allocation row's own shape, with
+    /// the weight moved onto the label so it reads as a sum, not an obligation.
+    private func summaryRow(title: String, minorUnits: Int) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(2)
+            Spacer()
+            Text(MoneyCodec.currencyString(fromMinorUnits: minorUnits, code: currencyCode))
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+        }
+    }
+
+    /// What the receipt could NOT be allocated against, when there is such a
+    /// figure to state. Static so the rule can be pinned without hosting a view.
+    ///
+    /// Nil covers both silences: a deploy predating `amount_left_minor` (the key
+    /// decodes nil, never a fabricated zero) and a receipt that landed entirely
+    /// on open debts, which has no remainder to announce.
+    static func unallocatedMinorUnits(in preview: CashReceiptPreview) -> Int? {
+        guard let left = preview.amountLeftMinor, left > 0 else { return nil }
+        return left
     }
 
     private var submitButton: some View {
@@ -273,15 +337,16 @@ struct ReceiveCashSheet: View {
                 Text("receipt_record_button".localized)
                     .font(.headline.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 52)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(AppColors.primary)
+        // `.borderedProminent` paints its label white whatever the tint, and
+        // `AppColors.primary` IS near-white in dark mode — the one submit on a
+        // real-cash sheet rendered as a blank pill. The app's own primary style
+        // pins `onPrimary` and owns the full-width geometry.
+        .buttonStyle(.appPrimary(isLoading: isSubmitting))
         // The empty preview is a refusal the server has already stated (§0.0.22
         // answers 200 with an empty list, then 422s the record). Submitting
         // anyway can only produce that 422, so the button reflects it.
         .disabled(request == nil || isSubmitting || hasNothingToAllocate)
-        .contentShape(Rectangle())
     }
 
     /// Debounced: the endpoint is a real request, not a keystroke service.

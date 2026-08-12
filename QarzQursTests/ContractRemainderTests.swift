@@ -735,4 +735,149 @@ final class DuplicatePrefillTests: XCTestCase {
         let payers = CreateGroupExpenseDraft.duplicating(expense, currentUserId: 8)
         XCTAssertNil(payers.paidByUserId)
     }
+
+    // MARK: - The e-money figures the row prints
+
+    /// `pending_receipt_minor` is the ONE amount in the `amounts` block that is
+    /// not built by `Money::fromMinor()` — ListCurrentUserBalanceItemsAction.php
+    /// emits `$reservedMinor` raw, the same minor figure it subtracts from
+    /// `remaining_minor`. Read through the major-units helper it became 100x the
+    /// reserved amount on the home badge, right next to Confirm/Dispute.
+    func testPendingReceiptMinorIsReadAsRawMinorUnits() throws {
+        let row = try JSONDecoder().decode(MeBalanceItem.self, from: Data(
+            #"{"obligation_id":1,"type":"pay","amounts":{"remaining":"270000.00","pending_receipt_minor":30000000}}"#.utf8
+        ))
+        XCTAssertEqual(row.pendingReceiptMinor, 30_000_000)
+        // Its major-unit siblings in the same block are unaffected.
+        XCTAssertEqual(row.remainingAmount, 27_000_000)
+
+        // A string-shaped value stays readable through the helper fallback
+        // rather than dropping the badge.
+        let stringShaped = try JSONDecoder().decode(MeBalanceItem.self, from: Data(
+            #"{"obligation_id":1,"type":"pay","amounts":{"pending_receipt_minor":"300000.00"}}"#.utf8
+        ))
+        XCTAssertEqual(stringShaped.pendingReceiptMinor, 30_000_000)
+
+        let absent = try JSONDecoder().decode(MeBalanceItem.self, from: Data(
+            #"{"obligation_id":1,"type":"pay","amounts":{}}"#.utf8
+        ))
+        XCTAssertNil(absent.pendingReceiptMinor)
+    }
+
+    /// `.value(nil)` tells the server "settle everything selected"
+    /// (wepay PreparePayAmountAction). Only an EMPTY field may mean that: an
+    /// entry the parser refuses is still showing a figure the payer typed.
+    func testPayAllRefusesAPartialAmountInsteadOfSettlingEverything() {
+        for typed in ["12.", ".", "-", "1 2 3 x"] {
+            XCTAssertEqual(
+                PayFlowAmountSupport.requestAmount(mode: .all, amountText: typed, target: nil),
+                .invalid(messageKey: "enter_valid_amount"),
+                "\(typed) must not be read as pay-all"
+            )
+        }
+
+        // An empty field — including one left holding only grouping spaces — is
+        // still how pay-all is expressed.
+        XCTAssertEqual(
+            PayFlowAmountSupport.requestAmount(mode: .all, amountText: "", target: nil),
+            .value(nil)
+        )
+        XCTAssertEqual(
+            PayFlowAmountSupport.requestAmount(mode: .all, amountText: "  ", target: nil),
+            .value(nil)
+        )
+        // A parseable entry is untouched.
+        XCTAssertEqual(
+            PayFlowAmountSupport.requestAmount(mode: .all, amountText: "12.50", target: nil),
+            .value(1250)
+        )
+    }
+
+    /// A receipt for more than the open debts is a clean 200 with a partial
+    /// plan: `RecordCashReceiptAction` then stores "what was actually allocated,
+    /// not what was asked for". The remainder has to reach the client before it
+    /// can be said out loud.
+    func testReceiptPreviewDecodesTheUnallocatedRemainder() throws {
+        let preview = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"data":{"amount_minor":30000,"total_allocated_minor":30000,"amount_left_minor":20000,"currency":"UZS","allocations":[{"obligation_id":7,"amount_minor":30000}]}}"#.utf8
+        ))
+        XCTAssertEqual(preview.amountMinor, 30_000)
+        XCTAssertEqual(preview.amountLeftMinor, 20_000)
+
+        // The web client's name for the same headline stands in if the
+        // contractual key is ever missing.
+        let webShaped = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"total_allocated_minor":30000,"amount_left_minor":0,"allocations":[]}"#.utf8
+        ))
+        XCTAssertEqual(webShaped.amountMinor, 30_000)
+        XCTAssertEqual(webShaped.amountLeftMinor, 0)
+
+        // A server predating the key decodes nil, never a fabricated zero.
+        let older = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"amount_minor":30000,"allocations":[]}"#.utf8
+        ))
+        XCTAssertNil(older.amountLeftMinor)
+    }
+
+    /// …and the receive sheet only states that remainder when there is one. A
+    /// fully allocated receipt (`amount_left_minor: 0`) and a deploy predating
+    /// the key must both stay silent: a "Not applied — 0" line under every
+    /// ordinary receipt teaches the recorder to skip the row on the one occasion
+    /// it means their cash was under-recorded.
+    @MainActor
+    func testReceiveSheetStatesTheRemainderOnlyWhenThereIsOne() throws {
+        let partial = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"amount_minor":30000,"amount_left_minor":20000,"allocations":[{"obligation_id":7,"amount_minor":30000}]}"#.utf8
+        ))
+        XCTAssertEqual(ReceiveCashSheet.unallocatedMinorUnits(in: partial), 20_000)
+
+        let exact = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"amount_minor":30000,"amount_left_minor":0,"allocations":[{"obligation_id":7,"amount_minor":30000}]}"#.utf8
+        ))
+        XCTAssertNil(ReceiveCashSheet.unallocatedMinorUnits(in: exact))
+
+        let older = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"amount_minor":30000,"allocations":[]}"#.utf8
+        ))
+        XCTAssertNil(ReceiveCashSheet.unallocatedMinorUnits(in: older))
+    }
+
+    /// Both labels the summary rows are drawn with have to exist in all three
+    /// languages: the un-allocated row is the only place the sheet says the
+    /// server would record less than the cash that was handed over, and a raw
+    /// key (or an English fallback) there is a money sentence nobody can read.
+    func testReceiptPreviewSummaryLabelsExistInEveryLanguage() throws {
+        let bundle = Bundle(for: QarzQursAppDelegate.self)
+        let suiteName = "ContractRemainderTests.receiptSummary.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        for key in ["label_allocated", "pay_amount_not_allocated"] {
+            var copy: [LocalizationManager.Language: String] = [:]
+            for language in LocalizationManager.Language.allCases {
+                let manager = LocalizationManager(defaults: defaults, bundle: bundle)
+                manager.language = language
+                let value = manager.localized(key)
+                XCTAssertNotEqual(value, key, "\(key) is missing from \(language.rawValue).lproj")
+                XCTAssertFalse(value.isEmpty, "\(key) is empty in \(language.rawValue).lproj")
+                copy[language] = value
+            }
+            XCTAssertNotEqual(copy[.russian], copy[.english], "\(key) fell back to English in ru")
+            XCTAssertNotEqual(copy[.uzbek], copy[.english], "\(key) fell back to English in uz")
+        }
+    }
+
+    /// `idempotent_replay` is absent on plenty of command responses and must
+    /// read false, not throw — the downcast that used to sit here did nothing.
+    func testCashLoanCommandReplayFlagDefaultsToFalse() throws {
+        let replayed = try JSONDecoder().decode(CashLoanCommandResponse.self, from: Data(
+            #"{"data":{"id":3},"idempotent_replay":true}"#.utf8
+        ))
+        XCTAssertTrue(replayed.idempotentReplay)
+
+        let first = try JSONDecoder().decode(CashLoanCommandResponse.self, from: Data(
+            #"{"data":{"id":3}}"#.utf8
+        ))
+        XCTAssertFalse(first.idempotentReplay)
+    }
 }

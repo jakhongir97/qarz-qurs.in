@@ -11,6 +11,7 @@ final class RealtimeScopeObserver {
     private var onEvent: @MainActor (ScopeUpdatedEvent) async -> Void
     private var scopeUpdatedCancellable: AnyCancellable?
     private var debounceTask: Task<Void, Never>?
+    private var pendingEvents: [ScopeUpdatedEvent] = []
 
     init(
         scopeType: ScopeType,
@@ -48,17 +49,34 @@ final class RealtimeScopeObserver {
             }
     }
 
+    /// Coalesces the window rather than replacing it. A burst of the same
+    /// entity still collapses to one refresh, but two events of DIFFERENT
+    /// entities inside the window are both delivered: cancelling used to drop
+    /// the earlier one outright, and because `detailRefreshPlan` maps a message
+    /// to `.partial([.messages])` — which `refreshRealtimeSegments` returns
+    /// from without touching money — a word arriving 300 ms after a payment
+    /// cancelled the money refresh and left the new balance off screen.
     private func scheduleDebouncedEvent(_ event: ScopeUpdatedEvent) {
+        pendingEvents.append(event)
         debounceTask?.cancel()
         debounceTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 try await Task.sleep(nanoseconds: debounceNanoseconds)
             } catch {
+                // Cancelled by a newer event: the queue is deliberately left
+                // standing so its replacement drains this one too.
                 return
             }
             if Task.isCancelled { return }
-            await onEvent(event)
+            var seenEntityTypes = Set<String>()
+            let events = self.pendingEvents.filter {
+                seenEntityTypes.insert($0.entityType ?? "").inserted
+            }
+            self.pendingEvents = []
+            for event in events {
+                await self.onEvent(event)
+            }
         }
     }
 }

@@ -14,6 +14,14 @@ final class CashReceiptsStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var hasMore = false
     @Published private(set) var hasLoaded = false
+    /// Whether a list load has been ATTEMPTED, however it ended.
+    ///
+    /// `hasLoaded` latches only on an answer, so one flaky `/me/receipts` — a
+    /// transport failure, a 5xx — used to hide "Pul oldim" for the rest of the
+    /// screen visit with no error and no retry. A surface that only needs to
+    /// know the store has stopped waiting reads this instead; the 404 still
+    /// latches `isUnavailable`, which hides the feature on its own.
+    @Published private(set) var didAttemptInitialLoad = false
     /// The pre-deploy server: `/me/receipts` 404s. Remembered for the session;
     /// every receipt affordance (the "Pul oldim" button included) hides off it.
     @Published private(set) var isUnavailable = false
@@ -56,7 +64,10 @@ final class CashReceiptsStore: ObservableObject {
         guard force || !hasLoaded else { return }
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            didAttemptInitialLoad = true
+        }
 
         do {
             let page: CashReceiptsPage = try await apiClient.request(
@@ -154,6 +165,7 @@ final class CashReceiptsStore: ObservableObject {
         receipts = []
         hasMore = false
         hasLoaded = false
+        didAttemptInitialLoad = false
         isUnavailable = false
         errorMessage = nil
         isLoading = false

@@ -1354,6 +1354,27 @@ struct APIErrorPayload: Equatable {
             return "label_currency"
         case "title":
             return "title"
+        // Every free-text blob this app posts, under the one label it shows for
+        // them: a pair message `body`, a debt/expense/bundle `note`, a group
+        // `description`. Unmapped, an over-long or empty one of these collapsed
+        // to the bare "check the details" on forms whose only free-text input is
+        // that very field.
+        //
+        // `reason` is deliberately NOT here. It is free text on a cash-loan
+        // decline/cancel but the picked ENUM value on `POST /reports`
+        // (`ModerationStore.submitReport`) — one wire key, two meanings — and
+        // calling the report sheet's reason list "Note" is exactly the wrong
+        // copy this function's default arm exists to prevent.
+        case "body", "note", "description":
+            return "label_note"
+        // `name` is the group RENAME field — `PATCH /groups/{group}` validates
+        // `name` while create validates `title` (UpdateGroupController) — and
+        // `display_name` is the profile name. Each gets the label its own screen
+        // puts above the input; neither screen has a field called "Title".
+        case "name":
+            return "label_group_name"
+        case "display_name":
+            return "placeholder_display_name"
         case "due_date", "period":
             return "label_due_date"
         case "mode":

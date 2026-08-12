@@ -46,6 +46,17 @@ class GroupDetailViewModel: ObservableObject {
     static let manageRoutesAreDeployed = true
 
     let groupId: Int
+    /// Whether one of this screen's mutating commands (add members, leave, archive)
+    /// is already running.
+    ///
+    /// They used to gate on `isLoading`, which is the READ's flag: the group
+    /// refresh — snapshot, members, then expenses+debts+bundles, with the expenses
+    /// paged — holds it for as long as it runs, and it re-fires on appear, on scene
+    /// activation and on pull-to-refresh. A leave tapped inside that window was
+    /// dropped before the request was ever issued, and the caller reported the
+    /// generic failure sentence for a `POST /groups/{id}/leave` that never happened.
+    /// Commands only ever have to exclude each other.
+    private var isCommandInFlight = false
     private var realtimeObserver: RealtimeScopeObserver?
     private let refreshGate = RealtimeRefreshGate()
     let realtimeRefreshDebounceNanoseconds: UInt64
@@ -96,7 +107,8 @@ class GroupDetailViewModel: ObservableObject {
     /// `group.member_already_exists` used to return true here and dismiss the picker
     /// on a no-op.
     func addMembers(userIds: [Int]) async -> Bool {
-        guard !isLoading else { return false }
+        guard !isCommandInFlight else { return false }
+        isCommandInFlight = true
         isLoading = true
         errorMessage = nil
         errorPayload = nil
@@ -117,6 +129,7 @@ class GroupDetailViewModel: ObservableObject {
             // error fields on entry, so anything set before it would be wiped.
             lastAddMemberFailures = failures
             isLoading = false
+            isCommandInFlight = false
 
             guard addedCount > 0 || failures.isEmpty else {
                 errorMessage = Self.addMemberFailureMessage(for: failures)
@@ -129,6 +142,7 @@ class GroupDetailViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
+            isCommandInFlight = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
             return false
@@ -151,7 +165,8 @@ class GroupDetailViewModel: ObservableObject {
     }
 
     func leaveGroup() async -> Bool {
-        guard !isLoading else { return false }
+        guard !isCommandInFlight else { return false }
+        isCommandInFlight = true
         isLoading = true
         // Cleared on entry and written in the catch, the way `fetchGroupDetails` and
         // the sibling list view models do it. Both catches used to set nothing at all,
@@ -164,9 +179,11 @@ class GroupDetailViewModel: ObservableObject {
         do {
             try await apiClient.requestVoid(.leaveGroup(groupId: groupId), method: "POST")
             isLoading = false
+            isCommandInFlight = false
             return true
         } catch {
             isLoading = false
+            isCommandInFlight = false
             // Both fields come from the SAME error: a payload that outlived its
             // sentence would hand the banner some earlier failure's recovery grammar.
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
@@ -176,7 +193,8 @@ class GroupDetailViewModel: ObservableObject {
     }
 
     func archiveGroup() async -> Bool {
-        guard !isLoading else { return false }
+        guard !isCommandInFlight else { return false }
+        isCommandInFlight = true
         isLoading = true
         errorMessage = nil
         errorPayload = nil
@@ -184,9 +202,11 @@ class GroupDetailViewModel: ObservableObject {
         do {
             try await apiClient.requestVoid(.archiveGroup(groupId: groupId), method: "POST")
             isLoading = false
+            isCommandInFlight = false
             return true
         } catch {
             isLoading = false
+            isCommandInFlight = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
             return false
@@ -539,13 +559,19 @@ class GroupDetailViewModel: ObservableObject {
         }
     }
 
+    // The bundle list is unpaginated. `ListGroupExpenseBundlesAction` answers a bare
+    // `data` array — no `pagination` node, and `page` / `per_page` are not even read
+    // — so driving it through `PaginationSupport.collectAllPages` bought a second,
+    // identical GET the moment a group reached 40 bundles: with no pagination to
+    // consult, `resolveHasMore` reads "came back full" as "there is more", and the
+    // duplicate rows were then discarded by `appendUnique`. One call, like the three
+    // pair-scoped lists. `fetchAllGroupExpenses`/`fetchAllGroupDebts` stay paged —
+    // those routes do return `pagination`.
     private func fetchAllGroupBundles() async throws -> [ExpenseBundle] {
-        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
-            let response: BundleListResponse = try await apiClient.request(
-                .listBundles(groupId: groupId, page: page, perPage: perPage)
-            )
-            return PaginationSupport.Page(items: response.data)
-        }
+        let response: BundleListResponse = try await apiClient.request(
+            .listBundles(groupId: groupId)
+        )
+        return response.data
     }
 
     private func needsExpenseDetails(_ expense: Expense) -> Bool {

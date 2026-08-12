@@ -133,11 +133,18 @@ private struct PairChatPresentationModifier: ViewModifier {
                     target: $detailNavigationTarget
                 )
             ) {
+                // A second in-thread push replaces one debt id with another while
+                // the presented Bool never moves, and `.debt` → `.debt` stays the
+                // same `_ConditionalContent` branch — so `DebtDetailView` keeps
+                // debt A's loaded snapshot while its Pay button reads the live id.
+                // The target's own stable id is the identity, so a different
+                // record rebuilds the leaf; the same record leaves it alone.
                 PairChatDetailDestination(
                     pairId: pairId,
                     detailNavigationTarget: detailNavigationTarget,
                     pairDetailViewModel: pairDetailViewModel
                 )
+                .id(detailNavigationTarget?.id)
             }
     }
 

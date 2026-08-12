@@ -1922,3 +1922,12 @@
    Tarjima yoʻq joyda server lotin oʻzbekchani beradi va buni yashirmaydi;
    oʻquvchi ham oldidagi matn ilova tilida emasligini bilishi kerak. */
 "agreement_document_locale_notice" = "Bu hujjat imzolangan til — %@. Hujjatning oʻz matni oʻsha tilda qoladi.";
+
+/* Build 51 pre-ship audit fixes */
+"ledger_load_more_entries" = "Eski yozuvlarni koʻrsatish";
+"ledger_reminder_due_body_owed" = "%1$@ sizga %2$@ qarzdor — muddati bugun.";
+"ledger_reminder_due_body_owing" = "Siz %1$@ ga %2$@ qarzdorsiz — muddati bugun.";
+"ledger_reminder_overdue_body_owed" = "%1$@ sizga %2$@ qarzdor — muddati uch kun oldin oʻtdi.";
+"ledger_reminder_overdue_body_owing" = "Siz %1$@ ga %2$@ qarzdorsiz — muddati uch kun oldin oʻtdi.";
+"agreement_verification_qr_accessibility" = "Tekshiruv QR kodi — ushbu kelishuvni tekshirish uchun skanerlang";
+"attachment_load_failed" = "Bu suratni yuklab boʻlmadi.";

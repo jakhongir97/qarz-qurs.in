@@ -124,23 +124,51 @@ final class PairMessagesModel: ObservableObject {
             )
             let wasRefresh = hasLoaded
             let previouslyKnownIds = Set(messages.map(\.id))
-            messages = page.items.sorted { $0.id < $1.id }
+            // The words get the treatment the money half already has
+            // (`PairDetailViewModel.refreshedHistoryItems(page:preserving:)`):
+            // a refresh returns the newest page, and replacing the array with it
+            // threw away every older page the reader had loaded — on `.onAppear`,
+            // on foregrounding, on pull-to-refresh and after every cash action.
+            // Rows strictly older than the fresh page are kept verbatim.
+            //
+            // Kept only when the fresh page still OVERLAPS what is held. There
+            // is no promise that the two ranges touch: more than a page can land
+            // between two refreshes, and concatenating across that gap splices
+            // `[8, 9] + [60, 61]` with everything between silently missing and
+            // no way back to it — `loadOlder` pages off `messages.first`, the
+            // GLOBALLY oldest id, so `before_id` can never address a hole in the
+            // middle, and the line below freezes the affordance in exactly that
+            // case. With no overlap this falls back to taking the fresh page
+            // whole, which is contiguous and can page backwards again.
+            let refreshed = page.items.sorted { $0.id < $1.id }
+            let preservedOlder = refreshed.first.map { first in
+                messages.contains { $0.id >= first.id }
+                    ? messages.filter { $0.id < first.id }
+                    : []
+            } ?? []
+            messages = preservedOlder + refreshed
             hasLoaded = true
             isUnavailable = false
-            hasOlder = page.hasMore || page.items.count >= pageSize
+            // ...and the affordance must not be reset by that: with an older tail
+            // preserved, this page's `has_more` describes rows we already hold.
+            let refreshedHasOlder = page.hasMore || page.items.count >= pageSize
+            hasOlder = preservedOlder.isEmpty ? refreshedHasOlder : hasOlder
             // Confirmed messages replace their optimistic twins — but ONLY a
             // message that is (a) newly appeared since the last load and
             // (b) authored by me can be a twin. Matching on body alone would
             // let last week's identical "ok", or the counterparty's concurrent
             // same text, delete an in-flight send whose later failure would
             // then be silently swallowed (no row left to mark `.failed`).
+            //
+            // Counted, not a set: two in-flight sends of the SAME body are two
+            // messages, and one of them landing must retire ONE bubble. A set
+            // retired both, leaving the second send's failure with no row to
+            // mark `.failed` — no error, no Retry, nothing on screen.
             if wasRefresh, let currentUserId {
-                let freshOwnBodies = Set(
-                    messages
-                        .filter { !previouslyKnownIds.contains($0.id) && $0.senderId == currentUserId }
-                        .compactMap(\.body)
-                )
-                outgoing.removeAll { $0.state == .sending && freshOwnBodies.contains($0.body) }
+                let confirmedBodies = messages
+                    .filter { !previouslyKnownIds.contains($0.id) && $0.senderId == currentUserId }
+                    .compactMap(\.body)
+                outgoing = Self.retainedOutgoing(outgoing, confirmedBodies: confirmedBodies)
             }
         } catch {
             if case APIError.serverError(let payload) = error, payload.status == 404 {
@@ -158,6 +186,35 @@ final class PairMessagesModel: ObservableObject {
             }
             // Other failures: the thread's money content is the screen's job;
             // a failed message load stays quiet and retries on next entry.
+        }
+    }
+
+    /// The optimistic bubbles a freshly loaded page has NOT confirmed.
+    ///
+    /// One landed body retires one bubble, not every bubble carrying that body:
+    /// two in-flight sends of the same text are two messages, and set membership
+    /// removed both — so the second send's later failure had no row left to mark
+    /// `.failed`, leaving no error, no Retry and nothing on screen. `filter`
+    /// visits in order, exactly once each, so the OLDEST duplicate goes first.
+    ///
+    /// `static` so the counting rule can be asserted without a live pair and a
+    /// network, the way `PairDetailViewModel.commitOutcome` is.
+    static func retainedOutgoing(
+        _ outgoing: [OutgoingMessage],
+        confirmedBodies: [String]
+    ) -> [OutgoingMessage] {
+        var remainingByBody: [String: Int] = [:]
+        for body in confirmedBodies {
+            remainingByBody[body, default: 0] += 1
+        }
+        return outgoing.filter { candidate in
+            guard candidate.state == .sending,
+                  let remaining = remainingByBody[candidate.body],
+                  remaining > 0 else {
+                return true
+            }
+            remainingByBody[candidate.body] = remaining - 1
+            return false
         }
     }
 
@@ -260,6 +317,18 @@ final class PairMessagesModel: ObservableObject {
                 if payload.status == 404 {
                     isUnavailable = true
                 }
+                // The content filter refuses `body` with a 422 whose top-level
+                // code is the generic `validation_error`
+                // (`SendPairMessageController.php:24`, `NotObjectionable`), and
+                // the resolver has no `body` field name to enrich it with — so
+                // the writer was told to "check the details" of a one-field
+                // composer. Every other composer already says this sentence via
+                // `objectionableFields(in:)`; the thread is the last one that
+                // did not. Read before the block arm so a block, which disables
+                // the composer outright, still has the last word.
+                if ErrorMessageResolver.objectionableFields(in: error).contains("body") {
+                    failureMessage = "moderation_field_refused".localized
+                }
                 if payload.code == "moderation.user_blocked" {
                     // The existing contract: a block disables the composer.
                     isBlockedByModeration = true
@@ -281,6 +350,34 @@ final class PairMessagesModel: ObservableObject {
     }
 }
 
+/// The words half of `PairTimelineBlockedText` (`PairChatSections.swift:736`),
+/// kept beside the bubble that prints it.
+///
+/// A message body is masked exactly once, inside `PairMessage.init(from:)`
+/// (`Models/PairMessage.swift:34-38`), so a row decoded BEFORE the block keeps
+/// the words it was decoded with — the same hole the money cards have, on the
+/// same screen, and messages are the rows that carry Report. The sweep
+/// (`PairChatView.handleModerationChange` → `loadInitial(force: true)`) cannot
+/// be the whole answer, for the two reasons that enum already gives: the
+/// refresh above deliberately carries every page older than the fresh one over
+/// VERBATIM, so a reader who has paged back would refetch and still be reading
+/// the slur; and the refetch can simply fail, while `ModerationStore.block`
+/// unions the id in before it awaits anything.
+///
+/// The derivation is the decoder's, asked again: the sender is the author and
+/// the row's own `content_hidden` is the second signal. Nothing here can undo a
+/// mask — an unblock stays the sweep's job, since no render rule can restore
+/// text a decoder already replaced with the placeholder.
+extension PairTimelineBlockedText {
+    static func messageBody(of message: PairMessage) -> String {
+        BlockedContentMasking.maskAuthored(
+            message.body,
+            authorId: message.senderId,
+            serverFlagged: message.contentHidden
+        ) ?? ""
+    }
+}
+
 /// One text bubble. Mine trail, theirs lead; theirs carry Report (messages are
 /// UGC) and both carry Copy. Money bubbles keep their own richer card — the
 /// two kinds share the TIMELINE, which is the honest half of "one renderer
@@ -289,16 +386,29 @@ struct PairMessageBubble: View {
     let message: PairMessage
     let isMine: Bool
     let onReport: (() -> Void)?
+    /// The viewer's blocked set, OBSERVED rather than read once — the same
+    /// subscription `PairHistoryItemCard` takes (`PairChatSections.swift:878`).
+    /// The property wrapper is the whole of it: the re-mask below reads the
+    /// lock-guarded registry mirror, and without a declared dependency on the
+    /// published original SwiftUI has no reason to re-run this body when the set
+    /// moves.
+    @ObservedObject private var moderation = ModerationStore.shared
     @Environment(\.colorScheme) private var colorScheme
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    /// This bubble's body, re-masked on every render — see
+    /// `PairTimelineBlockedText.messageBody(of:)` above.
+    private var maskedBody: String {
+        PairTimelineBlockedText.messageBody(of: message)
+    }
 
     var body: some View {
         HStack {
             if isMine { Spacer(minLength: 48) }
 
             VStack(alignment: isMine ? .trailing : .leading, spacing: 2) {
-                Text(message.body ?? "")
+                Text(maskedBody)
                     .font(.body)
                     .foregroundStyle(isMine ? AppColors.onPrimary : .primary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -327,7 +437,10 @@ struct PairMessageBubble: View {
             }
             .contextMenu {
                 Button {
-                    UIPasteboard.general.string = message.body
+                    // The masked body, not the raw one: Copy survives a block,
+                    // so the raw string would otherwise walk out of the app on
+                    // the very row the reader just hid.
+                    UIPasteboard.general.string = maskedBody
                     AppHaptics.selection()
                 } label: {
                     Label("copy_action".localized, systemImage: "doc.on.doc")

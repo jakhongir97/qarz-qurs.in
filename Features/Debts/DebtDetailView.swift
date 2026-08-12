@@ -411,7 +411,10 @@ struct DebtDetailView: View {
         .sheet(item: $duplicateSource) { debt in
             DuplicateDebtSheet(scope: scope, debt: debt, currentUserId: currentUserId)
         }
-        .task {
+        // Keyed on the id: a second in-thread push swaps the debt under a
+        // retained detail view, and an unkeyed `.task` never re-runs — the
+        // screen would keep debt A's snapshot while its Pay button targets B.
+        .task(id: debtId) {
             await loadDebtDetails()
         }
         .sheet(isPresented: $showPaymentSheet, onDismiss: reloadDebtDetailsAfterSheet) {
@@ -813,6 +816,13 @@ private struct DebtVoidSection: View {
                         Button(action: onDeclineVoid) {
                             Label("debt_void_decline".localized, systemImage: "xmark.circle")
                                 .font(.subheadline.weight(.semibold))
+                                // `.borderedProminent` paints its label white
+                                // whatever the tint, and `AppColors.primary` IS
+                                // near-white in dark mode — the leading verb
+                                // went blank beside a legible destructive one.
+                                // The prominent style stays: it carries the
+                                // emphasis this decision is arranged around.
+                                .foregroundStyle(AppColors.onPrimary)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.center)

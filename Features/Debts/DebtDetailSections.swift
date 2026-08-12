@@ -671,47 +671,56 @@ private struct DebtDetailObligationRow: View {
             // figures are one-line and scalable, so they degrade gracefully; a
             // clipped number does not.
             VStack(alignment: alignment, spacing: AppSpacing.xSmall) {
-                Text(obligation.remainingText)
-                    .font(.body.weight(.bold))
-                    .numericMoney(obligation.remainingText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                Text(String(format: "amount_of_total".localized, obligation.totalText))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(AppColors.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(
-                String(
-                    format: "amount_remaining_of_total".localized,
-                    obligation.remainingText,
-                    obligation.totalText
+                VStack(alignment: alignment, spacing: AppSpacing.xSmall) {
+                    Text(obligation.remainingText)
+                        .font(.body.weight(.bold))
+                        .numericMoney(obligation.remainingText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                    Text(String(format: "amount_of_total".localized, obligation.totalText))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(
+                    String(
+                        format: "amount_remaining_of_total".localized,
+                        obligation.remainingText,
+                        obligation.totalText
+                    )
                 )
-            )
+
+                // Payment used to be an accepted obligation's only exit (§0.0.6): if the
+                // debtor never paid, the record was permanent — the debt could not be
+                // closed (close needs SETTLED) and could not be deleted (an obligation
+                // exists). Only the creditor sees this, and only on an open leg.
+                //
+                // It sits IN the money column rather than in an `.overlay`: an overlay
+                // reserves no space, so the red verb was painted straight across the
+                // figures this row exists to state — a whole caption line of them once
+                // the reader is at an accessibility text size. The label carries its own
+                // 44pt box because `.buttonStyle(.plain)` on a bare `Text` otherwise
+                // collapses the tap target to the glyph rect.
+                if obligation.canForgive {
+                    Button(role: .destructive) {
+                        showsForgiveConfirmation = true
+                    } label: {
+                        Text("obligation_forgive".localized)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppColors.error)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isLoading)
+                }
+            }
         }
         .padding(.vertical, AppSpacing.medium)
         .appMoneyContextMenu(copyAmount: obligation.remainingText)
-        // Payment used to be an accepted obligation's only exit (§0.0.6): if the
-        // debtor never paid, the record was permanent — the debt could not be
-        // closed (close needs SETTLED) and could not be deleted (an obligation
-        // exists). Only the creditor sees this, and only on an open leg.
-        .overlay(alignment: .bottomLeading) {
-            if obligation.canForgive {
-                Button(role: .destructive) {
-                    showsForgiveConfirmation = true
-                } label: {
-                    Text("obligation_forgive".localized)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppColors.error)
-                }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
-                .padding(.bottom, AppSpacing.xSmall)
-            }
-        }
         .confirmationDialog(
             "obligation_forgive_confirm_title".localized,
             isPresented: $showsForgiveConfirmation,

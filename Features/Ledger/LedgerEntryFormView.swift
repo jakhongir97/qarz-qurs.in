@@ -97,6 +97,10 @@ struct LedgerEntryFormView: View {
         case name, phone, amount, note
     }
 
+    /// `@MainActor` so the `.shared` default argument resolves where reading a
+    /// main-actor isolated singleton is legal. Every call site is a view body,
+    /// which is already on the main actor.
+    @MainActor
     init(
         mode: Mode = .create,
         prefill: LedgerEntryDraft? = nil,
@@ -151,8 +155,14 @@ struct LedgerEntryFormView: View {
                     }
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
+                    // Amount is a `.decimalPad` and phone a `.phonePad`: neither
+                    // has a return key, so without these the pad can cover the
+                    // fields below it with no way back. Same three guards the
+                    // receive-cash sheet carries.
+                    .dismissKeyboardOnTap()
                 }
                 .appBoundedScroll()
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle(
                 (isEditing ? "ledger_edit_title" : "ledger_create_title").localized
@@ -166,6 +176,9 @@ struct LedgerEntryFormView: View {
             }
         }
         .appSheetChrome()
+        // Outside the NavigationStack, after the chrome — a keyboard toolbar
+        // declared deeper does not reliably resolve.
+        .keyboardToolbar()
         .interactiveDismissDisabled(draft.hasContent)
         .confirmationDialog(
             "discard_changes_title".localized,
@@ -309,12 +322,14 @@ struct LedgerEntryFormView: View {
                 Text((isEditing ? "ledger_save_button" : "ledger_create_button").localized)
                     .font(.headline.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 52)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(AppColors.primary)
+        // `.borderedProminent` paints its label white whatever the tint, and
+        // `AppColors.primary` IS near-white in dark mode — the only submit on
+        // this screen rendered as a blank pill. The app's own primary style
+        // pins `onPrimary` against that same fill, and owns the full-width
+        // geometry the label used to declare for itself.
+        .buttonStyle(.appPrimary(isLoading: isSubmitting))
         .disabled(!draft.isValid || isSubmitting)
-        .contentShape(Rectangle())
     }
 
     private func handleCancel() {

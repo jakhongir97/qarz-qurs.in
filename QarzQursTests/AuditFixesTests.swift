@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Qarz_Qurs
 
@@ -1680,4 +1681,444 @@ final class PayTargetAggregationTests: XCTestCase {
         XCTAssertEqual(option.remainingAmount, 5_000_000)
         XCTAssertNil(option.counterpartyName)
     }
+
+    // MARK: - The sign-out purge must not take the notebook migration's key
+
+    /// `POST /me/ledger-entries` has no server-side `client_ref` dedupe, so the
+    /// persisted idempotency key is the only thing standing between a lost 201
+    /// and a second copy of the row. The migrate intent already names the user
+    /// and the server scopes idempotency per (user_id, key), so keeping it can
+    /// never replay into the next account — while dropping it duplicates a
+    /// notebook row for anyone who signs out between the lost 201 and the retry.
+    func testSignOutPurgeKeepsTheUserScopedMigrationKeyOnly() throws {
+        let suiteName = "CashLoanIdempotencyKeepPrefix.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = CashLoanIdempotencyStore(defaults: defaults)
+
+        let migrateIntent = "ledger-migrate|v1|7|row--1"
+        let handoverIntent = "cash-handover|confirm|55"
+        let migrateKey = store.key(for: migrateIntent)
+        let handoverKey = store.key(for: handoverIntent)
+
+        store.clearAll(keepingPrefix: "ledger-migrate|")
+
+        XCTAssertEqual(
+            store.key(for: migrateIntent),
+            migrateKey,
+            "the retry after a lost 201 must present the same key"
+        )
+        XCTAssertNotEqual(
+            store.key(for: handoverIntent),
+            handoverKey,
+            "everything not namespaced by user must still go with the session"
+        )
+    }
+
+    /// The no-argument form is unchanged for every other caller.
+    func testClearAllWithoutAPrefixStillDropsEveryKey() throws {
+        let suiteName = "CashLoanIdempotencyClearAll.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = CashLoanIdempotencyStore(defaults: defaults)
+
+        let migrateIntent = "ledger-migrate|v1|7|row--1"
+        let migrateKey = store.key(for: migrateIntent)
+
+        store.clearAll()
+
+        XCTAssertNotEqual(store.key(for: migrateIntent), migrateKey)
+    }
+
+    /// Only the kept prefix survives — a purge that matched nothing must leave
+    /// nothing behind either.
+    func testKeepingAPrefixNothingMatchesClearsTheStoreCompletely() throws {
+        let suiteName = "CashLoanIdempotencyKeepNothing.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = CashLoanIdempotencyStore(defaults: defaults)
+
+        let handoverIntent = "cash-handover|confirm|55"
+        let handoverKey = store.key(for: handoverIntent)
+
+        store.clearAll(keepingPrefix: "ledger-migrate|")
+
+        XCTAssertNotEqual(store.key(for: handoverIntent), handoverKey)
+    }
+
+    // MARK: - Account deletion with no id must still remove the notebook
+
+    /// `deleteAccount` reads the id before its round trip precisely because a
+    /// concurrent 401 can null the session out — but when it comes back nil
+    /// anyway, the purge used to return silently and leave a file of
+    /// counterparty names, phone numbers and amounts on a device whose owner
+    /// was told it was deleted. The notebook is per-install, so with no id to
+    /// name, the whole tree goes.
+    func testPurgingWithNoUserIdRemovesTheWholeNotebookTree() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("NotebookPurge.\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let notebook = LocalLedgerNotebook(rootDirectory: root)
+
+        _ = try await notebook.create(
+            userId: 7,
+            counterpartyName: "Karim",
+            counterpartyPhone: nil,
+            direction: .theyOweMe,
+            amountMinor: 200_000,
+            currency: "UZS",
+            dueDate: nil,
+            note: nil
+        )
+        let beforePurge = await notebook.entries(userId: 7)
+        XCTAssertEqual(beforePurge.count, 1)
+
+        await notebook.purge(userId: nil)
+
+        let afterPurge = await notebook.entries(userId: 7)
+        XCTAssertTrue(afterPurge.isEmpty)
+        XCTAssertFalse(fileManager.fileExists(atPath: root.path))
+    }
+
+    /// …and a named id still removes only that account's directory.
+    func testPurgingANamedUserLeavesOtherNotebooksAlone() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("NotebookPurgeScoped.\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let notebook = LocalLedgerNotebook(rootDirectory: root)
+
+        for userId in [7, 8] {
+            _ = try await notebook.create(
+                userId: userId,
+                counterpartyName: "Karim",
+                counterpartyPhone: nil,
+                direction: .theyOweMe,
+                amountMinor: 200_000,
+                currency: "UZS",
+                dueDate: nil,
+                note: nil
+            )
+        }
+
+        await notebook.purge(userId: 7)
+
+        let purged = await notebook.entries(userId: 7)
+        let kept = await notebook.entries(userId: 8)
+        XCTAssertTrue(purged.isEmpty)
+        XCTAssertEqual(kept.count, 1)
+    }
+}
+
+/// The session scope — the user id every per-user store on this device is keyed
+/// by — and the onboarding steps that live behind MyID.
+///
+/// The private notebook (§4) and the offline snapshots (§7) are both refused
+/// without an id, and the only id the app had was `/me`'s: a value a cold launch
+/// does not hold yet and an offline launch never receives, so a user's own rows
+/// read as empty for the whole session.
+final class SessionScopeAuditFixesTests: XCTestCase {
+
+    private static let sessionUserIdKey = "session_user_id"
+    private static let onboardingCompleteKey = "onboarding_completed"
+
+    /// `/me` for an account that has just passed MyID — every field
+    /// `User.hasStrongMyIDProof` demands, exactly as `MeController` emits them for
+    /// an identity-verified token.
+    private static let verifiedMeBody = #"""
+    {"id":9,"phone":"998901234567","identification":{"status":2,"provider":"myid","pinfl":"12345678901234","identified_at":"2026-08-13T10:00:00+00:00","requires_identification":false}}
+    """#
+
+    @MainActor
+    private func makeAppState(
+        defaults: UserDefaults,
+        token: String?,
+        respond: @escaping (String) throws -> (Int, String)
+    ) -> AppState {
+        let tokenStore = SessionScopeTokenStore(token: token)
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let (status, body) = try respond(request.url?.path ?? "")
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: status,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (Data(body.utf8), response)
+        }
+        return AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: SessionScopePushController(),
+            realtimeService: SessionScopeRealtimeController(),
+            defaults: defaults
+        )
+    }
+
+    private func makeDefaults(_ name: String) throws -> (UserDefaults, String) {
+        let suiteName = "\(name).\(UUID().uuidString)"
+        return (try XCTUnwrap(UserDefaults(suiteName: suiteName)), suiteName)
+    }
+
+    /// Offline, on a launch whose `/me` cannot answer: `currentUser` stays nil for
+    /// the whole process, and the notebook must still know whose rows to read.
+    @MainActor
+    func testTheScopeIdSurvivesALaunchWhoseMeNeverAnswers() throws {
+        let (defaults, suiteName) = try makeDefaults("SessionScopeOffline")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(true, forKey: Self.onboardingCompleteKey)
+        defaults.set(42, forKey: Self.sessionUserIdKey)
+
+        let appState = makeAppState(defaults: defaults, token: "live-token") { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+
+        XCTAssertNil(appState.currentUser, "a token alone names no user")
+        XCTAssertEqual(appState.lastKnownUserId, 42)
+        XCTAssertEqual(appState.sessionUserId, 42, "the notebook and the snapshots are scoped by this")
+    }
+
+    /// …and the signed-out launch must not inherit it, whatever is on disk.
+    @MainActor
+    func testASignedOutLaunchClaimsNoScopeId() throws {
+        let (defaults, suiteName) = try makeDefaults("SessionScopeSignedOut")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(77, forKey: Self.sessionUserIdKey)
+
+        let appState = makeAppState(defaults: defaults, token: nil) { _ in (200, "{}") }
+
+        XCTAssertNil(appState.sessionUserId)
+        XCTAssertNil(appState.lastKnownUserId)
+    }
+
+    @MainActor
+    func testSigningInRemembersTheScopeIdForTheNextLaunch() throws {
+        let (defaults, suiteName) = try makeDefaults("SessionScopeLogin")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let appState = makeAppState(defaults: defaults, token: nil) { _ in (200, "{}") }
+        let user = User(id: 7, phone: "998901234567", firstName: nil, lastName: nil, role: nil, status: nil)
+
+        XCTAssertTrue(appState.login(token: "token", user: user))
+
+        XCTAssertEqual(defaults.object(forKey: Self.sessionUserIdKey) as? Int, 7)
+        XCTAssertEqual(appState.sessionUserId, 7)
+    }
+
+    /// One account's id must never be readable from the next session — it is the
+    /// key the next session's notebook would be restored under.
+    @MainActor
+    func testSigningOutTakesTheScopeIdWithIt() async throws {
+        let (defaults, suiteName) = try makeDefaults("SessionScopeLogout")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let appState = makeAppState(defaults: defaults, token: nil) { _ in (200, "{}") }
+        let user = User(id: 7, phone: "998901234567", firstName: nil, lastName: nil, role: nil, status: nil)
+        XCTAssertTrue(appState.login(token: "token", user: user))
+        XCTAssertEqual(appState.sessionUserId, 7)
+
+        await appState.logout()
+
+        XCTAssertNil(defaults.object(forKey: Self.sessionUserIdKey))
+        XCTAssertNil(appState.sessionUserId)
+    }
+
+    /// `completeMyID` resumes onboarding at step 5 and then refreshes `/me`. That
+    /// `/me` carries full MyID proof by definition, and the promotion it used to
+    /// trigger swapped the signup for the main tabs mid-flow — so the display-name
+    /// step and the contacts-sync step never rendered for any real MyID signup.
+    @MainActor
+    func testAPostMyIDOnboardingResumeIsNotPromotedByItsOwnProof() async throws {
+        let (defaults, suiteName) = try makeDefaults("SessionScopePostMyID")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let appState = makeAppState(defaults: defaults, token: nil) { path in
+            path.hasSuffix("/me") ? (200, Self.verifiedMeBody) : (200, "{}")
+        }
+        let user = User(id: 9, phone: "998901234567", firstName: nil, lastName: nil, role: nil, status: nil)
+        XCTAssertTrue(
+            appState.beginOnboardingSession(token: "rotated-token", user: user, resumeStep: 5)
+        )
+
+        let refreshed = await appState.refreshCurrentUser()
+
+        XCTAssertEqual(
+            refreshed?.hasStrongMyIDProof,
+            true,
+            "the fixture has to be the proof the real backend sends, or this proves nothing"
+        )
+        XCTAssertFalse(appState.isOnboardingComplete, "steps 5 and 6 are still ahead")
+        XCTAssertEqual(appState.onboardingResumeStep, 5)
+    }
+
+    /// The promotion this guard must keep: `verifyOTP` resumes at step 3, and a
+    /// returning already-verified user has to land in the app rather than be sent
+    /// back through a signup they finished long ago.
+    @MainActor
+    func testAPreMyIDOnboardingResumeIsStillPromotedByAVerifiedMe() async throws {
+        let (defaults, suiteName) = try makeDefaults("SessionScopePreMyID")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let appState = makeAppState(defaults: defaults, token: nil) { path in
+            path.hasSuffix("/me") ? (200, Self.verifiedMeBody) : (200, "{}")
+        }
+        let user = User(id: 9, phone: "998901234567", firstName: nil, lastName: nil, role: nil, status: nil)
+        XCTAssertTrue(
+            appState.beginOnboardingSession(token: "phone-token", user: user, resumeStep: 3)
+        )
+
+        await appState.refreshCurrentUser()
+
+        XCTAssertTrue(appState.isOnboardingComplete)
+        XCTAssertNil(appState.onboardingResumeStep)
+    }
+}
+
+/// The overlay window shows one protection at a time and keeps the live view only
+/// while the content it is asked for does not change. So the order of the two tests
+/// is the whole contract: a locked app that backgrounds must stay on `.lock`, or the
+/// `AppLockView` is torn down and rebuilt on every round trip through the switcher.
+@MainActor
+final class AppScreenProtectionOrderTests: XCTestCase {
+
+    func testAnActiveLockOutranksTheBackgroundShield() {
+        XCTAssertEqual(
+            AppScreenProtection.resolve(
+                phase: .background,
+                shouldProtectAuthenticatedContent: true,
+                isLaunchOverlayVisible: false
+            ),
+            .lock
+        )
+    }
+
+    func testALockedAppKeepsTheSameContentAcrossAWholeBackgroundRoundTrip() {
+        let phases: [ScenePhase] = [.active, .inactive, .background, .inactive, .active]
+        let contents = phases.map {
+            AppScreenProtection.resolve(
+                phase: $0,
+                shouldProtectAuthenticatedContent: true,
+                isLaunchOverlayVisible: false
+            )
+        }
+
+        for (phase, content) in zip(phases, contents) {
+            XCTAssertEqual(content, .lock, "\(phase) must not swap out the live lock view")
+        }
+    }
+
+    func testBackgroundStillRaisesTheShieldWhenNoLockIsDue() {
+        XCTAssertEqual(
+            AppScreenProtection.resolve(
+                phase: .background,
+                shouldProtectAuthenticatedContent: false,
+                isLaunchOverlayVisible: false
+            ),
+            .shield
+        )
+    }
+
+    /// The lock is not shown over the launch overlay, so a cold launch that
+    /// backgrounds mid-animation must still be covered by the shield.
+    func testTheLaunchOverlayDefersToTheShieldNotToTheLock() {
+        XCTAssertEqual(
+            AppScreenProtection.resolve(
+                phase: .background,
+                shouldProtectAuthenticatedContent: true,
+                isLaunchOverlayVisible: true
+            ),
+            .shield
+        )
+        XCTAssertNil(
+            AppScreenProtection.resolve(
+                phase: .active,
+                shouldProtectAuthenticatedContent: true,
+                isLaunchOverlayVisible: true
+            )
+        )
+    }
+
+    func testAnUnlockedForegroundAppIsCoveredByNothing() {
+        for phase in [ScenePhase.active, .inactive] {
+            XCTAssertNil(
+                AppScreenProtection.resolve(
+                    phase: phase,
+                    shouldProtectAuthenticatedContent: false,
+                    isLaunchOverlayVisible: false
+                )
+            )
+        }
+    }
+
+    /// The manager is what feeds `shouldProtectAuthenticatedContent`, and it locks on
+    /// the same `.background` that used to hand the window to the shield — so the two
+    /// halves are checked together, not just the pure resolver in isolation.
+    func testBackgroundingAFaceIDSessionResolvesToTheLockNotTheShield() {
+        let manager = AppLockManager()
+        manager.prepareAtLaunch(isLoggedIn: true, isFaceIDEnabled: true)
+        manager.handleScenePhaseChange(.active, isLoggedIn: true, isFaceIDEnabled: true)
+
+        manager.handleScenePhaseChange(.background, isLoggedIn: true, isFaceIDEnabled: true)
+
+        XCTAssertEqual(
+            AppScreenProtection.resolve(
+                phase: .background,
+                shouldProtectAuthenticatedContent: manager.shouldProtectAuthenticatedContent(
+                    isLoggedIn: true,
+                    isFaceIDEnabled: true
+                ),
+                isLaunchOverlayVisible: false
+            ),
+            .lock
+        )
+    }
+}
+
+private final class SessionScopeTokenStore: SessionTokenStore {
+    private let lock = NSLock()
+    private var token: String?
+
+    var isLoggedIn: Bool { getToken() != nil }
+
+    init(token: String?) { self.token = token }
+
+    func saveToken(_ token: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        self.token = token
+        return true
+    }
+
+    func getToken() -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return token
+    }
+
+    func clearToken() {
+        lock.lock(); defer { lock.unlock() }
+        token = nil
+    }
+}
+
+private final class SessionScopePushController: PushNotificationControlling {
+    private(set) var currentUserId: Int?
+
+    func handleSessionActivated() {}
+
+    func handleSessionWillEnd(unregisterFromBackend: Bool) async {}
+
+    func syncCurrentUserId(_ userId: Int?) {
+        currentUserId = userId
+    }
+
+    @MainActor
+    func setOpenedNotificationHandler(_ handler: @escaping (PushNotificationRoute) -> Void) {}
+}
+
+private final class SessionScopeRealtimeController: RealtimeControlling {
+    @MainActor
+    func start(userId: Int, token: String) {}
+
+    @MainActor
+    func stop() {}
 }

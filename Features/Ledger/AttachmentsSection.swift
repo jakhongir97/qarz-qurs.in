@@ -11,7 +11,8 @@ import CryptoKit
 /// (`GET /attachments/{id}` → 302), lazily, per §6's existence-vs-content rule.
 @MainActor
 final class RecordAttachmentsModel: ObservableObject {
-    static let maxPixelSize: CGFloat = 2048
+    /// `nonisolated` because the downscale that reads it runs off the main actor.
+    nonisolated static let maxPixelSize: CGFloat = 2048
     static let perRecordLimit = 3
 
     @Published private(set) var attachments: [RecordAttachment] = []
@@ -39,7 +40,14 @@ final class RecordAttachmentsModel: ObservableObject {
     }
 
     func loadInitial() async {
+        // The clear sits AFTER the guard deliberately: once the roster is read
+        // this call is spent, and clearing above the guard would swallow the
+        // sentence an upload or a delete just wrote into the same slot.
         guard !isLoading, !hasLoaded else { return }
+        // A retry has to be able to succeed OUT of its own banner. Without this,
+        // the attempt that finally read the roster left the failed attempt's
+        // sentence on screen underneath a gallery that had just loaded.
+        errorMessage = nil
         isLoading = true
         defer { isLoading = false }
         do {
@@ -64,8 +72,13 @@ final class RecordAttachmentsModel: ObservableObject {
                 hasLoaded = true
                 return
             }
-            // A quiet section: load failures render nothing rather than a
-            // banner on a screen about something else.
+            // Anything else — a timeout, a 500, a 403 — leaves `attachments`
+            // empty and `hasLoaded` false, which is a record that HAS evidence
+            // photos rendering an empty strip. It has to say so in the slot the
+            // section already draws, or the gallery quietly claims there is
+            // nothing to see. `visibleMessage` answers nil for a cancellation,
+            // so leaving the screen mid-load still says nothing.
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
     }
 
@@ -174,10 +187,23 @@ struct RecordAttachmentsSection: View {
                     .foregroundStyle(palette.textSecondary)
 
                 if let error = model.errorMessage {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // Retry belongs to the roster READ alone. A first read that
+                    // failed leaves `hasLoaded` false, which is also what hides
+                    // the add tile below — so a single timed-out GET took the
+                    // upload path away for the rest of the visit with nothing on
+                    // screen to ask again. An upload or a delete that failed
+                    // leaves `hasLoaded` true and its own affordance in place,
+                    // and re-reading the list would not answer it (the load is
+                    // spent, so the button would do literally nothing): that
+                    // sentence states itself and carries no button.
+                    if model.hasLoaded {
+                        AppErrorBanner(message: error)
+                    } else {
+                        AppErrorBanner(
+                            message: error,
+                            onRetry: { Task { await model.loadInitial() } }
+                        )
+                    }
                 }
 
                 ScrollView(.horizontal) {
@@ -193,7 +219,16 @@ struct RecordAttachmentsSection: View {
                                 .accessibilityAddTraits(.isButton)
                         }
 
-                        if model.attachments.count < RecordAttachmentsModel.perRecordLimit {
+                        // `hasLoaded` first: the count is only an answer once the
+                        // roster was actually read. Inviting an upload into a list
+                        // the client failed to load marches the photo into
+                        // `attachment.limit_reached` against a visibly empty wall.
+                        if model.hasLoaded,
+                           model.attachments.count < RecordAttachmentsModel.perRecordLimit {
+                            // Read once, outside the picker's label: the closure is
+                            // not main-actor isolated, so touching the model's state
+                            // from inside it races the upload that writes it.
+                            let isUploading = model.isUploading
                             // No `photoLibrary: .shared()`: that argument opts
                             // into the in-process library and makes iOS demand a
                             // photo-library permission. This picker only ever
@@ -207,7 +242,7 @@ struct RecordAttachmentsSection: View {
                                 matching: .images
                             ) {
                                 VStack(spacing: 4) {
-                                    if model.isUploading {
+                                    if isUploading {
                                         ProgressView()
                                     } else {
                                         Image(systemName: "plus")
@@ -221,7 +256,7 @@ struct RecordAttachmentsSection: View {
                                 .appSurface(cornerRadius: AppRadius.small, shadow: .none)
                                 .contentShape(Rectangle())
                             }
-                            .disabled(model.isUploading)
+                            .disabled(isUploading)
                         }
                     }
                 }
@@ -280,6 +315,10 @@ private struct AttachmentThumbnail: View {
         }
         .frame(width: 72, height: 72)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.small))
+        // `.frame` positions the glyph, it does not extend the hit region: without
+        // this the tap that opens the viewer lands only on the placeholder symbol,
+        // ~22pt inside a 72pt tile — for good, since the load never re-fires.
+        .contentShape(Rectangle())
         .task {
             guard imageData == nil else { return }
             imageData = await model.loadImageData(attachmentId: attachment.id)
@@ -298,6 +337,7 @@ private struct AttachmentViewer: View {
     /// rides the same gate the section's caller wrapped uploads in.
     let performWrite: (@escaping () -> Void) -> Void
     @State private var imageData: Data?
+    @State private var didFailToLoad = false
     @State private var showDeleteConfirmation = false
     @Environment(\.dismiss) private var dismiss
 
@@ -310,8 +350,41 @@ private struct AttachmentViewer: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
+                } else if didFailToLoad {
+                    // `loadImageData` swallows every failure into nil and the load
+                    // runs once per presentation, so without this branch a photo
+                    // whose signed-URL fetch failed left the reader on a spinner
+                    // that never resolved and offered no way to ask again.
+                    VStack(spacing: AppSpacing.medium) {
+                        Text("attachment_load_failed".localized)
+                            .font(.footnote)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                        Button("retry".localized) {
+                            didFailToLoad = false
+                            Task {
+                                imageData = await model.loadImageData(attachmentId: attachment.id)
+                                didFailToLoad = imageData == nil
+                            }
+                        }
+                        .tint(.white)
+                    }
+                    .padding(AppSpacing.large)
                 } else {
                     ProgressView().tint(.white)
+                }
+
+                // The section's error slot is behind this sheet, so a delete the
+                // server refused — the uploader-only rule, a closed record — used
+                // to explain itself to nobody: the button just did nothing.
+                if let error = model.errorMessage {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(AppSpacing.large)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
             }
             .toolbar {
@@ -349,6 +422,7 @@ private struct AttachmentViewer: View {
         }
         .task {
             imageData = await model.loadImageData(attachmentId: attachment.id)
+            didFailToLoad = imageData == nil
         }
     }
 }

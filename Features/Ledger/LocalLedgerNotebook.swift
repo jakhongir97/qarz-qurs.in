@@ -213,8 +213,20 @@ actor LocalLedgerNotebook {
 
     /// Account deletion only. Logout deliberately does NOT reach this: the rows
     /// are the user's own and the server holds no copy to restore them from.
+    ///
+    /// A nil id used to make this a silent no-op — the worst possible answer at
+    /// the one moment the user has been told their records are gone, since it
+    /// leaves a file of counterparty names, phone numbers and amounts on the
+    /// device. When no id can be named, take the whole tree: the notebook is
+    /// per-install and lives under `Application Support/LocalNotebook`, so
+    /// nothing is lost that this deletion was not already destroying. Its
+    /// sibling `delete(userId:entryId:)` throws on the same nil rather than
+    /// reporting a removal it did not make.
     func purge(userId: Int?) {
-        guard let userId else { return }
+        guard let userId else {
+            try? fileManager.removeItem(at: rootDirectory)
+            return
+        }
         try? fileManager.removeItem(at: directoryURL(userId: userId))
     }
 

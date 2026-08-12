@@ -164,10 +164,31 @@ final class CashLoanIdempotencyStore {
         defaults.set(stored, forKey: defaultsKey)
     }
 
-    func clearAll() {
+    /// Drops every stored key, except those whose intent begins with
+    /// `keepingPrefix`.
+    ///
+    /// The exemption exists for intents that already name the user inside the
+    /// key. The server scopes idempotency per `(user_id, key)`, so such a key
+    /// cannot replay into another account — while dropping it costs the one
+    /// defence a command has when its 201 was lost and the app is signed out
+    /// before the retry: the next launch would mint a fresh key and write the
+    /// row twice. Anything NOT namespaced by user must still go, which is why
+    /// this is opt-in per prefix rather than a blanket keep.
+    func clearAll(keepingPrefix: String? = nil) {
         lock.lock()
         defer { lock.unlock() }
-        defaults.removeObject(forKey: defaultsKey)
+
+        guard let keepingPrefix, !keepingPrefix.isEmpty else {
+            defaults.removeObject(forKey: defaultsKey)
+            return
+        }
+
+        let kept = storedKeys().filter { $0.key.hasPrefix(keepingPrefix) }
+        if kept.isEmpty {
+            defaults.removeObject(forKey: defaultsKey)
+        } else {
+            defaults.set(kept, forKey: defaultsKey)
+        }
     }
 
     private func storedKeys() -> [String: String] {

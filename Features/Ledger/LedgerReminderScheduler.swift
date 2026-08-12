@@ -44,6 +44,14 @@ final class LedgerReminderScheduler {
     /// promise the app cannot keep, and no ask at a moment nobody chose).
     func rescheduleAll(for entries: [PersonalLedgerEntry], now: Date = Date()) async {
         guard let center else { return }
+        // Profile ▸ Push Notifications is the only switch a user can reach for,
+        // and it is worded for all of them. `disablePushFlow` only stops the
+        // server's half, so without this the notebook's own reminders survive
+        // the toggle — and any later notebook write re-arms the whole set.
+        guard PushNotificationManager.shared.isPushPreferenceEnabled else {
+            await cancelAll()
+            return
+        }
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized
             || settings.authorizationStatus == .provisional else {
@@ -64,8 +72,18 @@ final class LedgerReminderScheduler {
             content.title = reminder.title
             content.body = reminder.body
             content.sound = .default
-            // The deep link the app already understands for a notebook row.
-            content.userInfo = ["ledger_entry_id": reminder.entryId]
+            // Shaped like the scope-less pushes the app already routes: `type`
+            // is what `ScopeContextResolver.resolveActivityDestination` matches
+            // on, and with no scope in the payload the scoped resolve declines
+            // first, so the tap lands on Activity where the notebook is. The
+            // record id feeds `ActivityPushDestination.entityKey` so two
+            // reminders in the same 09:00 batch do not collapse into one
+            // another's dedupe window.
+            content.userInfo = [
+                "type": reminder.eventType,
+                "ledger_entry_id": reminder.entryId,
+                "payload": ["obligation_id": reminder.entryId]
+            ]
 
             let trigger = UNCalendarNotificationTrigger(
                 dateMatching: calendar.dateComponents(
@@ -103,6 +121,10 @@ final class LedgerReminderScheduler {
         let fireDate: Date
         let title: String
         let body: String
+        /// The `data.type` this reminder is delivered under — one of
+        /// `ActivityPushDestination.reminderEventTypes`, so the local
+        /// notification routes through the same resolver as the server's.
+        let eventType: String
     }
 
     /// Every reminder the notebook currently earns, nearest-first and capped.
@@ -133,6 +155,20 @@ final class LedgerReminderScheduler {
                 fromMinorUnits: entry.remainingMinor,
                 code: entry.currency ?? "UZS"
             )
+            // The notebook holds both directions, and the reminder is the app's
+            // only unprompted output — so it has to say which way the money
+            // runs, or the reader cannot tell whether to pay or to collect. A
+            // row whose direction did not decode keeps the neutral wording.
+            let dueBodyKey = entry.direction.map {
+                $0 == .theyOweMe
+                    ? "ledger_reminder_due_body_owed"
+                    : "ledger_reminder_due_body_owing"
+            } ?? "ledger_reminder_due_body"
+            let overdueBodyKey = entry.direction.map {
+                $0 == .theyOweMe
+                    ? "ledger_reminder_overdue_body_owed"
+                    : "ledger_reminder_overdue_body_owing"
+            } ?? "ledger_reminder_overdue_body"
 
             if dueDay > now {
                 reminders.append(
@@ -142,10 +178,11 @@ final class LedgerReminderScheduler {
                         fireDate: dueDay,
                         title: "ledger_reminder_due_title".localized,
                         body: String(
-                            format: "ledger_reminder_due_body".localized,
+                            format: dueBodyKey.localized,
                             displayName,
                             amount
-                        )
+                        ),
+                        eventType: "due_today"
                     )
                 )
             }
@@ -159,10 +196,11 @@ final class LedgerReminderScheduler {
                         fireDate: overdueDay,
                         title: "ledger_reminder_overdue_title".localized,
                         body: String(
-                            format: "ledger_reminder_overdue_body".localized,
+                            format: overdueBodyKey.localized,
                             displayName,
                             amount
-                        )
+                        ),
+                        eventType: "due_overdue"
                     )
                 )
             }

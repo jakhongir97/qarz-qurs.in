@@ -282,7 +282,10 @@ struct ExpenseDetailView: View {
         } message: {
             Text("expense_reject_confirm_message".localized)
         }
-        .task {
+        // Keyed on the id: a second in-thread push swaps the expense under a
+        // retained detail view, and an unkeyed `.task` never re-runs — the
+        // screen would keep expense A's snapshot while its Pay button targets B.
+        .task(id: expenseId) {
             await viewModel.fetchExpenseDetails(expenseId: expenseId)
         }
     }
@@ -1153,35 +1156,44 @@ private struct ExpenseObligationRow: View {
                     }
                 }
             }
-        } trailing: { _ in
-            // One figure, so it has no column of its own to align.
-            Text(amountText)
-                .font(.body.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .numericMoney(amountText)
-        }
-        .padding(.vertical, AppSpacing.medium)
-        // Payment used to be an accepted obligation's only exit (§0.0.6): if the
-        // participant never paid, the expense could be neither closed (close
-        // needs SETTLED) nor deleted (an obligation exists). Only the creditor
-        // sees this, and only on an open leg.
-        .overlay(alignment: .bottomLeading) {
-            if canForgive {
-                Button(role: .destructive) {
-                    showsForgiveConfirmation = true
-                } label: {
-                    Text("obligation_forgive".localized)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppColors.error)
+        } trailing: { alignment in
+            VStack(alignment: alignment, spacing: AppSpacing.xSmall) {
+                Text(amountText)
+                    .font(.body.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                    .numericMoney(amountText)
+
+                // Payment used to be an accepted obligation's only exit (§0.0.6):
+                // if the participant never paid, the expense could be neither
+                // closed (close needs SETTLED) nor deleted (an obligation exists).
+                // Only the creditor sees this, and only on an open leg.
+                //
+                // It sits IN the money column rather than in an `.overlay`: an
+                // overlay reserves no space, so the red verb was painted straight
+                // across the one figure this row exists to state, once the reader
+                // is at an accessibility text size. The label carries its own 44pt
+                // box because `.buttonStyle(.plain)` on a bare `Text` otherwise
+                // collapses the tap target to the glyph rect. Same shape as
+                // `DebtDetailSections.swift`.
+                if canForgive {
+                    Button(role: .destructive) {
+                        showsForgiveConfirmation = true
+                    } label: {
+                        Text("obligation_forgive".localized)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppColors.error)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isLoading)
                 }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
-                .padding(.bottom, AppSpacing.xSmall)
             }
         }
+        .padding(.vertical, AppSpacing.medium)
         .confirmationDialog(
             "obligation_forgive_confirm_title".localized,
             isPresented: $showsForgiveConfirmation,

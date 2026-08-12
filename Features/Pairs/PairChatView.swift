@@ -296,7 +296,13 @@ struct PairChatView: View {
                         reportableType: .message,
                         reportableId: message.id,
                         context: .pair,
-                        subject: message.body ?? ""
+                        // The masked body, matching the masked headline
+                        // `PairHistoryItemCard` reports (`PairChatSections.swift:908-911`).
+                        // Report survives a block — the two verbs are independent
+                        // — so the raw string would reprint the hidden sentence
+                        // back at the reader. The report is addressed by
+                        // `reportable_id`; the moderator loses nothing.
+                        subject: PairTimelineBlockedText.messageBody(of: message)
                     )
                 },
                 onRetryOutgoingMessage: { id in
@@ -1078,8 +1084,13 @@ struct PairChatView: View {
     /// `isUnavailable` starts false, so reading it alone offered "Pul oldim"
     /// on entry and withdrew it a round-trip later, which against a pre-deploy
     /// server was the only time it ever showed.
+    ///
+    /// "Has said so" means the load has STOPPED WAITING, not that it succeeded:
+    /// `hasLoaded` latches only on an answer, so one transport failure or 5xx
+    /// hid this control for the rest of the screen visit. `didAttemptInitialLoad`
+    /// covers that case; the 404 keeps hiding it through `isAvailable`.
     private var canCurrentUserReceiveCash: Bool {
-        receiptsStore.hasLoaded
+        (receiptsStore.hasLoaded || receiptsStore.didAttemptInitialLoad)
             && receiptsStore.isAvailable
             && pairNetAmount > 0
             && counterpartyUserId != nil

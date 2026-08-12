@@ -1123,18 +1123,16 @@ class AuthViewModel: ObservableObject {
     /// that `performAfterIdentityVerification` already owns. That is the honest
     /// shape of "later", not a degraded one: the alternative was a wall.
     ///
-    /// **App Review note.** Since wepay `94a45d0` the guideline 1.2 safety
-    /// controls are NOT in that "nothing else": `/reports/reasons`,
-    /// `POST /reports`, the three `/me/blocks` routes and
-    /// `POST /legal/acceptances` sit on plain `auth:sanctum` — deliberately the
-    /// least gated routes in the API — so a skipped session can report, block
-    /// and accept terms. What a skipped session still cannot do is SEE any UGC:
-    /// every content read remains inside `identity.verified`, so there is no
-    /// surface to exercise the controls on. That, not a 403 on the controls
-    /// themselves, is why the demo-account notes in the Apple reply must still
-    /// say not to tap "Skip for now" and must carry an identity that passes
-    /// verification (a reviewer cannot pass real MyID — it wants an Uzbek
-    /// passport and a liveness scan).
+    /// **App Review note.** The guideline 1.2 safety controls sit lower still:
+    /// since wepay `94a45d0` `/reports/reasons`, `POST /reports`, the three
+    /// `/me/blocks` routes and `POST /legal/acceptances` are on plain
+    /// `auth:sanctum` — deliberately the least gated routes in the API — so a
+    /// skipped session can report, block and accept terms, and the read tier
+    /// above is what gives it content to exercise them on. Which is why the
+    /// demo-account notes in the Apple reply now tell the reviewer TO tap
+    /// "Skip for now" (`AppStore/Submission.md`): a reviewer cannot pass real
+    /// MyID anyway — it wants an Uzbek passport and a liveness scan.
+    ///
     /// Step 3's Skip: records the consent tick as a real `LegalAcceptance` row
     /// FIRST — the standalone `POST /legal/acceptances` is plain
     /// `auth:sanctum` since wepay `94a45d0`, so the phone-only token in hand can
@@ -1661,7 +1659,10 @@ class AuthViewModel: ObservableObject {
     /// This was a pair until the 2026-08-06 handoff. `session_not_closed` was the
     /// other member, and it is gone because the backend stopped producing it — the
     /// removal note sits above `sessionBindingMissingCode` below.
-    private static let retainedFailureCodes: Set<String> = [
+    ///
+    /// `nonisolated` because `completionFailureRetiresSession` is, and reading a
+    /// main-actor `let` from it is what the compiler warns about.
+    private nonisolated static let retainedFailureCodes: Set<String> = [
         sessionBindingMissingCode
     ]
 
@@ -1703,7 +1704,7 @@ class AuthViewModel: ObservableObject {
     /// session" in its server message, which is the one instruction that is wrong:
     /// nothing local is spent, and acting on it cost a real face scan (handoff §0.0
     /// ask 8). Excluded from the spent family for that reason.
-    private static let sessionBindingMissingCode = "identity.verification.session_binding_missing"
+    private nonisolated static let sessionBindingMissingCode = "identity.verification.session_binding_missing"
 
     /// `CompleteMyIdVerificationAction.php:524-530` — the scanned document is not the
     /// passport typed on step 3. An ordinary user error, not a system failure.

@@ -99,7 +99,12 @@ struct ReceiptActionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(alignment: .firstTextBaseline) {
+            // Through the app's money row rather than a bare HStack: the visible
+            // grouping separator is an ASCII space (`Core/Extensions.swift`
+            // keeps it that way on purpose), so an unconstrained figure is free
+            // to break "1 200 000 soʻm" across lines the moment the reader is at
+            // an accessibility size and the name beside it stops yielding width.
+            AppAdaptiveMoneyRow(verticalAlignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(receipt.receiverName ?? "user_default_name".localized)
                         .font(.subheadline.weight(.semibold))
@@ -108,10 +113,12 @@ struct ReceiptActionCard: View {
                         .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
+            } trailing: { _ in
                 Text(amountText)
                     .font(.headline.weight(.bold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                     .accessibilityLabel(MoneyCodec.voiceOverAmountString(
                         fromMinorUnits: receipt.amountMinor ?? 0,
                         code: receipt.currency ?? "UZS"
@@ -129,6 +136,12 @@ struct ReceiptActionCard: View {
                 Button(action: onConfirm) {
                     Label("receipt_confirm_button".localized, systemImage: "checkmark.circle")
                         .font(.subheadline.weight(.semibold))
+                        // `.borderedProminent` paints its label white whatever
+                        // the tint, and `AppColors.primary` IS near-white in
+                        // dark mode — Confirm went blank beside a Dispute that
+                        // stayed legible. The prominent style itself stays: it
+                        // is what separates the two verbs.
+                        .foregroundStyle(AppColors.onPrimary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)

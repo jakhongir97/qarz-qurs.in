@@ -1647,8 +1647,13 @@ final class AppCapabilitiesTests: XCTestCase {
                     "Bearer rotated-token"
                 )
                 statusCode = 200
+                // Full MyID proof, the shape a real post-verification `/me`
+                // returns. It has to be strong here: `fetchMeNow` only promotes an
+                // onboarding session to `.authenticated` when `hasStrongMyIDProof`
+                // holds, so a weaker fixture passes this test whether or not that
+                // promotion is bounded to a pre-MyID resume step.
                 data = Data(
-                    #"{"id":9,"phone":"998901234567","identification_status":2,"requires_identification":false}"#.utf8
+                    #"{"id":9,"phone":"998901234567","identification":{"status":2,"provider":"myid","pinfl":"12345678901234","identified_at":"2026-08-13T10:00:00+00:00","requires_identification":false}}"#.utf8
                 )
             } else if path.hasSuffix("/enums") {
                 statusCode = 200
@@ -1781,6 +1786,73 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertEqual(appState.currentUser?.displayName, "Saved display name")
         XCTAssertEqual(appState.currentUser?.currentPay, 12_300)
         XCTAssertEqual(appState.identityAccessState, .verified)
+    }
+
+    /// Deferred MyID re-enters `login` with the SAME account to swap in the
+    /// rotated token. That is a token rotation, not a session change — and the
+    /// unconditional `resetSessionScopedCaches()` that used to sit there made
+    /// verifying your identity cost you your own archived and muted chats (and
+    /// with them the notebook and the offline snapshots). A real account switch
+    /// must still clear all of it: these keys are device-wide, not per-user.
+    @MainActor
+    func testSameAccountReLoginKeepsSessionScopedStateAndAnAccountSwitchClearsIt() throws {
+        let suiteName = "SameAccountLoginTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data("{}".utf8), response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        // The one member of `resetSessionScopedCaches()` that is synchronous and
+        // directly readable, so it stands in for the whole purge here.
+        let localState = PairChatLocalStateStore.shared
+        defer { localState.clearForSessionEnd() }
+
+        func account(_ id: Int) -> User {
+            User(
+                id: id,
+                phone: "9989000000\(id)",
+                firstName: nil,
+                lastName: nil,
+                role: "user",
+                status: nil
+            )
+        }
+
+        XCTAssertTrue(appState.login(token: "phone-token", user: account(9)))
+        localState.setArchived(true, for: 424_242)
+        localState.setMuted(true, for: 424_242)
+
+        XCTAssertTrue(appState.login(token: "rotated-token", user: account(9)))
+
+        XCTAssertTrue(
+            localState.isArchived(424_242),
+            "a same-account token rotation must not erase the user's own state"
+        )
+        XCTAssertTrue(localState.isMuted(424_242))
+
+        XCTAssertTrue(appState.login(token: "other-token", user: account(10)))
+
+        XCTAssertFalse(
+            localState.isArchived(424_242),
+            "a different account must never inherit the previous one's chat state"
+        )
+        XCTAssertFalse(localState.isMuted(424_242))
     }
 
     func testLateUnauthorizedResponseCannotClearANewerSession() async {

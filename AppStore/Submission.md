@@ -5,7 +5,7 @@
 - App Store ID: `6758552312`
 - Bundle ID: `uz.qarz-qrus.in`
 - Version: `1.0.0`
-- Build: `50`
+- Build: `51`
 - Minimum iOS: `16.0`
 - Devices: iPhone
 - Primary category: Finance (owner must confirm)
@@ -205,16 +205,14 @@ Replace every bracketed value before submission:
 > Review access:  
 > Phone number: [REQUIRED: +998 REVIEW NUMBER]  
 > OTP procedure/code: [REQUIRED]  
-> MyID review identity and instructions: [REQUIRED — see warning below]
+> MyID identity: not required to review the app — see below.
 >
-> IMPORTANT: complete MyID verification during sign-in and do NOT tap
-> "Skip for now". The guideline 1.2 controls themselves (report, block, terms
-> acceptance) work for any signed-in session, but every CONTENT surface —
-> chats, activity, balances — requires a verified identity, so a skipped
-> session shows an empty app with nothing to exercise the controls on. The
-> review credentials above must therefore include a MyID identity that passes
-> verification, or a scoped review bypass; without one the reviewer cannot
-> reach a single screen that demonstrates the UGC precautions in context.
+> Tap "Skip for now" on the identity step. The app is fully usable without
+> MyID: Home, Chats, Activity, group and pair history, agreements, receipts,
+> the private notebook, Report, Block, Blocked users, Terms and Delete Account
+> all work on a phone-only session. MyID is required only to CREATE or SETTLE
+> an obligation with another person — a KYC boundary on the shared-money path,
+> not on the app.
 >
 > A physical-device screen recording demonstrating the guideline 1.2 flow
 > (EULA before sign-in → flag content → block user → content hidden instantly)
@@ -222,21 +220,32 @@ Replace every bracketed value before submission:
 >
 > Suggested review flow:
 >
-> 1. Sign in using the review phone number and complete MyID verification
->    (do not skip it).
+> 1. Sign in with the review phone number and tap "Skip for now" at the
+>    identity step.
 > 2. Contact sync is optional and may be skipped.
-> 3. Open a direct chat or create a group.
-> 4. Add a debt or shared expense, select equal or custom shares, and finalize it.
-> 5. Review and accept the obligation terms.
-> 6. Choose “Record cash payment.” No financial transaction occurs. The receiver
->    must separately confirm that physical cash was received before balances update.
-> 7. Guideline 1.2 controls: long-press any money card in a chat for
+> 3. Home, Chats and Activity render real content on this phone-only session:
+>    balances, existing direct chats and groups, activity history, agreements
+>    and receipts.
+> 4. Home → “Your notebook” → “Write a new entry.” Record a private entry (a
+>    name and an amount). This is a full write on a session that skipped MyID:
+>    the entry is one person's private note, the named person is never told it
+>    exists, and it creates no obligation for anyone, so there is nothing to
+>    verify.
+> 5. Guideline 1.2 controls: long-press any money card in a chat for
 >    Report and Block; both are also on the counterparty's profile
 >    (toolbar person icon), and blocked users are managed under
 >    Profile → Blocked users. Blocking hides the person's content on the
 >    same frame. Terms with a zero-tolerance clause are agreed before the
 >    phone field on the very first screen.
-> 8. Account deletion is available from Profile → Delete Account.
+> 6. Account deletion is available from Profile → Delete Account.
+> 7. Only if the shared-obligation path is to be exercised: verify identity from
+>    the Profile identity card (“Verify”), open a direct chat or create a group,
+>    add a debt or shared expense with equal or custom shares and finalize it,
+>    review and accept the obligation terms, then choose “Record cash payment.”
+>    No financial transaction occurs. The receiver must separately confirm that
+>    physical cash was received before balances update. MyID verification needs
+>    an Uzbek passport and a liveness scan:
+>    [OPTIONAL: MyID review identity or scoped review bypass].
 >
 > The production backend will remain available during review. Contact
 > [REQUIRED: MONITORED SUPPORT EMAIL] if review access fails.
@@ -328,9 +337,13 @@ gates are checked by hand in ASC.
 - [ ] App Store Connect → App Information → Age Rating → **"Messaging and
   Chat" = Yes** (clears 2.3.6; see `UGC-Remediation-1.2.md` Part A).
 - [ ] The physical-device video (EULA → flag → block) is recorded and attached
-  to the App Review notes, and the review credentials include a MyID identity
-  that actually passes verification (or a scoped review bypass) — a reviewer
-  who taps "Skip for now" sees an empty app and none of the 1.2 controls.
+  to the App Review notes, and the "Skip for now" path is walked on the review
+  account itself: after skipping MyID, Home, Chats and Activity must show real
+  content (at least one counterparty chat and one balance), and Report, Block,
+  Blocked users and the notebook must all work. That walk is what the review
+  notes now promise; a review account with no counterparty history would show
+  the reviewer an empty app and read as the 5.1.1(v) rejection all over again,
+  for a reason that is seeding, not gating.
 - [ ] `https://qarz-qurs.uz/privacy` returns unauthenticated HTTPS 200.
 - [ ] `https://qarz-qurs.uz/support` returns unauthenticated HTTPS 200.
 - [ ] `PRIVACY_CONTACT_EMAIL` is a monitored production mailbox.
@@ -360,12 +373,12 @@ gates are checked by hand in ASC.
   set that must be removed there.
 - [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
   Reduce Motion, contrast, and MyID hardware checks.
-- [ ] Build `50` finished Apple processing and is selected for version `1.0.0`.
+- [ ] Build `51` finished Apple processing and is selected for version `1.0.0`.
   (Build `45` was the previously processed binary; it predates the UGC
   remediations and must not be the one submitted.)
-- [ ] Build `50` is testing in the internal `Friends` and external `People`
+- [ ] Build `51` is testing in the internal `Friends` and external `People`
   groups with automatic tester notifications enabled.
-- [ ] Build `50` passes a TestFlight real-device smoke test — including one
+- [ ] Build `51` passes a TestFlight real-device smoke test — including one
   report submitted end-to-end and one block/unblock against production.
 
 `ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and

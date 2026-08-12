@@ -28,6 +28,10 @@ struct HomeView: View {
     /// §4 notebook: the shared store plus this screen's presentation state.
     @ObservedObject private var ledgerStore = LedgerStore.shared
     @State private var ledgerDetailEntry: PersonalLedgerEntry?
+    /// The scope id the per-user stores were last attached with, so a `/me` that
+    /// finally names the account re-attaches exactly once rather than on every
+    /// refresh that happens to change the user object.
+    @State private var attachedSessionUserId: Int?
     @State private var showLedgerCreate = false
     @State private var opensLedgerEntryAfterNewDebtPicker = false
     // Toggled on each "+" tap so the create glyph bounces (iOS 17+), giving the
@@ -367,6 +371,18 @@ struct HomeView: View {
         .onChange(of: scenePhase, perform: handleScenePhaseChange)
         .onChange(of: appState.currentUser) { currentUser in
             viewModel.updateStats(currentUser: currentUser)
+            // The first launch after an install has no remembered id, so `/me`
+            // landing is the moment the scope becomes knowable. Re-attaching here
+            // is what puts the on-device rows on screen without waiting for a tab
+            // switch — and the re-load is what finally writes the offline snapshot,
+            // which `save` refuses while the id is nil.
+            guard let userId = currentUser?.id, userId != attachedSessionUserId else { return }
+            attachedSessionUserId = userId
+            viewModel.attachSession(userId: userId)
+            Task {
+                await ledgerStore.attachSession(userId: userId)
+                await ledgerStore.loadInitial(force: true)
+            }
         }
         .onChange(of: appState.identityAccessState) { state in
             // Re-ask on any transition that could have changed what the token
@@ -427,7 +443,7 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showDebugQuickPaySheet, content: debugQuickPaySheet)
         .sheet(item: $ledgerDetailEntry) { entry in
-            LedgerEntryDetailView(entryId: entry.id)
+            LedgerEntryDetailView(entryId: entry.id, openedClientRef: entry.clientRef)
         }
         .sheet(isPresented: $showLedgerCreate) {
             LedgerEntryFormView()
@@ -557,8 +573,14 @@ struct HomeView: View {
     private func loadHomeContent(forceRefresh: Bool) async {
         // Scoping the disk snapshots to this user must happen before any
         // restore can (§7) — the notebook's and the balances'.
-        await ledgerStore.attachSession(userId: appState.currentUser?.id)
-        viewModel.attachSession(userId: appState.currentUser?.id)
+        // `sessionUserId`, not `currentUser?.id`: Home mounts in the same runloop
+        // turn as `AppState.init`, long before `/me` can answer, and on an offline
+        // launch it never answers at all. A nil id skips the on-device notebook
+        // read and the snapshot restore outright, so both halves of §7 stayed
+        // invisible for the whole session.
+        attachedSessionUserId = appState.sessionUserId
+        await ledgerStore.attachSession(userId: appState.sessionUserId)
+        viewModel.attachSession(userId: appState.sessionUserId)
         async let ledgerTask: Void = ledgerStore.loadInitial(force: forceRefresh)
         async let obligationsTask: Void = viewModel.fetchRecentObligations(limit: 8, forceRefresh: forceRefresh)
         // Pairs are a read too: fetched for every non-suspended session since

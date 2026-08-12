@@ -77,17 +77,32 @@ final class LedgerStore: ObservableObject {
     /// they are skipped for the rest of the session and tried again next
     /// launch. They stay on the phone and stay on screen throughout.
     private var migrationRefusedIds: Set<Int> = []
+    /// True once `loadMore` has actually fetched rows BELOW the first page.
+    ///
+    /// A forced `loadInitial` re-reads page 1 only, so without this the pages
+    /// the reader tapped for were dropped on every foreground return, every
+    /// realtime event and every Home pull-to-refresh (Home is a permanently
+    /// mounted tab root and forces the ledger from all three).
+    ///
+    /// It is deliberately NOT "serverEntries is longer than one page": a
+    /// restored snapshot can also be longer than a page, and those rows were
+    /// never paged to — they are last-known-good disk data that a live page 1
+    /// must replace outright, with a fresh `hasMore` to page from.
+    private var hasPagedBeyondFirstPage = false
 
     init(
         apiClient: APIClient = .shared,
         idempotencyStore: CashLoanIdempotencyStore = .shared,
-        reminderScheduler: LedgerReminderScheduler = .shared,
+        reminderScheduler: LedgerReminderScheduler? = nil,
         snapshotStore: DiskSnapshotStore = .shared,
         localNotebook: LocalLedgerNotebook = .shared
     ) {
         self.apiClient = apiClient
         self.idempotencyStore = idempotencyStore
-        self.reminderScheduler = reminderScheduler
+        // Resolved in the body rather than as a default argument: the scheduler is
+        // main-actor isolated and a default argument is evaluated in the *caller's*
+        // context, which Swift 6 rejects. Same shape as `AppState.realtimeService`.
+        self.reminderScheduler = reminderScheduler ?? LedgerReminderScheduler.shared
         self.snapshotStore = snapshotStore
         self.localNotebook = localNotebook
     }
@@ -145,8 +160,11 @@ final class LedgerStore: ObservableObject {
         // A restore fills the screen; it never satisfies the fetch.
         //
         // Nor `hasMore`: a restored page cannot be paged from, and claiming
-        // otherwise would fetch against a cursor from another session.
+        // otherwise would fetch against a cursor from another session. For the
+        // same reason these rows are not a paged tail: whatever they are, the
+        // next live page 1 replaces them wholesale.
         hasMore = false
+        hasPagedBeyondFirstPage = false
         return true
     }
 
@@ -175,9 +193,24 @@ final class LedgerStore: ObservableObject {
             let page: PersonalLedgerEntriesPage = try await apiClient.request(
                 .meLedgerEntries(limit: pageSize)
             )
-            serverEntries = page.items
-            republish()
-            hasMore = page.hasMore
+            if force, hasPagedBeyondFirstPage {
+                // A forced reconcile re-reads page 1; the pages `loadMore`
+                // fetched below it are still valid, and still where the reader
+                // is looking. Merge page 1 over them rather than collapsing a
+                // 150-row list back to 50 with the scroll offset clamped.
+                //
+                // `hasMore` is left alone on purpose: the cursor is still
+                // `serverEntries.last`, and page 1's flag describes a boundary
+                // this store has already paged past.
+                let fresh = Set(page.items.map(\.id))
+                serverEntries = page.items + serverEntries.filter { !fresh.contains($0.id) }
+                republish()
+            } else {
+                serverEntries = page.items
+                republish()
+                hasMore = page.hasMore
+                hasPagedBeyondFirstPage = false
+            }
             hasLoaded = true
             isUnavailable = false
             // Live data replaces whatever the banner was explaining.
@@ -227,7 +260,13 @@ final class LedgerStore: ObservableObject {
                 .meLedgerEntries(limit: pageSize, beforeId: last.id)
             )
             let known = Set(serverEntries.map(\.id))
-            serverEntries.append(contentsOf: page.items.filter { !known.contains($0.id) })
+            let unseen = page.items.filter { !known.contains($0.id) }
+            serverEntries.append(contentsOf: unseen)
+            if !unseen.isEmpty {
+                // There are now rows below page 1 that only this pager knows
+                // about — a forced reconcile must keep them.
+                hasPagedBeyondFirstPage = true
+            }
             republish()
             hasMore = page.hasMore
         } catch {
@@ -540,6 +579,7 @@ final class LedgerStore: ObservableObject {
         localEntries = []
         serverEntries = []
         hasMore = false
+        hasPagedBeyondFirstPage = false
         hasLoaded = false
         isUnavailable = false
         errorMessage = nil

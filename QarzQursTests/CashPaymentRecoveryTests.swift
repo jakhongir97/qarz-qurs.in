@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 @testable import Qarz_Qurs
 
@@ -622,6 +623,374 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
     }
 }
 
+/// The silent reconcile after the quick-pay sheet closes re-reads the pages
+/// already on screen. It rebuilds them into a fresh array, so the keyset cursor
+/// has to come off THAT array — reading the accumulated one instead handed every
+/// page past the first the same globally-oldest id, and `appendUnique` then threw
+/// the repeats away: the ledger came back holding page 1 and nothing else.
+@MainActor
+final class ActivityReconcileCursorTests: XCTestCase {
+    func testReconcileRewalksEveryLoadedPageWithThatPagesOwnCursor() async {
+        let stub = ActivityBalancesStub()
+        let viewModel = ActivityViewModel(
+            apiClient: APIClient(
+                tokenStore: CashPaymentRecoveryTokenStore(token: "token"),
+                dataLoader: stub.load
+            )
+        )
+
+        await viewModel.fetchObligations()
+        await viewModel.loadNextPage()
+        await viewModel.loadNextPage()
+        XCTAssertEqual(viewModel.obligations.map(\.id), [30, 29, 28, 27, 26, 25])
+
+        let cursorsBeforeReconcile = await stub.payCursors().count
+        await viewModel.reconcileAfterQuickPay()
+
+        // Page one asks with no cursor, page two from the oldest row page one
+        // returned, page three from the oldest of the two pages before it.
+        let allCursors = await stub.payCursors()
+        XCTAssertEqual(Array(allCursors.dropFirst(cursorsBeforeReconcile)), [nil, 29, 27])
+        // …so the middle of the ledger survives a reconcile.
+        XCTAssertEqual(viewModel.obligations.map(\.id), [30, 29, 28, 27, 26, 25])
+    }
+}
+
+/// Serves `GET /me/balances` as a keyset walk: each page is decided by the
+/// `before_id` it was asked with, so a request that carries the wrong cursor gets
+/// the wrong page rather than quietly getting away with it.
+private actor ActivityBalancesStub {
+    private var recorded: [(type: String, beforeId: Int?)] = []
+
+    func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url,
+              url.path.hasSuffix("/me/balances"),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            throw URLError(.unsupportedURL)
+        }
+        let type = components.queryItems?.first(where: { $0.name == "type" })?.value ?? "pay"
+        let beforeId = Int(
+            components.queryItems?.first(where: { $0.name == "before_id" })?.value ?? ""
+        )
+        recorded.append((type: type, beforeId: beforeId))
+
+        let json: String
+        if type == "receive" {
+            json = Self.page(type: "receive", obligationIds: [], hasMore: false)
+        } else {
+            switch beforeId {
+            case .none:
+                json = Self.page(type: "pay", obligationIds: [30, 29], hasMore: true)
+            case .some(29):
+                json = Self.page(type: "pay", obligationIds: [28, 27], hasMore: true)
+            case .some(27):
+                json = Self.page(type: "pay", obligationIds: [26, 25], hasMore: false)
+            default:
+                json = Self.page(type: "pay", obligationIds: [], hasMore: false)
+            }
+        }
+
+        guard let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        ) else {
+            throw URLError(.badServerResponse)
+        }
+        return (Data(json.utf8), response)
+    }
+
+    func payCursors() -> [Int?] {
+        recorded.filter { $0.type == "pay" }.map { $0.beforeId }
+    }
+
+    private static func page(type: String, obligationIds: [Int], hasMore: Bool) -> String {
+        let items = obligationIds.map { id in
+            #"{"obligation_id":\#(id),"type":"\#(type)","title":"Trip","amount":"10000.00","currency_code":"UZS","source":{"type":3,"id":12,"title":"Trip"},"amounts":{"total":"10000.00","paid":"0.00","remaining":"10000.00"},"created_at":"2026-08-01T10:00:00+00:00"}"#
+        }.joined(separator: ",")
+        return #"{"data":{"type":"\#(type)","items":[\#(items)],"has_more":\#(hasMore)}}"#
+    }
+}
+
+/// The group screen's mutating commands used to gate on `isLoading`, which is the
+/// long background READ's flag — so a leave tapped during a refresh was dropped
+/// before the request was ever issued and the caller reported a generic failure.
+@MainActor
+final class GroupDetailCommandGateTests: XCTestCase {
+    func testLeavingIsNotDroppedWhileTheGroupRefreshIsStillRunning() async {
+        let stub = GroupDetailStub()
+        let viewModel = Self.viewModel(stub: stub)
+
+        let refresh = Task { await viewModel.fetchGroupDetails() }
+        await stub.waitForHeldSnapshot()
+        XCTAssertTrue(viewModel.isLoading, "the refresh has to be in flight for this to mean anything")
+
+        let left = await viewModel.leaveGroup()
+
+        XCTAssertTrue(left)
+        let mutations = await stub.mutations()
+        XCTAssertEqual(mutations.count, 1)
+        XCTAssertTrue(mutations.first?.hasSuffix("/groups/1/leave") == true)
+
+        await stub.failHeldSnapshot()
+        await refresh.value
+    }
+
+    /// `GET /groups/{group}/expense-bundles` is unpaginated, so a full-looking
+    /// page is not evidence of a second one: paging it fired an identical GET the
+    /// moment a group reached 40 bundles.
+    func testAFullBundleListIsReadInOneRequest() async {
+        let stub = GroupDetailStub(bundleCount: 40)
+        let viewModel = Self.viewModel(stub: stub)
+
+        await viewModel.fetchBundles()
+
+        XCTAssertEqual(viewModel.bundles.count, 40)
+        let bundleRequests = await stub.bundleRequestCount()
+        XCTAssertEqual(bundleRequests, 1)
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    private static func viewModel(stub: GroupDetailStub) -> GroupDetailViewModel {
+        GroupDetailViewModel(
+            groupId: 1,
+            apiClient: APIClient(
+                tokenStore: CashPaymentRecoveryTokenStore(token: "token"),
+                dataLoader: stub.load
+            )
+        )
+    }
+}
+
+/// Holds `GET /groups/1` open so a command can be attempted while the screen's
+/// background read is genuinely outstanding, and counts the bundle GETs.
+private actor GroupDetailStub {
+    private let bundleCount: Int
+    private var snapshotContinuation: CheckedContinuation<Data, Error>?
+    private var snapshotWaiters: [CheckedContinuation<Void, Never>] = []
+    private var bundleRequests = 0
+    private var recordedMutations: [String] = []
+
+    init(bundleCount: Int = 0) {
+        self.bundleCount = bundleCount
+    }
+
+    func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url else { throw URLError(.badURL) }
+        let method = request.httpMethod ?? "GET"
+        let data: Data
+
+        if method == "POST" {
+            recordedMutations.append(url.path)
+            data = Data("{}".utf8)
+        } else if url.path.hasSuffix("/expense-bundles") {
+            bundleRequests += 1
+            data = Data(Self.bundlePage(count: bundleCount).utf8)
+        } else if url.path.hasSuffix("/groups/1") {
+            data = try await withCheckedThrowingContinuation { continuation in
+                snapshotContinuation = continuation
+                let waiters = snapshotWaiters
+                snapshotWaiters = []
+                waiters.forEach { $0.resume() }
+            }
+        } else {
+            throw URLError(.unsupportedURL)
+        }
+
+        guard let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        ) else {
+            throw URLError(.badServerResponse)
+        }
+        return (data, response)
+    }
+
+    func waitForHeldSnapshot() async {
+        guard snapshotContinuation == nil else { return }
+        await withCheckedContinuation { continuation in
+            snapshotWaiters.append(continuation)
+        }
+    }
+
+    func failHeldSnapshot() {
+        snapshotContinuation?.resume(throwing: URLError(.timedOut))
+        snapshotContinuation = nil
+    }
+
+    func mutations() -> [String] {
+        recordedMutations
+    }
+
+    func bundleRequestCount() -> Int {
+        bundleRequests
+    }
+
+    private static func bundlePage(count: Int) -> String {
+        let rows = (0..<count).map { index in
+            #"{"id":\#(index + 1),"group_id":1,"creator_id":5,"title":"Bundle \#(index + 1)","status":1,"created_at":"2026-07-01T10:00:00+00:00"}"#
+        }.joined(separator: ",")
+        return #"{"data":[\#(rows)]}"#
+    }
+}
+
+/// A record's attachment roster that failed to load is not an empty roster. The
+/// catch used to swallow everything but 404/405, leaving a record that HAS
+/// evidence photos rendering an empty gallery with the add button armed.
+@MainActor
+final class RecordAttachmentsLoadFailureTests: XCTestCase {
+    func testAServerFailureSaysSoAndLeavesTheRosterUnread() async {
+        let model = Self.model(statusCode: 500)
+
+        await model.loadInitial()
+
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertFalse(model.hasLoaded, "an unread roster must not gate the picker open")
+        XCTAssertFalse(model.isUnavailable, "a 500 is not the feature missing")
+        XCTAssertTrue(model.attachments.isEmpty)
+    }
+
+    /// The availability latch keeps its silence: 404/405 is "these routes are not
+    /// deployed", which takes the whole section off screen rather than banner it.
+    func testAMissingRouteStaysSilentAndLatchesTheSectionOff() async {
+        let model = Self.model(statusCode: 404)
+
+        await model.loadInitial()
+
+        XCTAssertNil(model.errorMessage)
+        XCTAssertTrue(model.hasLoaded)
+        XCTAssertTrue(model.isUnavailable)
+    }
+
+    /// The regression the banner's Retry closes. Not-yet-read now also hides the
+    /// add tile, so one timed-out GET on a record that really has no photos took
+    /// the upload path away for the whole visit. `loadInitial` must therefore stay
+    /// re-enterable after a failure, and must clear its OWN sentence — otherwise
+    /// the attempt that finally read the roster leaves the failure's words sitting
+    /// over a gallery that loaded.
+    func testAFailedLoadIsRetryableInPlaceAndClearsItsOwnMessage() async {
+        let stub = RecordAttachmentsSequenceStub(statuses: [500, 200])
+        let model = Self.model(stub: stub)
+
+        await model.loadInitial()
+
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertFalse(model.hasLoaded)
+
+        // What the banner's Retry does.
+        await model.loadInitial()
+
+        let callCount = await stub.loadCount()
+        XCTAssertEqual(callCount, 2, "the retry must not be swallowed by the one-shot guard")
+        XCTAssertTrue(model.hasLoaded)
+        XCTAssertFalse(model.isUnavailable)
+        XCTAssertNil(model.errorMessage, "the failed attempt's sentence must not outlive the load that fixed it")
+        XCTAssertEqual(model.attachments.count, 1)
+        XCTAssertTrue(
+            model.hasLoaded && model.attachments.count < RecordAttachmentsModel.perRecordLimit,
+            "the add tile's own predicate has to answer true again once the retry succeeds"
+        )
+    }
+
+    /// …and once the roster IS read the load is spent, which is exactly why the
+    /// banner offers Retry only while `hasLoaded` is false: an upload failure's
+    /// sentence would otherwise carry a button that fires nothing and clears
+    /// nothing. The clear living below the guard is what keeps that sentence.
+    func testOnceTheRosterIsReadAFurtherLoadIsSwallowedAndKeepsAnUploadsMessage() async {
+        let stub = RecordAttachmentsSequenceStub(statuses: [200])
+        let model = Self.model(stub: stub)
+
+        await model.loadInitial()
+        XCTAssertTrue(model.hasLoaded)
+
+        // Stands in for a failed upload/delete writing into the same slot.
+        model.errorMessage = "upload failed"
+        await model.loadInitial()
+
+        let callCount = await stub.loadCount()
+        XCTAssertEqual(callCount, 1)
+        XCTAssertEqual(model.errorMessage, "upload failed")
+    }
+
+    private static func model(statusCode: Int) -> RecordAttachmentsModel {
+        RecordAttachmentsModel(
+            attachableType: .debt,
+            attachableId: 7,
+            apiClient: APIClient(
+                tokenStore: CashPaymentRecoveryTokenStore(token: "token"),
+                dataLoader: RecordAttachmentsStub(statusCode: statusCode).load
+            )
+        )
+    }
+
+    private static func model(stub: RecordAttachmentsSequenceStub) -> RecordAttachmentsModel {
+        RecordAttachmentsModel(
+            attachableType: .debt,
+            attachableId: 7,
+            apiClient: APIClient(
+                tokenStore: CashPaymentRecoveryTokenStore(token: "token"),
+                dataLoader: stub.load
+            )
+        )
+    }
+}
+
+/// Answers `GET /attachments` with one status per call, so a test can spell out
+/// "failed, then asked again".
+private actor RecordAttachmentsSequenceStub {
+    private var statuses: [Int]
+    private var calls = 0
+
+    init(statuses: [Int]) {
+        self.statuses = statuses
+    }
+
+    func loadCount() -> Int { calls }
+
+    func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        calls += 1
+        let statusCode = statuses.isEmpty ? 200 : statuses.removeFirst()
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                  url: url,
+                  statusCode: statusCode,
+                  httpVersion: nil,
+                  headerFields: ["Content-Type": "application/json"]
+              ) else {
+            throw URLError(.badServerResponse)
+        }
+        let body = (200...299).contains(statusCode)
+            ? #"{"data":[{"id":9,"owner_id":10,"attachable_type":"debt","attachable_id":7,"mime":"image/jpeg"}]}"#
+            : #"{"code":"server_error","message":"Server Error"}"#
+        return (Data(body.utf8), response)
+    }
+}
+
+/// Answers `GET /attachments` with one chosen HTTP status.
+private actor RecordAttachmentsStub {
+    private let statusCode: Int
+
+    init(statusCode: Int) {
+        self.statusCode = statusCode
+    }
+
+    func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                  url: url,
+                  statusCode: statusCode,
+                  httpVersion: nil,
+                  headerFields: ["Content-Type": "application/json"]
+              ) else {
+            throw URLError(.badServerResponse)
+        }
+        return (Data(#"{"code":"server_error","message":"Server Error"}"#.utf8), response)
+    }
+}
+
 /// Stands in for `AppState`, which is the real conformer. Records every batch so a
 /// test can tell "written through once" from "written through twice" — the badge
 /// and the card diverge either way.
@@ -974,5 +1343,63 @@ private actor PayExecuteStub {
 
     func executeCount() -> Int {
         executes
+    }
+}
+
+/// A money thread pushes every record kind through ONE `navigationDestination`, so
+/// a second in-thread push swaps the target under a leaf detail view SwiftUI has
+/// every reason to keep alive: the presented `Bool` never moves, and `.debt` →
+/// `.debt` stays the same branch. The leaf then shows record A's loaded snapshot
+/// while its Pay button reads the live id — money aimed at the wrong record.
+/// `.id(detailNavigationTarget?.id)` is what forces the rebuild, so the identity
+/// it reads has to separate every record a thread can push.
+final class MoneyChatDetailNavigationIdentityTests: XCTestCase {
+    func testEveryPushableGroupRecordCarriesItsOwnStableIdentity() {
+        typealias Target = GroupDetailChatView.DetailNavigationTarget
+
+        // Re-pushing what is already on screen must NOT tear the leaf down.
+        XCTAssertEqual(Target.debt(41).id, Target.debt(41).id)
+
+        // A different record of the same kind is the case that mis-aimed the pay.
+        XCTAssertNotEqual(Target.debt(41).id, Target.debt(42).id)
+        XCTAssertNotEqual(Target.expense(41).id, Target.expense(42).id)
+        XCTAssertNotEqual(Target.bundle(41).id, Target.bundle(42).id)
+
+        // Ids are per-table, so a debt, an expense and a bundle numbered alike are
+        // three different screens and must not share one identity.
+        XCTAssertEqual(
+            Set([Target.debt(41), Target.expense(41), Target.bundle(41)].map(\.id)).count,
+            3
+        )
+    }
+
+    func testEveryPushablePairRecordCarriesItsOwnStableIdentity() {
+        typealias Target = PairChatView.DetailNavigationTarget
+
+        XCTAssertEqual(Target.expense(41).id, Target.expense(41).id)
+        XCTAssertNotEqual(Target.debt(41).id, Target.debt(42).id)
+        XCTAssertEqual(
+            Set([Target.debt(41), Target.expense(41), Target.consolidation(41)].map(\.id)).count,
+            3
+        )
+    }
+
+    /// Why the identity is load-bearing at all: retargeting leaves the presented
+    /// flag exactly where it was, so nothing about the `Bool` tells SwiftUI the
+    /// pushed screen changed.
+    func testRetargetingLeavesThePresentedFlagUntouched() {
+        var target: GroupDetailChatView.DetailNavigationTarget? = .debt(41)
+        let isPresented = MoneyChatNavigationSupport.detailNavigationBinding(
+            target: Binding(get: { target }, set: { target = $0 })
+        )
+
+        XCTAssertTrue(isPresented.wrappedValue)
+        target = .debt(42)
+        XCTAssertTrue(isPresented.wrappedValue)
+
+        // …and a real dismissal still clears the target, so the next push starts
+        // from nothing rather than replaying the record just popped.
+        isPresented.wrappedValue = false
+        XCTAssertNil(target)
     }
 }

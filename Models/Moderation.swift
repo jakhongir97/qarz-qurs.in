@@ -457,7 +457,7 @@ enum BlockedContentMasking {
             _ key: String,
             in language: LocalizationManager.Language
         ) -> String {
-            if let path = Bundle.main.path(forResource: language.rawValue, ofType: "lproj"),
+            if let path = Bundle.main.path(forResource: language.lprojName, ofType: "lproj"),
                let bundle = Bundle(path: path) {
                 let value = NSLocalizedString(key, tableName: nil, bundle: bundle, value: key, comment: "")
                 if value != key { return value }

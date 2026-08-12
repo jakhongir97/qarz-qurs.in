@@ -143,6 +143,23 @@ struct ActivityView: View {
                         onVerify: appState.requestIdentityVerification
                     )
 
+                    // The same statement Home and Chats already make, and the one
+                    // this tab was missing. `IdentityReadOnlyBanner` draws nothing
+                    // outside `.required`, so a suspended account met no explanation
+                    // anywhere on Activity — while `/me/receipts` (a read, mounted
+                    // above the `identity.verified` group) still filled the inbox
+                    // with Confirm and Dispute buttons whose taps land on
+                    // `performAfterIdentityVerification`'s `.accountRestricted`
+                    // break: no sheet, no message, not even a haptic.
+                    if appState.identityAccessState == .accountRestricted {
+                        AppEmptyState(
+                            systemImage: "person.crop.circle.badge.exclamationmark",
+                            title: "account_suspended_title".localized,
+                            subtitle: "account_suspended_body".localized
+                        )
+                        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                    }
+
                     // §11.2: open ledger or the settled archive — one screen,
                     // two honest halves.
                     Picker("settled_archive_segment_label".localized, selection: $showsSettledArchive) {
@@ -240,6 +257,30 @@ struct ActivityView: View {
                         onCreateEntry: { showLedgerCreate = true }
                     )
 
+                    // `LedgerStore.loadMore()` had no caller anywhere in the app, so
+                    // the notebook stopped at the first page of 50 — and that page
+                    // is every status, settled rows included, so a user who migrated
+                    // 80 phone-only rows could not open, settle or remind on the
+                    // oldest of them from any surface. This is the uncapped mount
+                    // (Home passes `maxRows: 4`), so it is where the rest belongs.
+                    // Same shape as the settled archive's own footer, and its own
+                    // wording: the obligations list further down already carries a
+                    // plain "Load more", and two identical buttons on one screen
+                    // would page whichever list the user did not mean.
+                    if ledgerStore.hasMore, !ledgerStore.openEntries.isEmpty {
+                        Button {
+                            Task { await ledgerStore.loadMore() }
+                        } label: {
+                            Text("ledger_load_more_entries".localized)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AppColors.primary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(ledgerStore.isLoading)
+                    }
+
                     ActivityContentSection(
                         isLoading: viewModel.isLoading,
                         filteredSections: filteredSections,
@@ -335,13 +376,16 @@ struct ActivityView: View {
             quickPaySheet(for: request)
         }
         .sheet(item: $ledgerDetailEntry) { entry in
-            LedgerEntryDetailView(entryId: entry.id)
+            LedgerEntryDetailView(entryId: entry.id, openedClientRef: entry.clientRef)
         }
         .sheet(isPresented: $showLedgerCreate) {
             LedgerEntryFormView()
         }
         .task {
-            await ledgerStore.attachSession(userId: appState.currentUser?.id)
+            // `sessionUserId` rather than `currentUser?.id`: the notebook and the
+            // offline snapshot are both refused without an id, and `/me` has not
+            // necessarily answered — offline it never does. See `AppState.sessionUserId`.
+            await ledgerStore.attachSession(userId: appState.sessionUserId)
             await ledgerStore.loadInitial()
         }
         .task {
@@ -476,6 +520,11 @@ struct ActivityView: View {
     /// reconcile has no pages to re-read then, and the initial fetch owns that.
     private func reconcileLedgerInPlace() async {
         guard shouldAutoFetch, viewModel.hasCompletedInitialLoad else { return }
+        // Forced: `loadInitial` latches `hasLoaded` and early-returns otherwise,
+        // so a receipts load that failed on first appearance would never be
+        // retried by a tab return or a foreground return — the inbox card would
+        // stay empty for the rest of the session with nothing to tap.
+        await receiptsStore.loadInitial(force: true)
         await viewModel.reconcileAfterQuickPay()
         await refreshPendingCashPaymentRequests()
     }
@@ -492,6 +541,9 @@ struct ActivityView: View {
     }
 
     private func refreshActivities() async {
+        // Pull-to-refresh is the reader's own retry; it has to reach the
+        // receipts inbox too, and only `force` gets past the `hasLoaded` latch.
+        await receiptsStore.loadInitial(force: true)
         await viewModel.fetchObligations(forceRefresh: true)
         await refreshPendingCashPaymentRequests()
     }

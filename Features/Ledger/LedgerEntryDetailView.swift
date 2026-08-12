@@ -6,6 +6,12 @@ import SwiftUI
 /// there is no agreement button and no signed-document affordance anywhere.
 struct LedgerEntryDetailView: View {
     let entryId: Int
+    /// The row's `client_ref`, when the presenter knew it. Identity that
+    /// survives the §0.0.23 replay: the sheet is held on a numeric id the
+    /// presenter captured, and a local row's id is retired the moment its
+    /// upload lands — so a sheet opened on a negative id would otherwise go
+    /// blank under the reader while the row is being uploaded.
+    let openedClientRef: String?
     @ObservedObject private var store: LedgerStore
     @State private var settleAmountText = ""
     @State private var isSettleFieldShown = false
@@ -25,8 +31,13 @@ struct LedgerEntryDetailView: View {
     /// value in `init`, and this one costs nothing until something renders it —
     /// its initializer performs no I/O, and every request it makes comes from
     /// the section's own `.task`.
-    init(entryId: Int, store: LedgerStore = .shared) {
+    ///
+    /// `@MainActor` so the `.shared` default argument resolves where reading a
+    /// main-actor isolated singleton is legal; every call site is a view body.
+    @MainActor
+    init(entryId: Int, openedClientRef: String? = nil, store: LedgerStore = .shared) {
         self.entryId = entryId
+        self.openedClientRef = openedClientRef
         self.store = store
         _attachmentsModel = StateObject(wrappedValue: RecordAttachmentsModel(
             attachableType: .ledgerEntry,
@@ -36,8 +47,16 @@ struct LedgerEntryDetailView: View {
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
+    /// The row by id, then by the ref it was opened on. The second lookup is
+    /// what keeps this sheet alive across the §0.0.23 replay: the local id is
+    /// deleted the moment the upload lands, and the server's copy of the same
+    /// row carries the same `client_ref` — so the sheet follows the row to its
+    /// new id instead of falling to "entry missing" under the reader's hands.
     private var entry: PersonalLedgerEntry? {
         store.entries.first { $0.id == entryId }
+            ?? openedClientRef.flatMap { ref in
+                store.entries.first { $0.clientRef == ref }
+            }
     }
 
     var body: some View {
@@ -87,8 +106,13 @@ struct LedgerEntryDetailView: View {
                         }
                         .appScreenGutter(top: true)
                         .padding(.bottom, AppSpacing.xxLarge)
+                        // The settle field is a `.decimalPad` and the only text
+                        // field on this screen: no return key, and nothing else
+                        // to escape through once the pad is up.
+                        .dismissKeyboardOnTap()
                     }
                     .appBoundedScroll()
+                    .scrollDismissesKeyboard(.interactively)
                 } else {
                     AppEmptyState(
                         systemImage: "text.book.closed",
@@ -106,6 +130,9 @@ struct LedgerEntryDetailView: View {
             }
         }
         .appSheetChrome()
+        // Outside the NavigationStack, after the chrome — a keyboard toolbar
+        // declared deeper does not reliably resolve.
+        .keyboardToolbar()
         .sheet(item: $editRequest) { entry in
             LedgerEntryFormView(mode: .edit(entry), store: store)
         }
@@ -214,10 +241,12 @@ struct LedgerEntryDetailView: View {
                         Text("ledger_settle_confirm".localized)
                             .font(.headline.weight(.semibold))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 48)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(AppColors.primary)
+                // `.borderedProminent` paints its label white whatever the
+                // tint, and `AppColors.primary` IS near-white in dark mode —
+                // this CTA was a blank pill. The app's own primary style pins
+                // `onPrimary` and owns the full-width geometry.
+                .buttonStyle(.appPrimary(isLoading: isWorking))
                 .disabled(isWorking || !isSettleAmountValid)
             } else {
                 Button {
@@ -379,11 +408,15 @@ struct LedgerEntryDetailView: View {
         }
     }
 
+    /// Voids the id the RESOLVED entry carries, not the one the sheet was opened
+    /// on — the same reason `performSettle` reads the store back. After a
+    /// §0.0.23 replay the opening id names a row that no longer exists.
     @MainActor
     private func performVoid() async {
+        guard let entry else { return }
         isWorking = true
         defer { isWorking = false }
-        if await store.void(entryId: entryId) {
+        if await store.void(entryId: entry.id) {
             AppHaptics.warning()
             dismiss()
         } else {

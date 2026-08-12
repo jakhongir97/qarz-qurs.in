@@ -962,3 +962,178 @@ final class AcceptanceDocumentContractTests: XCTestCase {
         XCTAssertEqual(APIClientHeaders.localeValue(for: .english), "en")
     }
 }
+
+// MARK: - A Cyrillic reader folds to Uzbek, never to English
+
+/// `uz-Cyrl` is a language the picker offers and the device can default to, but
+/// there is no `uz-Cyrl.lproj` — `lprojName` is the fold, and any lookup keyed on
+/// `rawValue` instead drops the Cyrillic reader to English without saying so.
+final class CyrillicLanguageFoldTests: XCTestCase {
+
+    /// The placeholder resolves through `Bundle.main` at DECODE time, spelled out
+    /// rather than routed through `LocalizationManager` because that method is
+    /// private — which is how it came to walk `rawValue` while the manager walked
+    /// `lprojName`.
+    func testTheMaskPlaceholderFoldsToUzbekForACyrillicReader() throws {
+        // The resolve reads `Bundle.main` directly rather than through an
+        // injectable bundle, so with no catalogue in the host bundle every
+        // language would answer the key itself and the fold below would be
+        // asserted against nothing.
+        try XCTSkipIf(
+            Bundle.main.path(
+                forResource: LocalizationManager.Language.uzbek.lprojName,
+                ofType: "lproj"
+            ) == nil,
+            "uz.lproj is not in the test host bundle"
+        )
+
+        let defaults = UserDefaults.standard
+        let original = defaults.string(forKey: AppPreferenceKey.appLanguage)
+        defer {
+            if let original {
+                defaults.set(original, forKey: AppPreferenceKey.appLanguage)
+            } else {
+                defaults.removeObject(forKey: AppPreferenceKey.appLanguage)
+            }
+        }
+
+        func placeholders(
+            for language: LocalizationManager.Language
+        ) -> (content: String, person: String) {
+            defaults.set(language.rawValue, forKey: AppPreferenceKey.appLanguage)
+            return (BlockedContentMasking.placeholder, BlockedContentMasking.blockedPersonPlaceholder)
+        }
+
+        let english = placeholders(for: .english)
+        let uzbek = placeholders(for: .uzbek)
+        let cyrillic = placeholders(for: .uzbekCyrillic)
+
+        // Without this the assertions below would pass on a bundle that resolves
+        // nothing at all, which is the one way they could prove nothing.
+        XCTAssertNotEqual(uzbek.content, english.content, "uz.lproj must actually resolve")
+
+        XCTAssertEqual(cyrillic.content, uzbek.content, "uz-Cyrl has no catalogue; it folds to uz.lproj")
+        XCTAssertEqual(cyrillic.person, uzbek.person)
+    }
+
+    private let shippedTermsContentHash =
+        "21a6948d15016594b3ce74d49faeb08a9118b46821201f415466a8d7f63051a6"
+
+    private func makeTermsDocument(contentHash: String) -> LegalDocument {
+        LegalDocument(
+            code: BundledLegalTerms.code,
+            type: "public_offer",
+            version: BundledLegalTerms.version,
+            title: "Qarz-Qurs Public Offer and Personal Data Consent",
+            acceptanceText: "By continuing, I confirm that I have read and agree to the Qarz-Qurs Public Offer.",
+            summary: ["I agree to the Qarz-Qurs public offer and app terms."],
+            bodyFormat: "markdown",
+            body: "# Qarz-Qurs Public Offer and Personal Data Consent",
+            contentHash: contentHash,
+            requiresReacceptance: true,
+            effectiveAt: nil,
+            publishedAt: nil
+        )
+    }
+
+    /// The consent screen is the first one in the app, and a reader who picked
+    /// "Ўзбекча" was being asked to tick four boxes under the server's English —
+    /// with the bundled Uzbek rendering sitting unused because the table is keyed
+    /// by `.lproj` name. Both hashes are covered: the served document and the
+    /// offline copy shown when the fetch fails.
+    func testCyrillicReadersGetTheBundledUzbekTerms() {
+        for contentHash in [shippedTermsContentHash, BundledLegalTerms.unavailableContentHash] {
+            let terms = makeTermsDocument(contentHash: contentHash)
+            let cyrillic = terms.display(in: .uzbekCyrillic)
+            let latin = terms.display(in: .uzbek)
+
+            XCTAssertTrue(cyrillic.isTranslation, "\(contentHash) fell back to the server's English")
+            XCTAssertEqual(cyrillic.title, latin.title)
+            XCTAssertEqual(cyrillic.acceptanceText, latin.acceptanceText)
+            XCTAssertEqual(cyrillic.summary, latin.summary)
+            XCTAssertNotEqual(cyrillic.title, terms.title)
+        }
+    }
+
+    /// Nothing here touches the original: acceptance is still recorded against
+    /// the English document byte-for-byte, and an English reader still reads it.
+    func testEnglishStillRendersTheServersOwnText() {
+        let terms = makeTermsDocument(contentHash: shippedTermsContentHash)
+        let english = terms.display(in: .english)
+
+        XCTAssertFalse(english.isTranslation)
+        XCTAssertEqual(english.title, terms.title)
+    }
+}
+
+// MARK: - Duplicate copies words, and a mask is not words
+
+/// Masking runs at DECODE, so a blocked creator's `title`, `note` and `period`
+/// already hold the redaction placeholder by the time a duplicate seeds a form.
+/// Copying it verbatim would post the redaction back as the duplicating user's
+/// own words — a real expense titled "Content hidden", shown to every
+/// participant and printed into the acceptance document they sign. The debt twin
+/// has guarded this since `DuplicatePrefillText`; the expense twin did not.
+final class ExpenseDuplicatePrefillMaskingTests: XCTestCase {
+
+    override func tearDown() {
+        BlockedContentMasking.Registry.replace(with: [])
+        super.tearDown()
+    }
+
+    /// Expense 31 was created by 44, whom the reader (45) has blocked.
+    private func decodeExpense() throws -> Expense {
+        let dict: [String: Any] = [
+            "id": 31,
+            "scope_type": 2,
+            "scope_id": 9,
+            "creator_id": 44,
+            "title": "Ramazon uchun ovqat",
+            "note": "naqd berildi",
+            "period": "Avgust 2026",
+            "status": 3,
+            "split_type": 1,
+            "planned_amount": "50000.00",
+            "currency_code": "UZS"
+        ]
+        return try JSONDecoder().decode(
+            Expense.self,
+            from: JSONSerialization.data(withJSONObject: dict)
+        )
+    }
+
+    func testDuplicatingABlockedCreatorsExpenseSeedsEmptyWords() throws {
+        BlockedContentMasking.Registry.replace(with: [44])
+        let expense = try decodeExpense()
+        XCTAssertEqual(expense.title, BlockedContentMasking.placeholder, "precondition: decode masked it")
+
+        let group = CreateGroupExpenseDraft.duplicating(expense, currentUserId: 45)
+        XCTAssertEqual(group.title, "")
+        XCTAssertEqual(group.note, "")
+        XCTAssertEqual(group.period, "")
+        // Money is not words: the amount is the one thing a mask never touches.
+        XCTAssertFalse(group.amount.isEmpty)
+
+        let pair = CreatePairExpenseDraft.duplicating(expense, currentUserId: 45)
+        XCTAssertEqual(pair.title, "")
+        XCTAssertEqual(pair.note, "")
+        XCTAssertEqual(pair.period, "")
+        XCTAssertFalse(pair.amount.isEmpty)
+    }
+
+    /// The guard must cost nothing to the ordinary case it sits in front of.
+    func testDuplicatingAnUnmaskedExpenseStillCopiesItsWords() throws {
+        BlockedContentMasking.Registry.replace(with: [])
+        let expense = try decodeExpense()
+
+        let group = CreateGroupExpenseDraft.duplicating(expense, currentUserId: 45)
+        XCTAssertEqual(group.title, "Ramazon uchun ovqat")
+        XCTAssertEqual(group.note, "naqd berildi")
+        XCTAssertEqual(group.period, "Avgust 2026")
+
+        let pair = CreatePairExpenseDraft.duplicating(expense, currentUserId: 45)
+        XCTAssertEqual(pair.title, "Ramazon uchun ovqat")
+        XCTAssertEqual(pair.note, "naqd berildi")
+        XCTAssertEqual(pair.period, "Avgust 2026")
+    }
+}

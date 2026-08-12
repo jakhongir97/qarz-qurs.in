@@ -64,6 +64,17 @@ class PairDetailViewModel: ObservableObject {
     /// off `errorMessage`; this is for the few branches where *which* refusal it
     /// was changes what happens next rather than what is said.
     private var lastFailureCode: String?
+    /// Whether a command issued from this screen is currently in flight.
+    ///
+    /// The commands used to guard on `isLoading`, which a BACKGROUND REFRESH also
+    /// raises: `fetchPairDetails` sets it inside `refreshGate.run`'s `onStart` and
+    /// the gate loops while events keep queueing, so on a slow link the flag stays
+    /// up across several round trips. A Confirm receipt tapped inside that window
+    /// was refused locally and reported as a failure — for the one command in the
+    /// system that creates the obligation, with the signed document already
+    /// dismissed. The double-tap guard has to mean "another COMMAND is running",
+    /// which is what this flag says and `isLoading` never did.
+    private var isCommandInFlight = false
     /// Whether the last cash-loan command was a replay rather than a fresh write.
     ///
     /// Creates answer 201 the first time and 200 on a replay, with
@@ -967,7 +978,8 @@ class PairDetailViewModel: ObservableObject {
     }
 
     func decideConsolidation(id: Int, request: ConsolidationDecisionRequest) async -> Bool {
-        guard !isLoading else { return false }
+        guard !isCommandInFlight else { return false }
+        isCommandInFlight = true
         isLoading = true
         errorMessage = nil
 
@@ -980,9 +992,11 @@ class PairDetailViewModel: ObservableObject {
             upsertConsolidationProposal(response.data)
             await fetchPairDetails()
             isLoading = false
+            isCommandInFlight = false
             return true
         } catch {
             isLoading = false
+            isCommandInFlight = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
@@ -1023,7 +1037,8 @@ class PairDetailViewModel: ObservableObject {
         body: Encodable,
         documentLocale: String? = nil
     ) async -> Bool {
-        guard !isLoading else { return false }
+        guard !isCommandInFlight else { return false }
+        isCommandInFlight = true
         isLoading = true
         errorMessage = nil
         objectionableFields = []
@@ -1049,9 +1064,11 @@ class PairDetailViewModel: ObservableObject {
                 _ = await refreshPairSnapshot()
             }
             isLoading = false
+            isCommandInFlight = false
             return true
         } catch {
             isLoading = false
+            isCommandInFlight = false
             if Self.isTerminalCashLoanRefusal(error) {
                 idempotencyStore.clear(for: intent)
             }

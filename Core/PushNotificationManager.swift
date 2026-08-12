@@ -156,12 +156,27 @@ final class PushNotificationManager: NSObject, ObservableObject {
                 fromUserInfo: userInfo,
                 channel: .opened
             ) {
-                if let openedActivityHandler {
-                    openedActivityHandler(destination)
-                } else {
-                    pendingOpenedActivityDestination = destination
-                }
+                deliverOpenedActivityDestination(destination)
             }
+            return
+        }
+
+        // A receipt push names a scope like every other server push
+        // (`BuildScopePushMessageAction.php:58-63` writes one unconditionally),
+        // so the scope-less arm above never sees one — but the confirm/dispute
+        // pair the push asks for exists ONLY in
+        // `ReceiptSections.ActivityReceiptsSection`, on the Activity tab. The
+        // thread the scope names carries no such control, so a receipt tap is
+        // routed by event type rather than by scope.
+        if let eventType = route.eventType,
+           ActivityPushDestination.receiptEventTypes.contains(eventType) {
+            deliverOpenedActivityDestination(
+                ActivityPushDestination(
+                    kind: .receipt,
+                    eventType: eventType,
+                    occurredAt: route.occurredAt
+                )
+            )
             return
         }
 
@@ -179,6 +194,15 @@ final class PushNotificationManager: NSObject, ObservableObject {
         if let pendingOpenedActivityDestination {
             self.pendingOpenedActivityDestination = nil
             handler(pendingOpenedActivityDestination)
+        }
+    }
+
+    @MainActor
+    private func deliverOpenedActivityDestination(_ destination: ActivityPushDestination) {
+        if let openedActivityHandler {
+            openedActivityHandler(destination)
+        } else {
+            pendingOpenedActivityDestination = destination
         }
     }
 
@@ -225,6 +249,17 @@ final class PushNotificationManager: NSObject, ObservableObject {
                 name: .realtimeScopeUpdated,
                 object: route.scopeUpdatedEvent
             )
+            postReceiptsRefreshIfNeeded(for: route)
+        }
+
+        // A blocked person's push still carries their name and their own words:
+        // `BuildScopePushMessageAction.php:48-52` builds the body from the
+        // actor's name and substitutes `:title` from what they typed. The block
+        // dialog promises the opposite ("Their notes and record titles will be
+        // hidden from you"). The refresh above still runs — only the
+        // presentation is withheld.
+        if BlockedContentMasking.Registry.contains(route.actorId) {
+            return []
         }
 
         return [.badge, .sound, .banner, .list]
@@ -250,6 +285,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
             name: .realtimeScopeUpdated,
             object: route.scopeUpdatedEvent
         )
+        postReceiptsRefreshIfNeeded(for: route)
 
         return .newData
     }
@@ -428,6 +464,12 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     private func disablePushFlow() async {
         await unregisterTokenFromBackendIfPossible()
+        // The notebook's 09:00 reminders are scheduled on this device, so
+        // nothing above reaches them: unregistering the APNs token stops the
+        // server's pushes and leaves every local one pending. The switch would
+        // keep putting a counterparty's name and a sum on the lock screen after
+        // the user turned notifications off.
+        await LedgerReminderScheduler.shared.cancelAll()
         clearSyncedMarker()
         await MainActor.run {
             UIApplication.shared.unregisterForRemoteNotifications()
@@ -622,6 +664,32 @@ final class PushNotificationManager: NSObject, ObservableObject {
                 object: ScopeUpdatedEvent(type: destination.eventType)
             )
         }
+    }
+
+    /// The same refresh `postRefresh(for:)` gives a scope-less receipt push,
+    /// posted from the SCOPED path — which is the only path a receipt push ever
+    /// takes, because the server writes a scope into every push. Without this
+    /// `.receiptsUpdated` has no live poster at all and the confirm/dispute
+    /// inbox stays as stale as the last cold launch left it.
+    ///
+    /// Deliberately not routed through `resolveProcessableActivityDestination`:
+    /// that would consume the `activityFingerprints` entry the scope-less
+    /// reminder fallback depends on.
+    @MainActor
+    private func postReceiptsRefreshIfNeeded(for route: PushNotificationRoute) {
+        guard let eventType = route.eventType,
+              ActivityPushDestination.receiptEventTypes.contains(eventType) else {
+            return
+        }
+
+        NotificationCenter.default.post(
+            name: .receiptsUpdated,
+            object: ActivityPushDestination(
+                kind: .receipt,
+                eventType: eventType,
+                occurredAt: route.occurredAt
+            )
+        )
     }
 
     @MainActor

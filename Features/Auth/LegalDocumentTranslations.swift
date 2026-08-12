@@ -38,7 +38,8 @@ enum LegalDocumentTranslations {
         let body: String
     }
 
-    /// Keyed by `content_hash`, then by `Language.rawValue`.
+    /// Keyed by `content_hash`, then by `Language.lprojName`, so uz-Cyrl folds to
+    /// the Uzbek rendering like every other surface.
     ///
     /// The one entry is `qarz_qurs_terms` version `2026-08-05` as production
     /// serves it today (verified against `GET /api/legal/required` on
@@ -59,7 +60,7 @@ enum LegalDocumentTranslations {
     ]
 
     static func translation(forContentHash contentHash: String, language: LocalizationManager.Language) -> Translation? {
-        table[contentHash]?[language.rawValue]
+        table[contentHash]?[language.lprojName]
     }
 
     // MARK: - qarz_qurs_terms 2026-08-05

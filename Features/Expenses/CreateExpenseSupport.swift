@@ -412,6 +412,35 @@ struct CreatePairExpenseSubmission {
 
 // MARK: - §3 Duplicate
 
+/// Duplicate copies the source's WORDS, and an expense whose creator the reader
+/// has blocked — or whose text the server refused — carries no words to copy:
+/// masking runs at DECODE (`Expense.init(from:)`), so `title`, `note` and
+/// `period` already hold the redaction placeholder by the time a seeder reads
+/// them. Seeding it would submit the redaction back as the creator's own words:
+/// a real expense titled "[Content hidden]", shown to every participant and
+/// copied verbatim into the acceptance document they sign.
+///
+/// An empty field the user must fill, never a prefilled mask. The sentinel is
+/// checked beside the placeholder because a server older than the
+/// `content_hidden` stamp puts the literal in the field itself.
+///
+/// The debt twin of this guard is `DuplicatePrefillText` in
+/// `CreateDebtSupport.swift`; it is spelled out again here only because that one
+/// is file-private.
+private enum ExpenseDuplicatePrefillText {
+    static func unmasked(_ value: String?) -> String {
+        guard let value else { return "" }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if BlockedContentMasking.isSentinel(trimmed) { return "" }
+        if trimmed == BlockedContentMasking.placeholder
+            .trimmingCharacters(in: .whitespacesAndNewlines) {
+            return ""
+        }
+        return value
+    }
+}
+
 extension CreateGroupExpenseDraft {
     /// A fresh group-expense draft from an existing expense: terms copy (title,
     /// amount, currency, note, period, split, shares, who-paid), the due date
@@ -435,15 +464,18 @@ extension CreateGroupExpenseDraft {
         }
         let paidBy: Int? = expense.paidByUserId == currentUserId ? nil : expense.paidByUserId
         return CreateGroupExpenseDraft(
-            title: expense.title,
+            // Words the reader cannot see are words they cannot vouch for: a
+            // masked title/note/period arrives here as the redaction itself and
+            // starts empty rather than being signed back as the creator's own.
+            title: ExpenseDuplicatePrefillText.unmasked(expense.title),
             amount: DuplicateDatePolicy.amountInput(fromMinorUnits: expense.plannedAmount),
             currencyCode: expense.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
-            period: expense.period ?? "",
+            period: ExpenseDuplicatePrefillText.unmasked(expense.period),
             dueDate: DuplicateDatePolicy.rebasedDueDate(
                 sourceDueDate: expense.dueDate,
                 sourceCreatedAt: expense.createdAt
             ),
-            note: expense.note ?? "",
+            note: ExpenseDuplicatePrefillText.unmasked(expense.note),
             splitType: expense.splitType ?? .equal,
             selectedMemberIds: participantIds,
             customShareInputs: shareInputs,
@@ -468,15 +500,16 @@ extension CreatePairExpenseDraft {
         }
         let paidBy: Int? = expense.paidByUserId == currentUserId ? nil : expense.paidByUserId
         return CreatePairExpenseDraft(
-            title: expense.title,
+            // Never the moderation mask: see `ExpenseDuplicatePrefillText`.
+            title: ExpenseDuplicatePrefillText.unmasked(expense.title),
             amount: DuplicateDatePolicy.amountInput(fromMinorUnits: expense.plannedAmount),
             currencyCode: expense.currencyCode ?? CurrencyPreferences.defaultSelectionFromDefaults(),
-            period: expense.period ?? "",
+            period: ExpenseDuplicatePrefillText.unmasked(expense.period),
             dueDate: DuplicateDatePolicy.rebasedDueDate(
                 sourceDueDate: expense.dueDate,
                 sourceCreatedAt: expense.createdAt
             ),
-            note: expense.note ?? "",
+            note: ExpenseDuplicatePrefillText.unmasked(expense.note),
             splitType: expense.splitType ?? .equal,
             customShareInputs: shareInputs,
             paidByUserId: paidBy

@@ -50,7 +50,33 @@ enum ErrorMessageResolver {
     /// time, and matching prose also lets a future sentence that merely CONTAINS
     /// a needle hijack an unrelated mapping.
     static func readableMessage(for payload: APIErrorPayload) -> String {
+        // The content filter's refusal, before anything else can swallow it.
+        // It never arrives as a top-level `code` — the envelope is always
+        // `422 validation_error` with `errors.<field>[0] ==
+        // "moderation.objectionable_content"` (see `objectionableFields(in:)`
+        // below) — so reading `code` first resolves it to the generic
+        // "check the details", which tells the writer nothing and leaves them
+        // retrying the same words forever. Forms that own per-field
+        // highlighting (CreateDebt, PairDetail) still call
+        // `objectionableFields(in:)` directly and paint the offending input;
+        // this is the answer for every OTHER surface, which has only one
+        // sentence to give.
+        if payload.fieldErrors.contains(where: { $0.value.contains("moderation.objectionable_content") }) {
+            return "moderation_field_refused".localized
+        }
         if let code = payload.code, let key = localizationKey(forServerCode: code) {
+            // `validation_error` is the code Laravel stamps on EVERY 422
+            // (`bootstrap/app.php`, the `ValidationException` renderer), so
+            // returning its generic sentence here short-circuited the
+            // field-naming below on every real validation failure — the
+            // enrichment at the bottom of this function only ever ran on
+            // responses that carried no `code` at all, which no 422 does.
+            // Same rule as there: when the payload names fields this app has
+            // labels for, say which ones. `invalidFieldsMessage` falls back to
+            // this exact sentence when it recognises none, so nothing else moves.
+            if key == "error_status_invalid" {
+                return Self.invalidFieldsMessage(for: payload)
+            }
             return key.localized
         }
         // No `code`, or one this build has no copy for. This used to answer the

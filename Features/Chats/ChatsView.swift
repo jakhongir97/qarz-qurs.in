@@ -194,7 +194,17 @@ struct ChatsView: View {
         .navigationDestination(
             isPresented: pendingNavigationBinding
         ) {
+            // A second push while a thread is already open swaps the CONVERSATION
+            // under an unchanged Bool: same `_ConditionalContent` branch, so
+            // `PairChatView`'s five `@StateObject`s keep pair A while `pairId` —
+            // and with it the pay sheet's scope — become B. Keying on the context
+            // gives the pushed conversation its own identity, so the models are
+            // rebuilt with it. Deliberately NOT `navigationTarget?.id`: a repeat
+            // push for the conversation already on screen must not tear the open
+            // thread down. (`navigationDestination(item:)` would say this in one
+            // line but is iOS 17; the deployment target is 16.0.)
             pendingNavigationDestination
+                .id(navigationTarget?.route.context)
         }
         .task {
             await ensureInitialLoad()

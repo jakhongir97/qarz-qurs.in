@@ -68,6 +68,130 @@ final class BackendContractHardeningTests: XCTestCase {
             XCTAssertNotEqual(localizedCopy[.uzbek], localizedCopy[.english], "\(key) fell back to English in uz")
         }
     }
+
+    /// The content filter's refusal must survive the `code` lookup.
+    ///
+    /// It never arrives as a top-level code — the envelope is always
+    /// `422 validation_error` with `errors.<field>[0] ==
+    /// "moderation.objectionable_content"` — and `validation_error` maps to the
+    /// generic "check the details", so reading `code` first swallowed the one
+    /// fact that lets the writer act: their words were refused, not their
+    /// connection. Every surface without per-field highlighting (the pair
+    /// thread, group rename, the ledger) showed the generic sentence and the
+    /// person retried the same text forever.
+    func testObjectionableContentOutranksTheGenericValidationCode() {
+        for field in ["body", "note", "title", "name"] {
+            let payload = APIErrorPayload(
+                status: 422,
+                code: "validation_error",
+                fieldErrors: [field: ["moderation.objectionable_content"]]
+            )
+            XCTAssertEqual(
+                ErrorMessageResolver.readableMessage(for: payload),
+                "moderation_field_refused".localized,
+                field
+            )
+            XCTAssertNotEqual(
+                ErrorMessageResolver.readableMessage(for: payload),
+                "error_status_invalid".localized,
+                field
+            )
+        }
+
+        // A mixed 422 still leads with the refusal: rewording is the only move
+        // that can clear it, and the field highlighting on the forms that have
+        // it is unchanged (they read `objectionableFields(in:)` directly).
+        let mixed = APIErrorPayload(
+            status: 422,
+            code: "validation_error",
+            fieldErrors: [
+                "note": ["moderation.objectionable_content"],
+                "amount": ["The amount field is required."]
+            ]
+        )
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(for: mixed),
+            "moderation_field_refused".localized
+        )
+        XCTAssertEqual(ErrorMessageResolver.objectionableFields(in: APIError.serverError(mixed)), ["note"])
+
+        // An ordinary 422 is untouched — every mistyped amount must not tell the
+        // user their words were objectionable.
+        let ordinary = APIErrorPayload(
+            status: 422,
+            code: "validation_error",
+            fieldErrors: ["amount": ["The amount field is required."]]
+        )
+        XCTAssertNotEqual(
+            ErrorMessageResolver.readableMessage(for: ordinary),
+            "moderation_field_refused".localized
+        )
+        XCTAssertTrue(
+            ErrorMessageResolver.readableMessage(for: ordinary).contains("label_amount".localized)
+        )
+
+        // And a refusal carrying no field map at all keeps its own copy.
+        let blocked = APIErrorPayload(status: 403, code: "moderation.user_blocked")
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(for: blocked),
+            "error_code_moderation_user_blocked".localized
+        )
+    }
+
+    /// Non-moderation 422s on the free-text and name fields used to name nothing:
+    /// `body`, `note`, `description`, `name` and `display_name` were all unmapped,
+    /// so an over-long group description and an empty message body both read
+    /// "check the details" on a form whose only input is that field.
+    func testFreeTextAndNameFieldsAreNamedOnOrdinaryValidationErrors() {
+        let cases: [(field: String, key: String)] = [
+            ("body", "label_note"),
+            ("note", "label_note"),
+            ("description", "label_note"),
+            ("name", "label_group_name"),
+            ("display_name", "placeholder_display_name")
+        ]
+
+        for testCase in cases {
+            let payload = APIErrorPayload(
+                status: 422,
+                code: "validation_error",
+                fieldErrors: [testCase.field: ["The field is required."]]
+            )
+            XCTAssertEqual(
+                payload.localizedInvalidFieldNames,
+                [testCase.key.localized],
+                testCase.field
+            )
+            let message = ErrorMessageResolver.readableMessage(for: payload)
+            XCTAssertTrue(message.contains(testCase.key.localized), "\(testCase.field): \(message)")
+            XCTAssertNotEqual(message, "error_status_invalid".localized, testCase.field)
+        }
+
+        // The three free-text keys share one label, so a refusal naming several
+        // says "Note" once rather than three times.
+        let manyBlobs = APIErrorPayload(
+            status: 422,
+            fieldErrors: [
+                "body": ["Too long."],
+                "note": ["Too long."],
+                "description": ["Too long."]
+            ]
+        )
+        XCTAssertEqual(manyBlobs.localizedInvalidFieldNames, ["label_note".localized])
+
+        // Pickers stay unmapped rather than borrowing the free-text label:
+        // `reason` is the chosen enum on `POST /reports`, so calling it "Note"
+        // would name a field the report sheet does not have.
+        for picked in ["reason", "reason_code", "some_internal_key"] {
+            let picker = APIErrorPayload(status: 422, fieldErrors: [picked: ["Invalid."]])
+            XCTAssertTrue(picker.localizedInvalidFieldNames.isEmpty, picked)
+            XCTAssertEqual(
+                ErrorMessageResolver.readableMessage(for: picker),
+                "error_status_invalid".localized,
+                picked
+            )
+        }
+    }
 }
 
 /// Handoff §19.1: the backend owns every enum value set, and §18 already

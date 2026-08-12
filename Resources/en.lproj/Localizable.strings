@@ -1926,3 +1926,12 @@
    than folding silently, and the reader deserves to know the prose they are
    looking at is not in their app language. */
 "agreement_document_locale_notice" = "This document was signed in %@. Its own wording stays in that language.";
+
+/* Build 51 pre-ship audit fixes */
+"ledger_load_more_entries" = "Show older entries";
+"ledger_reminder_due_body_owed" = "%1$@ owes you %2$@ — due today.";
+"ledger_reminder_due_body_owing" = "You owe %1$@ %2$@ — due today.";
+"ledger_reminder_overdue_body_owed" = "%1$@ owes you %2$@ — was due three days ago.";
+"ledger_reminder_overdue_body_owing" = "You owe %1$@ %2$@ — was due three days ago.";
+"agreement_verification_qr_accessibility" = "Verification QR code — scan it to check this agreement";
+"attachment_load_failed" = "Couldn’t load this photo.";

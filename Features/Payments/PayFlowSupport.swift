@@ -306,8 +306,15 @@ enum PayFlowAmountSupport {
         case .exceedsCeiling:
             return .invalid(messageKey: "error_amount_exceeds_max")
         case .unparseable:
-            // An empty (or still partial) field is how "pay all outstanding" is
-            // expressed — unchanged.
+            // ONLY an empty field is how "pay all outstanding" is expressed. A
+            // non-empty entry the parser refuses ("12.", ".", a pasted "-") has to
+            // be refused here exactly as in .target mode: collapsing it to nil tells
+            // the server to settle EVERY open obligation (wepay
+            // PreparePayAmountAction: "No amount given means settle everything
+            // selected"), while the field goes on showing the figure the payer typed.
+            guard amountText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .invalid(messageKey: "enter_valid_amount")
+            }
             return .value(nil)
         }
     }

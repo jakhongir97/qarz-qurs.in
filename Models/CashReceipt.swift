@@ -232,12 +232,20 @@ struct CashReceiptAllocation: Decodable, Hashable, Identifiable {
 /// `POST /receipts/preview` — the same body, no side effects.
 struct CashReceiptPreview: Decodable {
     let amountMinor: Int?
+    /// What the receipt could NOT allocate, because the payer does not owe that
+    /// much. `PreviewCashReceiptController` returns a partial allocation as a
+    /// clean 200 and `RecordCashReceiptAction` then stores "what was actually
+    /// allocated, not what was asked for" — so without this figure a receipt for
+    /// more than the open debts records less than was typed, unannounced.
+    let amountLeftMinor: Int?
     let currency: String?
     let allocations: [CashReceiptAllocation]
 
     enum CodingKeys: String, CodingKey {
         case data
         case amountMinor = "amount_minor"
+        case totalAllocatedMinor = "total_allocated_minor"
+        case amountLeftMinor = "amount_left_minor"
         case currency
         case allocations
     }
@@ -246,7 +254,12 @@ struct CashReceiptPreview: Decodable {
         // Tolerate both the bare shape and the {data:{…}} envelope.
         let outer = try decoder.container(keyedBy: CodingKeys.self)
         let container = (try? outer.nestedContainer(keyedBy: CodingKeys.self, forKey: .data)) ?? outer
-        amountMinor = try? container.decodeIfPresent(Int.self, forKey: .amountMinor)
+        // `amount_minor` is the contractual headline; `total_allocated_minor` is
+        // the same figure under the web client's name, so it stands in if the
+        // headline ever goes missing.
+        amountMinor = ((try? container.decodeIfPresent(Int.self, forKey: .amountMinor)) ?? nil)
+            ?? ((try? container.decodeIfPresent(Int.self, forKey: .totalAllocatedMinor)) ?? nil)
+        amountLeftMinor = try? container.decodeIfPresent(Int.self, forKey: .amountLeftMinor)
         currency = try? container.decodeIfPresent(String.self, forKey: .currency)
         allocations = LenientArrayDecoding.decode(
             CashReceiptAllocation.self,

@@ -173,11 +173,17 @@ class ActivityViewModel: ObservableObject {
             var items: [MeBalanceItem] = []
 
             for page in 1...loadedPages {
+                // The cursor has to come off the list being REBUILT, not off the
+                // accumulated one the screen still holds: that one's oldest id is
+                // the oldest row of the LAST page, so every page from 2 to N asked
+                // for the same rows and `appendUnique` threw them away — the
+                // reconcile handed back a ledger missing everything in between.
                 let result = await fetchBalancesPageResult(
                     type: type,
                     page: page,
                     perPage: pageSize,
-                    forceRefresh: true
+                    forceRefresh: true,
+                    beforeId: page > 1 ? items.compactMap(\.obligationId).min() : nil
                 )
                 // A silent reconcile must never blank the ledger: on failure
                 // keep exactly what the reader is already looking at.
@@ -266,7 +272,8 @@ class ActivityViewModel: ObservableObject {
                 type: type,
                 page: page,
                 perPage: pageSize,
-                forceRefresh: forceRefresh && page == 1
+                forceRefresh: forceRefresh && page == 1,
+                beforeId: beforeIdCursor(for: type, page: page)
             )
 
             switch result {
@@ -403,11 +410,18 @@ class ActivityViewModel: ObservableObject {
         return items.compactMap(\.obligationId).min()
     }
 
+    /// - Parameter beforeId: the keyset cursor for THIS page, supplied by the
+    ///   caller. It cannot be derived here: the reconcile walks a list it is
+    ///   rebuilding from scratch, and reading the accumulated `payItems` /
+    ///   `receiveItems` instead handed every page past the first the same
+    ///   globally-oldest id — so pages 2…N-1 all re-fetched the last page and
+    ///   `appendUnique` dropped them, silently deleting the middle of the ledger.
     private func fetchBalancesPageResult(
         type: BalanceType,
         page: Int,
         perPage: Int,
-        forceRefresh: Bool
+        forceRefresh: Bool,
+        beforeId: Int?
     ) async -> Result<MeBalancesData, Error> {
         do {
             // §12.5 / backend §14: `before_id` pages past the 200-row ceiling on
@@ -418,7 +432,7 @@ class ActivityViewModel: ObservableObject {
                 .meBalances(
                     type: type,
                     limit: APIEndpoints.meBalancesMaxLimit,
-                    beforeId: beforeIdCursor(for: type, page: page)
+                    beforeId: beforeId
                 )
             )
             return .success(response.data)

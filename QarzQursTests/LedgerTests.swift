@@ -642,6 +642,97 @@ final class LedgerReviewFixTests: XCTestCase {
         XCTAssertEqual(store.entries.map(\.counterpartyName), ["Live"])
         XCTAssertNil(store.snapshotCapturedAt, "live data must clear the offline banner")
     }
+
+    /// Activity is the screen that pages; Home is a permanently mounted tab root
+    /// that forces the ledger on every foreground return, every realtime event
+    /// and its own pull-to-refresh. A forced reconcile re-reads page 1 ONLY, so
+    /// replacing the list with it silently threw away every page the reader had
+    /// tapped for — on a screen they were not even looking at.
+    func testAForcedReloadKeepsThePagesTheReaderAlreadyTappedFor() async throws {
+        let suiteName = "LedgerPager.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let client = APIClient(tokenStore: LedgerFixTokenStore()) { request in
+            let paging = request.url?.query?.contains("before_id=40") ?? false
+            let json = paging
+                ? #"{"items":[{"id":39,"counterparty_name":"Older","amount_minor":100,"status":1},{"id":38,"counterparty_name":"Oldest","amount_minor":100,"status":1}],"has_more":false}"#
+                : #"{"items":[{"id":41,"counterparty_name":"Newest","amount_minor":100,"status":1},{"id":40,"counterparty_name":"New","amount_minor":100,"status":1}],"has_more":true}"#
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+            )!
+            return (Data(json.utf8), response)
+        }
+        // No `attachSession`, so the snapshot store is never named a user and
+        // writes nothing: this test touches no disk.
+        let store = LedgerStore(
+            apiClient: client,
+            idempotencyStore: CashLoanIdempotencyStore(defaults: defaults)
+        )
+
+        await store.loadInitial()
+        await store.loadMore()
+        XCTAssertEqual(store.entries.map(\.id), [41, 40, 39, 38])
+        XCTAssertFalse(store.hasMore, "the pager reached the end of the list")
+
+        // The foreground return / realtime event / Home pull-to-refresh.
+        await store.loadInitial(force: true)
+
+        XCTAssertEqual(
+            store.entries.map(\.id),
+            [41, 40, 39, 38],
+            "a forced page-1 reconcile must not collapse the pages below it"
+        )
+        XCTAssertFalse(
+            store.hasMore,
+            "page 1's has_more describes a boundary the pager is already past"
+        )
+    }
+
+    /// The tail kept above is the PAGER's tail. A restored snapshot can be
+    /// longer than one page too (a mutation saves the whole list), but those
+    /// rows came off disk and cannot be paged from — a live page 1 has to
+    /// replace them outright, with a `hasMore` the pager can actually use.
+    /// Keeping them on a mere "longer than the page" test would strand the list
+    /// on disk data with paging switched off.
+    func testARestoredSnapshotIsNotMistakenForAPagedTail() async throws {
+        let suiteName = "LedgerRestoredTail.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LedgerRestoredTail-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let snapshots = DiskSnapshotStore(rootDirectory: root.appendingPathComponent("Snapshots"))
+        await snapshots.save(
+            (1...3).map { PersonalLedgerEntry(id: $0, counterpartyName: "Cached \($0)", amountMinor: 100) },
+            surface: .ledgerEntries,
+            userId: 42
+        )
+
+        let client = APIClient(tokenStore: LedgerFixTokenStore()) { request in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+            )!
+            return (Data(#"{"items":[{"id":9,"counterparty_name":"Live","amount_minor":200,"status":1}],"has_more":true}"#.utf8), response)
+        }
+        let store = LedgerStore(
+            apiClient: client,
+            idempotencyStore: CashLoanIdempotencyStore(defaults: defaults),
+            snapshotStore: snapshots,
+            localNotebook: LocalLedgerNotebook(rootDirectory: root.appendingPathComponent("Notebook"))
+        )
+
+        await store.attachSession(userId: 42)
+        XCTAssertEqual(store.entries.count, 3, "the restore fills the screen")
+
+        // Home's first pass forces the load, exactly as it does after login.
+        await store.loadInitial(force: true)
+
+        XCTAssertEqual(store.entries.map(\.id), [9], "disk rows are replaced by the live page")
+        XCTAssertTrue(store.hasMore, "and the live page's cursor is what the pager gets")
+    }
 }
 
 private final class LedgerFixTokenStore: SessionTokenStore {
@@ -955,6 +1046,59 @@ final class LocalLedgerNotebookTests: XCTestCase {
         XCTAssertEqual(cursors.count, 1)
         XCTAssertTrue(cursors[0].contains("before_id=41"), "the cursor must be the server's last row, got \(cursors[0])")
     }
+
+    /// The §0.0.23 replay retires the local row's id while the reader may be
+    /// looking at it: the detail sheet is held on the numeric id its presenter
+    /// captured, so the row it renders would vanish into "entry missing" a
+    /// second or two after it was tapped. The row itself survives — same
+    /// `client_ref`, new id — which is the identity `LedgerEntryDetailView`
+    /// falls back on. Both halves are pinned here: the opening id stops
+    /// resolving, and the ref still does.
+    @MainActor
+    func testAReplayedRowKeepsTheClientRefAnOpenSheetFallsBackOn() async {
+        let (offline, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await offline.attachSession(userId: 7)
+        await offline.loadInitial()
+        let result18 = await write(offline, name: "Karim")
+        XCTAssertTrue(result18)
+
+        let openedId = offline.entries[0].id
+        XCTAssertLessThan(openedId, 0, "the sheet is opened on a local id")
+        guard let openedRef = offline.entries[0].clientRef else {
+            return XCTFail("a local row is minted with its ref, before any upload is attempted")
+        }
+
+        // The deploy lands and the list comes back holding the server's copy of
+        // that same row — the ref this phone minted, echoed.
+        let (online, suite2) = makeStore(
+            status: { path, method in
+                path.hasSuffix("/me/ledger-entries") && method == "GET" ? 200 : 404
+            },
+            body: { _ in
+                """
+                {"items":[{"id":88,"counterparty_name":"Karim","amount_minor":200000,
+                 "currency":"UZS","status":1,"client_ref":"\(openedRef)"}],"has_more":false}
+                """
+            }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite2) }
+
+        await online.attachSession(userId: 7)
+        await online.loadInitial()
+
+        XCTAssertEqual(online.entries.map(\.id), [88], "the local copy is retired once the server holds the row")
+        XCTAssertNil(
+            online.entries.first { $0.id == openedId },
+            "the id the sheet was opened on no longer names anything"
+        )
+        XCTAssertEqual(
+            online.entries.first { $0.clientRef == openedRef }?.id,
+            88,
+            "the ref it falls back on still resolves, to the migrated row"
+        )
+    }
 }
 
 /// Records every URL the transport was handed, so a test can assert on the query
@@ -973,5 +1117,210 @@ final class URLCapture: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return storage.map { $0?.query }
+    }
+}
+
+/// The receipts store's load state, which is what arms "Pul oldim".
+///
+/// `hasLoaded` latches only on an ANSWER, so a load that failed was
+/// indistinguishable from one still in flight — and the pair thread, which is
+/// the app's only entry to the receive-cash sheet, hid the creditor's one way
+/// to record cash for the rest of the screen visit with no error and no retry.
+/// The 404 is the separate case that must keep hiding it: that is a feature the
+/// backend has not shipped, not a failure.
+@MainActor
+final class CashReceiptsLoadStateTests: XCTestCase {
+
+    private func makeStore(status: Int, body: String = "{}") -> (CashReceiptsStore, String) {
+        let suiteName = "CashReceiptsLoadStateTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let tokenStore = LedgerTokenStore(token: "phone-only-token")
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: status,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (Data(body.utf8), response)
+        }
+        let store = CashReceiptsStore(
+            apiClient: client,
+            idempotencyStore: CashLoanIdempotencyStore(defaults: defaults)
+        )
+        return (store, suiteName)
+    }
+
+    func testAFailedLoadIsStillAnAttempt() async {
+        let (store, suite) = makeStore(status: 500)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+
+        XCTAssertFalse(store.hasLoaded, "nothing was loaded")
+        XCTAssertTrue(
+            store.didAttemptInitialLoad,
+            "the store has stopped waiting, so the control must not stay hidden on it"
+        )
+        XCTAssertFalse(store.isUnavailable, "a 5xx is a failure, not a missing feature")
+        XCTAssertNotNil(store.errorMessage)
+    }
+
+    func testTheMissingFeature404StillLatchesUnavailable() async {
+        let (store, suite) = makeStore(status: 404)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+
+        XCTAssertTrue(store.isUnavailable, "a pre-deploy server hides every receipt affordance")
+        XCTAssertTrue(store.hasLoaded)
+        XCTAssertTrue(store.didAttemptInitialLoad)
+        XCTAssertNil(store.errorMessage, "a feature the backend has not shipped is not an error")
+    }
+
+    func testASuccessfulLoadCountsAsAnAttemptToo() async {
+        let (store, suite) = makeStore(status: 200, body: #"{"items":[],"has_more":false}"#)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+
+        XCTAssertTrue(store.hasLoaded)
+        XCTAssertTrue(store.didAttemptInitialLoad)
+    }
+
+    /// Session end: the next user must wait for their own answer.
+    func testResetForgetsTheAttempt() async {
+        let (store, suite) = makeStore(status: 500)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+        XCTAssertTrue(store.didAttemptInitialLoad)
+
+        store.reset()
+        XCTAssertFalse(store.didAttemptInitialLoad)
+        XCTAssertFalse(store.hasLoaded)
+    }
+
+    /// The gate the pair thread applies to "Pul oldim", asserted as the store
+    /// state it reads: a failure must NOT hide the control (the creditor gets a
+    /// button that can retry), a 404 must.
+    func testTheReceiveCashGateOpensAfterAFailureButNeverAfterA404() async {
+        let (failed, failedSuite) = makeStore(status: 500)
+        defer { UserDefaults().removePersistentDomain(forName: failedSuite) }
+        await failed.loadInitial()
+        XCTAssertTrue(
+            (failed.hasLoaded || failed.didAttemptInitialLoad) && failed.isAvailable,
+            "a 5xx must not hide the creditor's only way to record cash"
+        )
+
+        let (missing, missingSuite) = makeStore(status: 404)
+        defer { UserDefaults().removePersistentDomain(forName: missingSuite) }
+        await missing.loadInitial()
+        XCTAssertFalse(
+            (missing.hasLoaded || missing.didAttemptInitialLoad) && missing.isAvailable,
+            "a pre-deploy server has no receipts routes; the control stays hidden"
+        )
+    }
+}
+
+/// Hands out one scripted response per REQUEST, repeating the last one once the
+/// script runs out. Lock-guarded: the transport closure is not main-actor
+/// isolated.
+private final class ScriptedTransport: @unchecked Sendable {
+    private let lock = NSLock()
+    private var script: [(Int, String)]
+    private var lastServed: (Int, String)?
+    private var requestCount = 0
+
+    init(_ script: [(Int, String)]) {
+        self.script = script
+    }
+
+    func next() -> (Int, String) {
+        lock.lock()
+        defer { lock.unlock() }
+        requestCount += 1
+        guard !script.isEmpty else { return lastServed ?? (500, "{}") }
+        let step = script.removeFirst()
+        lastServed = step
+        return step
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return requestCount
+    }
+}
+
+/// Why every Activity re-read trigger passes `force: true`.
+///
+/// `loadInitial` early-returns once `hasLoaded` latches, so pull-to-refresh, the
+/// tab return and the foreground return would all be no-ops against the receipts
+/// inbox — the card would keep showing whatever the one `.task` on first
+/// appearance managed to fetch, including nothing.
+@MainActor
+final class CashReceiptsForcedReloadTests: XCTestCase {
+
+    private func makeStore(_ script: [(Int, String)]) -> (CashReceiptsStore, ScriptedTransport, String) {
+        let suiteName = "CashReceiptsForcedReloadTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let tokenStore = LedgerTokenStore(token: "phone-only-token")
+        let transport = ScriptedTransport(script)
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let (status, body) = transport.next()
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: status,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (Data(body.utf8), response)
+        }
+        let store = CashReceiptsStore(
+            apiClient: client,
+            idempotencyStore: CashLoanIdempotencyStore(defaults: defaults)
+        )
+        return (store, transport, suiteName)
+    }
+
+    private static let empty = #"{"items":[],"has_more":false}"#
+    private static let onePending = #"{"items":[{"id":7,"receiver_id":1,"payer_id":2,"viewer_role":"payer","amount_minor":50000,"currency":"UZS","status":1}],"has_more":false}"#
+
+    func testAnUnforcedReloadCannotRefreshAnInboxThatAlreadyAnswered() async {
+        let (store, transport, suite) = makeStore([
+            (200, Self.empty),
+            (200, Self.onePending)
+        ])
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+        XCTAssertTrue(store.receipts.isEmpty)
+
+        await store.loadInitial()
+        XCTAssertEqual(transport.count, 1, "the hasLoaded latch swallowed the second read")
+        XCTAssertTrue(store.receipts.isEmpty)
+
+        await store.loadInitial(force: true)
+        XCTAssertEqual(transport.count, 2)
+        XCTAssertEqual(store.receipts.map(\.id), [7], "only force gets past the latch")
+    }
+
+    func testAForcedReloadRecoversAnInboxWhoseFirstLoadFailed() async {
+        let (store, _, suite) = makeStore([
+            (500, "{}"),
+            (200, Self.onePending)
+        ])
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+        XCTAssertTrue(store.receipts.isEmpty)
+        XCTAssertNotNil(store.errorMessage)
+
+        await store.loadInitial(force: true)
+        XCTAssertEqual(store.receipts.map(\.id), [7])
+        XCTAssertTrue(store.hasLoaded)
+        XCTAssertNil(store.errorMessage, "the retry answered; the stale banner must go")
+        XCTAssertFalse(store.isUnavailable)
     }
 }
