@@ -76,9 +76,23 @@ struct CashReceipt: Codable, Identifiable, Hashable {
         statusRaw = try? container.decodeIfPresent(Int.self, forKey: .statusRaw)
         expiresAt = try? container.decodeIfPresent(String.self, forKey: .expiresAt)
         createdAt = try? container.decodeIfPresent(String.self, forKey: .createdAt)
-        receiverName = try? container.decodeIfPresent(String.self, forKey: .receiverName)
-        payerName = try? container.decodeIfPresent(String.self, forKey: .payerName)
-        note = try? container.decodeIfPresent(String.self, forKey: .note)
+        // Profile names are self-authored UGC and the note is the recorder's
+        // words: both pass the ONE masking registry at decode time, exactly
+        // like every other decoder (contract rule 13 covers the sentinel).
+        // A receipt from someone the viewer blocked stays actionable — a
+        // block hides words, never money — but under the placeholder name.
+        receiverName = BlockedContentMasking.maskAuthoredName(
+            (try? container.decodeIfPresent(String.self, forKey: .receiverName)) ?? nil,
+            authorId: receiverId
+        )
+        payerName = BlockedContentMasking.maskAuthoredName(
+            (try? container.decodeIfPresent(String.self, forKey: .payerName)) ?? nil,
+            authorId: payerId
+        )
+        note = BlockedContentMasking.maskAuthored(
+            (try? container.decodeIfPresent(String.self, forKey: .note)) ?? nil,
+            authorId: receiverId
+        )
     }
 
     init(
@@ -158,7 +172,13 @@ struct CashReceiptAllocation: Decodable, Hashable, Identifiable {
         obligationId = try? container.decodeIfPresent(Int.self, forKey: .obligationId)
         sourceType = try? container.decodeIfPresent(Int.self, forKey: .sourceType)
         sourceId = try? container.decodeIfPresent(Int.self, forKey: .sourceId)
-        title = try? container.decodeIfPresent(String.self, forKey: .title)
+        // Money titles follow the balance-row policy: the server's sentinel
+        // converts to the placeholder (a viewer-side block never hides money
+        // rows), and the literal wire marker must never reach a label.
+        title = BlockedContentMasking.maskAuthored(
+            (try? container.decodeIfPresent(String.self, forKey: .title)) ?? nil,
+            authorId: nil
+        )
         amountMinor = try? container.decodeIfPresent(Int.self, forKey: .amountMinor)
     }
 }

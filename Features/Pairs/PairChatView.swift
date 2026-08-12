@@ -286,6 +286,11 @@ struct PairChatView: View {
                 },
                 messages: messagesModel.messages,
                 outgoingMessages: messagesModel.outgoing,
+                hasOlderMessages: messagesModel.hasOlder,
+                isLoadingOlderMessages: messagesModel.isLoadingOlder,
+                onLoadOlderMessages: {
+                    Task { await messagesModel.loadOlder() }
+                },
                 onReportMessage: { message in
                     messageReportTarget = ReportContentTarget(
                         reportableType: .message,
@@ -312,8 +317,12 @@ struct PairChatView: View {
                     isBlocked: messagesModel.isBlockedByModeration,
                     onSend: {
                         let body = messageDraft
-                        messageDraft = ""
+                        // The draft clears only when the write actually
+                        // proceeds. Clearing before the gate resolves meant a
+                        // cancelled MyID sheet silently destroyed the typed
+                        // message — nothing sent, nothing kept.
                         appState.performAfterIdentityVerification {
+                            messageDraft = ""
                             Task { await messagesModel.send(body: body) }
                         }
                     }
@@ -397,8 +406,10 @@ struct PairChatView: View {
         .task {
             await receiptsStore.loadInitial()
         }
-        // §9: the thread's words load beside its money.
+        // §9: the thread's words load beside its money. The session user id
+        // arms the optimistic-twin dedupe (it must never fire without one).
         .task {
+            messagesModel.currentUserId = currentUserId
             await messagesModel.loadInitial()
         }
         .sheet(item: $messageReportTarget) { target in
@@ -457,11 +468,19 @@ struct PairChatView: View {
 
     /// Identity of the newest timeline entry; changes only when a genuinely
     /// new latest item lands, never on pagination merges of older pages.
+    /// Words count: a sent or received text sits at the newest end and must
+    /// pull the thread down exactly like a money event does — otherwise the
+    /// new bubble lands behind the keyboard and the sender re-sends.
     private var newestTimelineKey: String {
-        if let newest = viewModel.historyItems.first {
-            return newest.stableId
+        var key = viewModel.historyItems.first?.stableId
+            ?? "legacy-\(chatItems.count)-\(viewModel.borrowRequests.count)"
+        if let newestMessage = messagesModel.messages.last {
+            key += "|m\(newestMessage.id)"
         }
-        return "legacy-\(chatItems.count)-\(viewModel.borrowRequests.count)"
+        if let newestOutgoing = messagesModel.outgoing.last {
+            key += "|o\(newestOutgoing.id)"
+        }
+        return key
     }
 
     private var chatItems: [MoneyChatTimelineItem] {

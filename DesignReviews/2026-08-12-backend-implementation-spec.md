@@ -289,7 +289,8 @@ New `attachments` table: `id`, `owner_id`, `attachable_type` (enum: `debt`, `exp
 
 | Route | Contract |
 |---|---|
-| `POST /attachments` | multipart: `file` + `attachable_type` + `attachable_id`. jpeg/png/heic (heic transcoded to jpeg server-side); ≤ 5 MB → 413 `attachment.too_large`; ≤ 3 per record → 422 `attachment.limit_reached`. Uploader must be a party to the record (owner for ledger entries) |
+| `POST /attachments` | multipart: `file` + `attachable_type` + `attachable_id`. jpeg/png/heic (heic transcoded to jpeg server-side); ≤ 5 MB → 413 `attachment.too_large`; ≤ 3 per record → 422 `attachment.limit_reached`. Uploader must be a party to the record (owner for ledger entries). Accepts `Idempotency-Key` per §1.2 |
+| `GET /attachments?attachable_type=&attachable_id=` | list for one record: `{items: [{id, mime, bytes, owner_id, created_at}]}` — ids and metadata only, never content. Same party-scoping as GET by id. **This route is load-bearing:** without it the counterparty granted `GET /attachments/{id}` below has no way to LEARN an id (a bare count cannot drive any UI), so the ship-checked iOS client discovers through exactly this query. Shipping §6 without it strands every uploaded photo invisible |
 | `GET /attachments/{id}` | 302 to a short-lived signed URL; both parties of the record may fetch. Tier: phone-only, party-scoped |
 | `DELETE /attachments/{id}` | uploader only, and only while the parent record is open/editable. Same tier rule as POST |
 
@@ -300,7 +301,8 @@ check in-action for `attachable_type != ledger_entry` using the same
 `identity.verification_required`. `ledger_entry` attachments are phone-only end to end.
 
 Storage: `Storage::disk('s3'|'local')` behind config; EXIF GPS stripped on ingest. Attachment
-EXISTENCE (count) appears in record payloads; content only via signed URL. Attachments are NOT part
+EXISTENCE (count) appears in record payloads; ids+metadata via the list route; content only via
+signed URL. Attachments are NOT part
 of any hashed acceptance document (the hash predates them; do not retro-invalidate signatures).
 
 ---

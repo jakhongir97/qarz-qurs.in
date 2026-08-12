@@ -16,6 +16,10 @@ class GroupDetailViewModel: ObservableObject {
     /// status: the detail banner must not offer Retry on a 403 (the user is simply
     /// not in this group) or during a 429's window.
     @Published private(set) var errorPayload: APIErrorPayload?
+    /// §11.4: rename/remove latched off for the session after the server
+    /// answered "no such route" (404/405) — see
+    /// `markManageUnavailableIfRouteMissing`.
+    @Published private(set) var manageIsUnavailable = false
     /// Per-row refusals from the most recent `addMembers` call. They arrive inside a
     /// **200** (AddGroupMemberAction.php:78-95), so they cannot travel out on the
     /// thrown-error path and need a channel of their own — otherwise a batch where
@@ -186,28 +190,69 @@ class GroupDetailViewModel: ObservableObject {
             await fetchGroupDetails()
             return true
         } catch {
-            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            if markManageUnavailableIfRouteMissing(error) {
+                errorMessage = "group_manage_unavailable".localized
+            } else {
+                errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            }
             errorPayload = APIErrorPayload.from(error)
             return false
         }
     }
 
+    /// The outcome of a removal attempt, because its three endings render
+    /// three different ways: success refreshes, the 409 is an ANSWER shown
+    /// calmly under the row it answers, and everything else is a failure.
+    enum MemberRemovalOutcome: Equatable {
+        case removed
+        case refused(explanation: String)
+        case failed(message: String)
+    }
+
     /// §11.4: member removal, allowed only with zero open obligations in the
-    /// group. The 409 `group.member_has_obligations` resolves to an
-    /// EXPLANATION ("Aktiv qarzlari bor — avval yoping"), never a failure
-    /// toast — the returned message carries it for per-row rendering.
-    func removeMember(userId: Int) async -> String? {
+    /// group. Only `group.member_has_obligations` resolves to the calm
+    /// explanation ("Aktiv qarzlari bor — avval yoping"); a route-missing or
+    /// network failure must never be dressed in that authoritative voice.
+    func removeMember(userId: Int) async -> MemberRemovalOutcome {
         do {
             try await apiClient.requestVoid(
                 .removeGroupMember(groupId: groupId, userId: userId),
                 method: "DELETE"
             )
             await fetchGroupDetails()
-            return nil
+            return .removed
         } catch {
-            return ErrorMessageResolver.visibleMessage(for: error)
-                ?? ErrorMessageResolver.fallbackMessage
+            if case APIError.serverError(let payload) = error,
+               payload.code == "group.member_has_obligations" {
+                return .refused(
+                    explanation: ErrorMessageResolver.visibleMessage(for: error)
+                        ?? ErrorMessageResolver.fallbackMessage
+                )
+            }
+            if markManageUnavailableIfRouteMissing(error) {
+                return .failed(message: "group_manage_unavailable".localized)
+            }
+            return .failed(
+                message: ErrorMessageResolver.visibleMessage(for: error)
+                    ?? ErrorMessageResolver.fallbackMessage
+            )
         }
+    }
+
+    /// §11.4's availability latch. These controls have no list-load to probe,
+    /// so the latch trips on the first attempt instead: 405 is rename's
+    /// "route not deployed" answer (PATCH on a URI that exists for GET), 404
+    /// is removal's (the member sub-route doesn't exist at all). Once tripped,
+    /// the manage controls stop rendering for the session — the alternative
+    /// was permanently dead buttons against today's prod, the exact class
+    /// that produced the 1.8-star collapse.
+    private func markManageUnavailableIfRouteMissing(_ error: Error) -> Bool {
+        guard case APIError.serverError(let payload) = error,
+              payload.status == 404 || payload.status == 405 else {
+            return false
+        }
+        manageIsUnavailable = true
+        return true
     }
 
     func fetchGroupDetails() async {

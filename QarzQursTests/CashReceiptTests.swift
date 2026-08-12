@@ -49,6 +49,27 @@ final class CashReceiptDecodingTests: XCTestCase {
         XCTAssertTrue(page.hasMore)
     }
 
+    /// Receipts are a UGC surface like every other: names and the recorder's
+    /// note pass the ONE masking registry at decode time. The money stays —
+    /// a block hides words, never a confirm/dispute card — but under the
+    /// placeholder, and the wire sentinel never reaches a label.
+    func testReceiptMasksBlockedAuthorsAndSentinels() throws {
+        BlockedContentMasking.Registry.replace(with: [45])
+        defer { BlockedContentMasking.Registry.replace(with: []) }
+
+        let receipt = try decode(
+            #"{"id":1,"receiver_id":45,"payer_id":9,"receiver_name":"Slur","payer_name":"Anvar","note":"abuse"}"#
+        )
+        XCTAssertNotEqual(receipt.receiverName, "Slur")
+        XCTAssertEqual(receipt.payerName, "Anvar")
+        XCTAssertNotEqual(receipt.note, "abuse")
+
+        let allocation = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
+            #"{"amount_minor":100,"allocations":[{"obligation_id":7,"title":"[content_hidden_blocked]"}]}"#.utf8
+        )).allocations.first
+        XCTAssertNotEqual(allocation?.title, "[content_hidden_blocked]")
+    }
+
     func testPreviewToleratesBothEnvelopes() throws {
         let bare = try JSONDecoder().decode(CashReceiptPreview.self, from: Data(
             #"{"amount_minor":100,"allocations":[{"obligation_id":7,"amount_minor":100}]}"#.utf8
@@ -306,5 +327,45 @@ final class SettledArchiveTests: XCTestCase {
         XCTAssertFalse(model.droppedUnmarkedRows)
         // Newest settlement first.
         XCTAssertEqual(model.items.first?.settledAt, "2026-08-10T10:00:00Z")
+    }
+
+    /// The pay and receive halves are two INDEPENDENT keyset sequences over
+    /// o.id. One merged cursor fed to both would jump the direction with
+    /// higher ids straight past its unread settled rows — silently, in the
+    /// tab whose whole job is being the complete record.
+    @MainActor
+    func testLoadMoreKeepsPerDirectionCursors() async {
+        final class Capture: @unchecked Sendable {
+            var beforeIds: [String: String] = [:]
+        }
+        let capture = Capture()
+        let tokenStore = ReceiptTestTokenStore()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let comps = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+            let type = comps.queryItems?.first(where: { $0.name == "type" })?.value ?? "?"
+            if let beforeId = comps.queryItems?.first(where: { $0.name == "before_id" })?.value {
+                capture.beforeIds[type] = beforeId
+            }
+            // Far-apart id ranges: receive 1000…951, pay 100…51 — a full page
+            // each, so hasMore arms for both directions.
+            let base = type == "receive" ? 1000 : 100
+            let items = (0..<50).map { offset in
+                "{\"obligation_id\":\(base - offset),\"type\":\"\(type)\",\"settled_at\":\"2026-08-01T10:00:00Z\"}"
+            }.joined(separator: ",")
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+            )!
+            return (Data("{\"data\":{\"type\":\"\(type)\",\"items\":[\(items)]}}".utf8), response)
+        }
+        let model = SettledArchiveModel(apiClient: client)
+
+        await model.loadInitial()
+        XCTAssertTrue(model.hasMore)
+
+        await model.loadMore()
+
+        // Each direction pages off ITS OWN oldest row, never the merged min.
+        XCTAssertEqual(capture.beforeIds["receive"], "951")
+        XCTAssertEqual(capture.beforeIds["pay"], "51")
     }
 }

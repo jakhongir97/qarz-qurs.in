@@ -1206,6 +1206,9 @@
 "chat_message_sending" = "Yuborilmoqda…";
 "chat_message_failed" = "Yuborilmadi.";
 "chat_message_discard" = "Bekor qilish";
+"chat_message_too_long" = "%1$d / %2$d — xabar juda uzun.";
+"chat_earlier_messages" = "Oldingi xabarlarni koʻrsatish";
+"group_manage_unavailable" = "Guruhni tahrirlash hozircha mavjud emas — server yangilanishi bilan keladi.";
 "copy_action" = "Nusxalash";
 "error_code_ledger_not_editable" = "Bu yozuvni endi tahrirlab boʻlmaydi.";
 "error_code_ledger_not_voidable" = "Bu yozuvni endi bekor qilib boʻlmaydi.";

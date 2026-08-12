@@ -31,9 +31,23 @@ final class PairMessagesModel: ObservableObject {
     @Published private(set) var outgoing: [OutgoingMessage] = []
     @Published private(set) var isUnavailable = false
     @Published private(set) var hasLoaded = false
+    /// Older words exist beyond the newest page; the timeline offers to load
+    /// them rather than presenting the newest 50 as everything ever said.
+    @Published private(set) var hasOlder = false
+    @Published private(set) var isLoadingOlder = false
     /// The parties are blocked in one direction or the other: the composer
     /// renders disabled with the standing blocked copy.
     @Published private(set) var isBlockedByModeration = false
+
+    /// The server's per-message cap (backend §7). The composer enforces it
+    /// visibly; `send` keeps the guard as defense.
+    static let maxMessageLength = 1000
+
+    /// Set by the view once the session user is known. Optimistic-twin dedupe
+    /// requires it: without knowing which fetched messages are MINE, removing
+    /// an in-flight bubble on a body match would let the counterparty's
+    /// identical text (or my own last week's "ok") delete a live send.
+    var currentUserId: Int?
 
     private let pairId: Int
     private let apiClient: APIClient
@@ -60,12 +74,26 @@ final class PairMessagesModel: ObservableObject {
             let page: PairMessagesPage = try await apiClient.request(
                 .pairMessages(pairId: pairId, limit: pageSize)
             )
+            let wasRefresh = hasLoaded
+            let previouslyKnownIds = Set(messages.map(\.id))
             messages = page.items.sorted { $0.id < $1.id }
             hasLoaded = true
             isUnavailable = false
-            // Confirmed messages replace their optimistic twins.
-            let confirmedBodies = Set(messages.compactMap(\.body))
-            outgoing.removeAll { $0.state == .sending && confirmedBodies.contains($0.body) }
+            hasOlder = page.hasMore || page.items.count >= pageSize
+            // Confirmed messages replace their optimistic twins — but ONLY a
+            // message that is (a) newly appeared since the last load and
+            // (b) authored by me can be a twin. Matching on body alone would
+            // let last week's identical "ok", or the counterparty's concurrent
+            // same text, delete an in-flight send whose later failure would
+            // then be silently swallowed (no row left to mark `.failed`).
+            if wasRefresh, let currentUserId {
+                let freshOwnBodies = Set(
+                    messages
+                        .filter { !previouslyKnownIds.contains($0.id) && $0.senderId == currentUserId }
+                        .compactMap(\.body)
+                )
+                outgoing.removeAll { $0.state == .sending && freshOwnBodies.contains($0.body) }
+            }
         } catch {
             if case APIError.serverError(let payload) = error, payload.status == 404 {
                 isUnavailable = true
@@ -76,12 +104,33 @@ final class PairMessagesModel: ObservableObject {
         }
     }
 
+    /// §9: one page of older words, keyset off the oldest loaded id. Words in
+    /// a money thread are evidence; the newest 50 must not pose as all of it.
+    func loadOlder() async {
+        guard hasOlder, !isLoadingOlder, let oldestId = messages.first?.id else { return }
+        isLoadingOlder = true
+        defer { isLoadingOlder = false }
+        do {
+            let page: PairMessagesPage = try await apiClient.request(
+                .pairMessages(pairId: pairId, limit: pageSize, beforeId: oldestId)
+            )
+            let known = Set(messages.map(\.id))
+            let older = page.items.filter { !known.contains($0.id) }.sorted { $0.id < $1.id }
+            messages.insert(contentsOf: older, at: 0)
+            // A server that ignores `before_id` returns the same newest page —
+            // zero fresh rows — and the affordance must stop offering.
+            hasOlder = (page.hasMore || page.items.count >= pageSize) && !older.isEmpty
+        } catch {
+            // Quiet, like the initial load: the button stays and retries.
+        }
+    }
+
     /// Optimistic: the bubble appears immediately; the write follows. One
     /// message = one intent = one Idempotency-Key, so a retry after a timeout
     /// replays instead of double-sending.
     func send(body: String) async {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 1000 else { return }
+        guard !trimmed.isEmpty, trimmed.count <= Self.maxMessageLength else { return }
 
         let localId = UUID().uuidString
         outgoing.append(OutgoingMessage(
@@ -108,6 +157,7 @@ final class PairMessagesModel: ObservableObject {
         messages = []
         outgoing = []
         hasLoaded = false
+        hasOlder = false
         isUnavailable = false
         isBlockedByModeration = false
     }
@@ -279,31 +329,54 @@ struct PairMessageComposer: View {
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
+    private var trimmedLength: Int {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines).count
+    }
+
+    /// Over the server's cap the send button disables and the counter says
+    /// why. `send`'s internal guard would otherwise refuse SILENTLY — after
+    /// the composer had already cleared the draft.
+    private var isOverLimit: Bool {
+        trimmedLength > PairMessagesModel.maxMessageLength
+    }
+
     private var canSend: Bool {
-        !isBlocked && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isBlocked && trimmedLength > 0 && !isOverLimit
     }
 
     var body: some View {
-        HStack(spacing: AppSpacing.small) {
-            TextField(
-                (isBlocked ? "chat_blocked_composer" : "chat_composer_prompt").localized,
-                text: $draft,
-                axis: .vertical
-            )
-            .lineLimit(1...4)
-            .disabled(isBlocked)
-            .padding(.horizontal, AppSpacing.medium)
-            .padding(.vertical, AppSpacing.small)
-            .appSurface(cornerRadius: AppRadius.medium, shadow: .none)
+        VStack(alignment: .trailing, spacing: 2) {
+            HStack(spacing: AppSpacing.small) {
+                TextField(
+                    (isBlocked ? "chat_blocked_composer" : "chat_composer_prompt").localized,
+                    text: $draft,
+                    axis: .vertical
+                )
+                .lineLimit(1...4)
+                .disabled(isBlocked)
+                .padding(.horizontal, AppSpacing.medium)
+                .padding(.vertical, AppSpacing.small)
+                .appSurface(cornerRadius: AppRadius.medium, shadow: .none)
 
-            Button(action: onSend) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(canSend ? AppColors.primary : AppColors.textSecondary)
+                Button(action: onSend) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(canSend ? AppColors.primary : AppColors.textSecondary)
+                }
+                .disabled(!canSend)
+                .contentShape(Rectangle())
+                .accessibilityLabel("chat_send_message".localized)
             }
-            .disabled(!canSend)
-            .contentShape(Rectangle())
-            .accessibilityLabel("chat_send_message".localized)
+
+            if isOverLimit {
+                Text(String(
+                    format: "chat_message_too_long".localized,
+                    trimmedLength,
+                    PairMessagesModel.maxMessageLength
+                ))
+                .font(.caption2)
+                .foregroundStyle(AppColors.error)
+            }
         }
     }
 }

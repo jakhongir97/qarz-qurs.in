@@ -1206,6 +1206,9 @@
 "chat_message_sending" = "Sending…";
 "chat_message_failed" = "Not sent.";
 "chat_message_discard" = "Discard";
+"chat_message_too_long" = "%1$d / %2$d — the message is too long.";
+"chat_earlier_messages" = "Show earlier messages";
+"group_manage_unavailable" = "Editing this group isn't available yet — it's coming with a server update.";
 "copy_action" = "Copy";
 "error_code_ledger_not_editable" = "This entry can no longer be edited.";
 "error_code_ledger_not_voidable" = "This entry can no longer be cancelled.";

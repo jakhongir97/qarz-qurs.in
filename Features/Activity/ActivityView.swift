@@ -134,6 +134,15 @@ struct ActivityView: View {
                     .pickerStyle(.segmented)
 
                     if showsSettledArchive {
+                        // §7's honesty line covers this half too: restored
+                        // notebook entries render inside the archive, and
+                        // disk-old content must say it is disk-old here as
+                        // much as on the open half.
+                        if let capturedAt = viewModel.snapshotCapturedAt
+                            ?? ledgerStore.snapshotCapturedAt {
+                            OfflineSnapshotBanner(capturedAt: capturedAt)
+                        }
+
                         SettledArchiveSection(
                             model: settledArchive,
                             ledgerStore: ledgerStore,

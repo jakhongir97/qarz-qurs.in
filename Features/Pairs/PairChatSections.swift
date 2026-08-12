@@ -244,13 +244,21 @@ struct PairChatTimelineContent: View {
     /// optimistic outgoing tail.
     var messages: [PairMessage] = []
     var outgoingMessages: [PairMessagesModel.OutgoingMessage] = []
+    var hasOlderMessages: Bool = false
+    var isLoadingOlderMessages: Bool = false
+    var onLoadOlderMessages: (() -> Void)? = nil
     var onReportMessage: ((PairMessage) -> Void)? = nil
     var onRetryOutgoingMessage: ((String) -> Void)? = nil
     var onDiscardOutgoingMessage: ((String) -> Void)? = nil
 
     @ViewBuilder
     var body: some View {
-        if historyItems.isEmpty && chatItems.isEmpty && borrowRequests.isEmpty && latestConsolidationProposal == nil {
+        // Words count as content: a fresh pair whose only exchange is text
+        // must render the text, not "no activity" — and an optimistic send
+        // must appear the moment it is made.
+        if historyItems.isEmpty && chatItems.isEmpty && borrowRequests.isEmpty
+            && latestConsolidationProposal == nil
+            && messages.isEmpty && outgoingMessages.isEmpty {
             if let loadErrorMessage {
                 // A failed load must not read as an empty history.
                 MoneyChatEmptyState(
@@ -290,6 +298,8 @@ struct PairChatTimelineContent: View {
                             }
                     }
 
+                    olderMessagesButton
+
                     ForEach(
                         PairThreadTimelineEntry.merge(
                             historyOldestFirst: Array(historyItems.reversed()),
@@ -324,14 +334,6 @@ struct PairChatTimelineContent: View {
                                     : onReportMessage.map { handler in { handler(message) } }
                             )
                         }
-                    }
-
-                    ForEach(outgoingMessages) { outgoingMessage in
-                        PairOutgoingMessageBubble(
-                            message: outgoingMessage,
-                            onRetry: { onRetryOutgoingMessage?(outgoingMessage.id) },
-                            onDiscard: { onDiscardOutgoingMessage?(outgoingMessage.id) }
-                        )
                     }
                 } else {
                     ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
@@ -372,6 +374,31 @@ struct PairChatTimelineContent: View {
                             EmptyView()
                         }
                     }
+
+                    // A thread whose only content is words: the merged
+                    // renderer above never mounted, so the words render here.
+                    if !messages.isEmpty {
+                        olderMessagesButton
+                        ForEach(messages) { message in
+                            PairMessageBubble(
+                                message: message,
+                                isMine: message.senderId == currentUserId,
+                                onReport: message.senderId == currentUserId
+                                    ? nil
+                                    : onReportMessage.map { handler in { handler(message) } }
+                            )
+                        }
+                    }
+                }
+
+                // The optimistic tail renders WHATEVER branch the thread body
+                // took — a send into an empty thread must still appear.
+                ForEach(outgoingMessages) { outgoingMessage in
+                    PairOutgoingMessageBubble(
+                        message: outgoingMessage,
+                        onRetry: { onRetryOutgoingMessage?(outgoingMessage.id) },
+                        onDiscard: { onDiscardOutgoingMessage?(outgoingMessage.id) }
+                    )
                 }
 
                 // Pending decisions live at the newest end of the thread, where
@@ -420,6 +447,28 @@ struct PairChatTimelineContent: View {
     ///
     /// `shouldRenderHistoryItem` reads this same array, so the pinned section
     /// and the timeline cannot disagree about which rows have been lifted.
+    /// §9's honesty affordance: older words exist beyond the newest page, so
+    /// the timeline offers them instead of posing the newest 50 as everything.
+    @ViewBuilder
+    private var olderMessagesButton: some View {
+        if hasOlderMessages, let onLoadOlderMessages {
+            Button(action: onLoadOlderMessages) {
+                if isLoadingOlderMessages {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                } else {
+                    Text("chat_earlier_messages".localized)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoadingOlderMessages)
+        }
+    }
+
     private var pinnedBorrowRequests: [BorrowRequest] {
         guard !historyItems.isEmpty else { return borrowRequests }
         return borrowRequests.filter { !PairBorrowRequestStatusRules.isTerminal($0.status) }

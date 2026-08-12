@@ -110,9 +110,10 @@ struct GroupDetailView: View {
     }
 
     /// §11.4's gate (backend §9.3): owner or admin, active group. Fails closed
-    /// when the viewer's row is unknown.
+    /// when the viewer's row is unknown, and stays closed for the session
+    /// once the server has answered that the manage routes don't exist yet.
     private var canManageGroup: Bool {
-        guard !isArchived else { return false }
+        guard !isArchived, !viewModel.manageIsUnavailable else { return false }
         if isOwner { return true }
         guard let currentUserId = appState.currentUser?.id else { return false }
         return viewModel.members.contains {
@@ -138,13 +139,20 @@ struct GroupDetailView: View {
             Task {
                 removeErrorMemberId = nil
                 removeErrorMessage = nil
-                if let explanation = await viewModel.removeMember(userId: member.userId) {
-                    // The 409 is an answer, rendered under the row it answers.
+                switch await viewModel.removeMember(userId: member.userId) {
+                case .removed:
+                    AppHaptics.success()
+                case .refused(let explanation):
+                    // The 409 is an answer, rendered calmly under the row it
+                    // answers.
                     AppHaptics.warning()
                     removeErrorMemberId = member.userId
                     removeErrorMessage = explanation
-                } else {
-                    AppHaptics.success()
+                case .failed(let message):
+                    // A failure is a failure — never dressed in the calm
+                    // explanation slot.
+                    AppHaptics.error()
+                    viewModel.errorMessage = message
                 }
             }
         }
@@ -179,7 +187,16 @@ struct GroupDetailView: View {
                             onSelectMember: openPairChat,
                             canManageGroup: canManageGroup,
                             onRename: {
-                                renameDraft = profileSnapshot.title
+                                // Never prefill the moderation MASK: an admin
+                                // who blocked the owner sees "Guruh #12" as
+                                // the title, and confirming a prefilled mask
+                                // would write the placeholder back as the real
+                                // name for every member.
+                                let current = profileSnapshot.title
+                                let isMasked = current == BlockedContentMasking
+                                    .blockedGroupTitle(id: viewModel.groupId)
+                                    || current == BlockedContentMasking.placeholder
+                                renameDraft = isMasked ? "" : current
                                 showRenamePrompt = true
                             },
                             onRemoveMember: { member in

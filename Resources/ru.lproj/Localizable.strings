@@ -990,6 +990,9 @@
 "chat_message_sending" = "Отправляется…";
 "chat_message_failed" = "Не отправлено.";
 "chat_message_discard" = "Убрать";
+"chat_message_too_long" = "%1$d / %2$d — сообщение слишком длинное.";
+"chat_earlier_messages" = "Показать более ранние сообщения";
+"group_manage_unavailable" = "Редактирование группы пока недоступно — появится с обновлением сервера.";
 "copy_action" = "Копировать";
 "error_code_ledger_not_editable" = "Эту запись больше нельзя изменить.";
 "error_code_ledger_not_voidable" = "Эту запись больше нельзя отменить.";

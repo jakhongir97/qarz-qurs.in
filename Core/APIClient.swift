@@ -141,10 +141,14 @@ class APIClient: ObservableObject {
         fileData: Data,
         fileName: String,
         mimeType: String,
-        fields: [String: String] = [:]
+        fields: [String: String] = [:],
+        headers: [String: String] = [:]
     ) async throws -> T {
         let prepared = try prepareRequest(endpoint, method: "POST", body: nil)
         var request = prepared.urlRequest
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
 
         let boundary = "qq-\(UUID().uuidString)"
         request.setValue(

@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import CryptoKit
 
 /// §8's client (backend §6): photos pinned to a record. One shared section
 /// serves the debt, expense and notebook detail screens.
@@ -21,17 +22,20 @@ final class RecordAttachmentsModel: ObservableObject {
     @Published var errorMessage: String?
 
     private let apiClient: APIClient
+    private let idempotencyStore: CashLoanIdempotencyStore
     private let attachableType: RecordAttachment.AttachableType
     private let attachableId: Int
 
     init(
         attachableType: RecordAttachment.AttachableType,
         attachableId: Int,
-        apiClient: APIClient = .shared
+        apiClient: APIClient = .shared,
+        idempotencyStore: CashLoanIdempotencyStore = .shared
     ) {
         self.attachableType = attachableType
         self.attachableId = attachableId
         self.apiClient = apiClient
+        self.idempotencyStore = idempotencyStore
     }
 
     func loadInitial() async {
@@ -49,7 +53,13 @@ final class RecordAttachmentsModel: ObservableObject {
             hasLoaded = true
             isUnavailable = false
         } catch {
-            if case APIError.serverError(let payload) = error, payload.status == 404 {
+            // 404: the routes don't exist yet. 405: the URI exists for POST
+            // but the server shipped §6 without the list route — either way
+            // the client cannot DISCOVER photos, and a gallery it cannot read
+            // must not accept uploads it can never show back (they would march
+            // into `attachment.limit_reached` against a visibly empty wall).
+            if case APIError.serverError(let payload) = error,
+               payload.status == 404 || payload.status == 405 {
                 isUnavailable = true
                 hasLoaded = true
                 return
@@ -63,6 +73,12 @@ final class RecordAttachmentsModel: ObservableObject {
         errorMessage = nil
         isUploading = true
         defer { isUploading = false }
+        // One photo = one intent, keyed on the BYTES: a timeout retried with
+        // the same picked image replays server-side instead of duplicating,
+        // while a genuinely different photo is a new intent (§1.2 discipline).
+        let digest = SHA256.hash(data: imageData).prefix(8)
+            .map { String(format: "%02x", $0) }.joined()
+        let intent = "attachment-upload|v1|\(attachableType.rawValue)|\(attachableId)|\(digest)"
         do {
             let response: APIResponse<RecordAttachment> = try await apiClient.uploadMultipart(
                 .attachments,
@@ -72,13 +88,25 @@ final class RecordAttachmentsModel: ObservableObject {
                 fields: [
                     "attachable_type": attachableType.rawValue,
                     "attachable_id": String(attachableId),
-                ]
+                ],
+                headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
             )
+            idempotencyStore.clear(for: intent)
             attachments.append(response.data)
             return true
         } catch {
-            if case APIError.serverError(let payload) = error, payload.status == 404 {
-                isUnavailable = true
+            if case APIError.serverError(let payload) = error {
+                if payload.status == 404 || payload.status == 405 {
+                    isUnavailable = true
+                }
+                // Terminal refusals spend the key; network failures keep it
+                // so the same re-picked photo replays.
+                switch payload.status {
+                case 403, 404, 409, 413, 422:
+                    idempotencyStore.clear(for: intent)
+                default:
+                    break
+                }
             }
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
@@ -214,7 +242,11 @@ struct RecordAttachmentsSection: View {
                 }
             }
             .sheet(item: $viewerAttachment) { attachment in
-                AttachmentViewer(model: model, attachment: attachment)
+                AttachmentViewer(
+                    model: model,
+                    attachment: attachment,
+                    performWrite: performWrite
+                )
             }
         }
     }
@@ -254,6 +286,10 @@ private struct AttachmentThumbnail: View {
 private struct AttachmentViewer: View {
     @ObservedObject var model: RecordAttachmentsModel
     let attachment: RecordAttachment
+    /// Deleting from a money record is write-tier exactly like uploading to
+    /// one (backend §6 runs the same in-action check on both): the delete
+    /// rides the same gate the section's caller wrapped uploads in.
+    let performWrite: (@escaping () -> Void) -> Void
     @State private var imageData: Data?
     @State private var showDeleteConfirmation = false
     @Environment(\.dismiss) private var dismiss
@@ -290,12 +326,14 @@ private struct AttachmentViewer: View {
                 titleVisibility: .visible
             ) {
                 Button("attachment_delete_action".localized, role: .destructive) {
-                    Task {
-                        if await model.delete(attachmentId: attachment.id) {
-                            AppHaptics.warning()
-                            dismiss()
-                        } else {
-                            AppHaptics.error()
+                    performWrite {
+                        Task {
+                            if await model.delete(attachmentId: attachment.id) {
+                                AppHaptics.warning()
+                                dismiss()
+                            } else {
+                                AppHaptics.error()
+                            }
                         }
                     }
                 }

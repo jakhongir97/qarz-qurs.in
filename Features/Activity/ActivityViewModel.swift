@@ -312,17 +312,21 @@ class ActivityViewModel: ObservableObject {
             loadedCount: loadedCount,
             pageSize: pageSize
         )
-        if requestedPage > 1, appendedCount == 0 {
-            hasMore = false
-        }
-        // A page at the server's ceiling was cut, not exhausted. Since §12.5
-        // the client PAGES past it with `before_id`, so the cut keeps hasMore
-        // true and the next scroll asks for older rows. The truncation footnote
-        // survives only for the pre-cursor server, whose repeated identical
-        // page ends the walk via `appendedCount == 0` above — at which point
-        // the ledger really was cut and the "+" chips must keep saying so.
+        // A page at the server's ceiling was cut, not exhausted — and the
+        // count math alone would end the walk right there (`items_count` is
+        // the per-page count, so `loadedCount < totalCount` reads 200 < 200 at
+        // the cap). Since §12.5 the client PAGES past the cut with
+        // `before_id`, so the cap must FORCE hasMore true. The truncation
+        // footnote survives only for the pre-cursor server, whose repeated
+        // identical page ends the walk via `appendedCount == 0` below — that
+        // guard runs LAST so the forced true can never loop it — at which
+        // point the ledger really was cut and the "+" chips keep saying so.
         if incomingItems.count >= Self.serverRowCapPerDirection {
             isTruncated = true
+            hasMore = true
+        }
+        if requestedPage > 1, appendedCount == 0 {
+            hasMore = false
         }
 
         hasMoreByType[type] = hasMore

@@ -30,6 +30,14 @@ final class SettledArchiveModel: ObservableObject {
 
     private let apiClient: APIClient
     private let pageSize = 50
+    // The two directions are two INDEPENDENT keyset sequences over o.id
+    // (backend §14: the cursor lives inside a type-filtered query). One merged
+    // cursor fed to both would jump the direction with higher ids straight
+    // past its unread rows — silently, in the tab whose whole job is being
+    // the complete record. So each direction keeps its own rows, its own
+    // cursor, and its own has-more.
+    private var rowsByDirection: [BalanceType: [MeBalanceItem]] = [:]
+    private var hasMoreByDirection: [BalanceType: Bool] = [:]
 
     init(apiClient: APIClient = .shared) {
         self.apiClient = apiClient
@@ -42,13 +50,12 @@ final class SettledArchiveModel: ObservableObject {
         defer { isLoading = false }
 
         do {
-            let response: APIResponse<MeBalancesData> = try await apiClient.request(
-                .meBalances(type: .receive, limit: pageSize, state: "settled")
-            )
-            let payResponse: APIResponse<MeBalancesData> = try await apiClient.request(
-                .meBalances(type: .pay, limit: pageSize, state: "settled")
-            )
-            adopt(rows: response.data.items + payResponse.data.items, replacing: true)
+            for direction in [BalanceType.receive, .pay] {
+                let response: APIResponse<MeBalancesData> = try await apiClient.request(
+                    .meBalances(type: direction, limit: pageSize, state: "settled")
+                )
+                adopt(rows: response.data.items, direction: direction, replacing: true)
+            }
             hasLoaded = true
         } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
@@ -56,38 +63,41 @@ final class SettledArchiveModel: ObservableObject {
     }
 
     func loadMore() async {
-        guard !isLoading, hasMore, let oldest = items.compactMap(\.obligationId).min() else {
-            return
-        }
+        guard !isLoading, hasMore else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            let response: APIResponse<MeBalancesData> = try await apiClient.request(
-                .meBalances(type: .receive, limit: pageSize, state: "settled", beforeId: oldest)
-            )
-            let payResponse: APIResponse<MeBalancesData> = try await apiClient.request(
-                .meBalances(type: .pay, limit: pageSize, state: "settled", beforeId: oldest)
-            )
-            adopt(rows: response.data.items + payResponse.data.items, replacing: false)
+            for direction in [BalanceType.receive, .pay] {
+                guard hasMoreByDirection[direction] == true,
+                      let cursor = rowsByDirection[direction]?.compactMap(\.obligationId).min()
+                else { continue }
+                let response: APIResponse<MeBalancesData> = try await apiClient.request(
+                    .meBalances(type: direction, limit: pageSize, state: "settled", beforeId: cursor)
+                )
+                adopt(rows: response.data.items, direction: direction, replacing: false)
+            }
         } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
     }
 
-    private func adopt(rows: [MeBalanceItem], replacing: Bool) {
+    private func adopt(rows: [MeBalanceItem], direction: BalanceType, replacing: Bool) {
+        var directionRows = replacing ? [] : (rowsByDirection[direction] ?? [])
+        let known = Set(directionRows.map(\.id))
+        let fresh = rows.filter { !known.contains($0.id) }
+        directionRows.append(contentsOf: fresh)
+        rowsByDirection[direction] = directionRows
+        // A page at the cap suggests more; a server that ignores `before_id`
+        // repeats the same page — zero fresh rows — and the walk must end.
+        hasMoreByDirection[direction] = rows.count >= pageSize && (replacing || !fresh.isEmpty)
+        hasMore = hasMoreByDirection.values.contains(true)
+
         // The honesty gate. Only rows the server itself filed as settled enter
         // the archive.
-        let marked = rows.filter { $0.settledAt != nil }
-        droppedUnmarkedRows = marked.count < rows.count
-
-        var next = replacing ? [] : items
-        let known = Set(next.map(\.id))
-        next.append(contentsOf: marked.filter { !known.contains($0.id) })
-        next.sort { ($0.settledAt ?? "") > ($1.settledAt ?? "") }
-        items = next
-        // A page at the cap suggests more; the marker discipline makes an
-        // over-ask harmless (unmarked rows drop).
-        hasMore = rows.count >= pageSize
+        let merged = (rowsByDirection[.receive] ?? []) + (rowsByDirection[.pay] ?? [])
+        let marked = merged.filter { $0.settledAt != nil }
+        droppedUnmarkedRows = marked.count < merged.count
+        items = marked.sorted { ($0.settledAt ?? "") > ($1.settledAt ?? "") }
     }
 }
 
@@ -140,6 +150,15 @@ struct SettledArchiveSection: View {
                     .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                 }
             } else {
+                // A failed or partial server fetch must not let notebook-only
+                // content pose as the complete archive.
+                if let error = model.errorMessage {
+                    AppErrorBanner(
+                        message: error,
+                        onRetry: { Task { await model.loadInitial(force: true) } }
+                    )
+                }
+
                 ForEach(model.items, id: \.id) { item in
                     SettledArchiveRow(item: item)
                 }
