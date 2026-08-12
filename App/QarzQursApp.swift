@@ -771,6 +771,9 @@ private struct LegalReacceptanceView: View {
 
 private struct LegalDocumentReviewCard: View {
     let document: LegalDocument
+    /// Same reason as `MyIDLegalDocumentSummary`: the rendering follows the
+    /// reader's language, so the view has to be invalidated by it.
+    @ObservedObject private var localization = LocalizationManager.shared
 
     /// Same rule as every other surface that renders an agreement: the
     /// reader's language when a pinned translation matches this exact text,

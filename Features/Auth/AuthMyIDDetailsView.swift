@@ -438,6 +438,10 @@ struct AuthMyIDDetailsView: View {
 struct MyIDLegalDocumentSummary: View {
     let document: LegalDocument
     @State private var showsFullTerms = false
+    /// See `AuthWelcomeConsentCard`: `document` does not change when the reader
+    /// switches language, but `display()` resolves against that language, so
+    /// without this the translation is chosen once and then frozen.
+    @ObservedObject private var localization = LocalizationManager.shared
 
     /// The document in the reader's language when this build carries a
     /// translation pinned to exactly this text, and the server's English

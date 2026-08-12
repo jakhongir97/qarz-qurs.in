@@ -11,6 +11,13 @@ import SwiftUI
 struct AuthWelcomeConsentCard: View {
     @ObservedObject var viewModel: AuthViewModel
     let metrics: AuthMetrics
+    /// Observed even though nothing here reads it directly. Its parent observes
+    /// the same object, but neither of this view's inputs changes when the
+    /// language does, so SwiftUI had no reason to re-invoke this body — the
+    /// agreement card kept the language it was first drawn in while the screen
+    /// around it switched. On the one screen whose entire job is informed
+    /// consent, that meant ticking a box under text in the wrong language.
+    @ObservedObject private var localization = LocalizationManager.shared
 
     var body: some View {
         AuthCard(metrics: metrics) {

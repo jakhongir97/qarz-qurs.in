@@ -653,6 +653,10 @@ struct ProfileLegalDocumentsView: View {
 /// text behind a disclosure — minus everything about accepting it.
 private struct ProfileLegalDocumentCard: View {
     let document: LegalDocument
+    /// Same reason as `MyIDLegalDocumentSummary`. This card sits one tap from
+    /// the language switcher, so it is the likeliest of the four to be looked
+    /// at immediately after a change.
+    @ObservedObject private var localization = LocalizationManager.shared
 
     /// The agreement the user already accepted, shown in their language when a
     /// pinned translation matches it — this is the copy they go back to read.
