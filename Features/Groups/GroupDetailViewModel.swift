@@ -171,6 +171,45 @@ class GroupDetailViewModel: ObservableObject {
     }
 
     
+    /// §11.4: owner/admin rename (backend §9.3). The new name enters the same
+    /// reactive moderation surface as the created one — reportable, masked by
+    /// the block presenter — so no client-side filter runs here.
+    func renameGroup(to name: String) async -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        do {
+            try await apiClient.requestVoid(
+                .updateGroup(id: groupId),
+                method: "PATCH",
+                body: ["name": trimmed]
+            )
+            await fetchGroupDetails()
+            return true
+        } catch {
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
+            return false
+        }
+    }
+
+    /// §11.4: member removal, allowed only with zero open obligations in the
+    /// group. The 409 `group.member_has_obligations` resolves to an
+    /// EXPLANATION ("Aktiv qarzlari bor — avval yoping"), never a failure
+    /// toast — the returned message carries it for per-row rendering.
+    func removeMember(userId: Int) async -> String? {
+        do {
+            try await apiClient.requestVoid(
+                .removeGroupMember(groupId: groupId, userId: userId),
+                method: "DELETE"
+            )
+            await fetchGroupDetails()
+            return nil
+        } catch {
+            return ErrorMessageResolver.visibleMessage(for: error)
+                ?? ErrorMessageResolver.fallbackMessage
+        }
+    }
+
     func fetchGroupDetails() async {
         await refreshGate.run(
             onStart: {

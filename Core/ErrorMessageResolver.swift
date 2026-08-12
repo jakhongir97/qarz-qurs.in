@@ -248,6 +248,18 @@ enum ErrorMessageResolver {
     private static func localizationKey(forServerCode code: String) -> String? {
         switch code {
 
+        // MARK: Group manage (backend spec §9.3)
+        // NOT merged with `group.member_not_active` (a 409 from LEAVE) — the
+        // codes are unrelated and the handoff explicitly forbids merging them.
+        case "group.member_has_obligations":
+            return "error_code_member_has_obligations"
+
+        // MARK: Void requests (backend spec §9.1)
+        case "debt.void_already_requested":
+            return "error_code_void_already_requested"
+        case "debt.not_voidable":
+            return "error_code_debt_not_voidable"
+
         // MARK: Personal ledger (backend spec §3.2)
         case "ledger.not_editable":
             return "error_code_ledger_not_editable"

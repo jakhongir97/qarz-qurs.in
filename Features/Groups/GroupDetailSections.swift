@@ -27,6 +27,14 @@ struct GroupDetailContent: View {
     var pairErrorMemberId: Int? = nil
     var pairErrorMessage: String? = nil
     var onSelectMember: ((GroupMember) -> Void)? = nil
+    /// §11.4: owner/admin management. Fails closed like `canAddMembers`.
+    var canManageGroup: Bool = false
+    var onRename: (() -> Void)? = nil
+    var onRemoveMember: ((GroupMember) -> Void)? = nil
+    /// The per-row explanation for a refused removal — the 409 is an answer
+    /// ("Aktiv qarzlari bor — avval yoping"), not a failure toast.
+    var removeErrorMemberId: Int? = nil
+    var removeErrorMessage: String? = nil
 
     var body: some View {
         VStack(spacing: AppSpacing.xxLarge) {
@@ -39,6 +47,18 @@ struct GroupDetailContent: View {
                 // One error grammar app-wide: message in primary ink, colour on
                 // the icon only, recovery offered in place.
                 AppErrorBanner(message: errorMessage, onRetry: onRetry, serverError: errorPayload)
+            }
+
+            // §11.4: renaming is filing, offered where the name is read.
+            if canManageGroup, let onRename {
+                Button(action: onRename) {
+                    Label("group_rename_action".localized, systemImage: "pencil")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             AppSectionHeader(
@@ -87,6 +107,32 @@ struct GroupDetailContent: View {
                                 ? nil
                                 : onSelectMember.map { handler in { handler(member) } }
                         )
+                        // §11.4: removal, owner/admin only, never yourself
+                        // (leaving is its own flow), never the owner.
+                        .contextMenu {
+                            if canManageGroup,
+                               member.userId != currentUserId,
+                               member.role != .owner,
+                               let onRemoveMember {
+                                Button(role: .destructive) {
+                                    onRemoveMember(member)
+                                } label: {
+                                    Label("group_remove_member_action".localized, systemImage: "person.badge.minus")
+                                }
+                            }
+                        }
+
+                        if let removeErrorMessage, removeErrorMemberId == member.userId {
+                            // The 409's sentence belongs under the row it
+                            // answers, in explanation ink, not error red.
+                            Text(removeErrorMessage)
+                                .font(.footnote)
+                                .foregroundStyle(AppColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, AppSpacing.medium)
+                                .padding(.bottom, AppSpacing.small)
+                        }
 
                         if let pairErrorMessage, pairErrorMemberId == member.userId {
                             // The failure belongs under the row that produced it,

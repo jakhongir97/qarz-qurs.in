@@ -97,6 +97,7 @@
 		6D1AE772F93F1A9FCD6FC840 /* PayFlowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A422970D4D336BF701077D88 /* PayFlowSupport.swift */; };
 		6D1DFE9CA084F40819C84851 /* DebtDetailSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63B4B170D88F7886E2BD7E82 /* DebtDetailSections.swift */; };
 		EA79F21BE7044DED8360D3DF /* APIClientHeaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF6B1B43068499187806D24 /* APIClientHeaders.swift */; };
+		78B2B39535080AC1BA20B3A0 /* SettledArchiveSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A59908D33FA3B029C2765C86 /* SettledArchiveSection.swift */; };
 		4C8A365DDA74870637B3A91A /* CashReceipt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F36381E6841E39624D995C5 /* CashReceipt.swift */; };
 		A2FF9F60636A9FC884B85309 /* CashReceiptsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D39ACB9D0B516D799650028 /* CashReceiptsStore.swift */; };
 		F233A893ED8BC1DCA8CF4775 /* ReceiveCashSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 172F810A571573AB90926272 /* ReceiveCashSheet.swift */; };
@@ -295,6 +296,7 @@
 		250F0E95AB3D7ABCC5D8F9A2 /* AuthScaffold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthScaffold.swift; sourceTree = "<group>"; };
 		2722F020FA7A59EB754BFB55 /* ContactsViewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsViewSupport.swift; sourceTree = "<group>"; };
 		5EF6B1B43068499187806D24 /* APIClientHeaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClientHeaders.swift; sourceTree = "<group>"; };
+		A59908D33FA3B029C2765C86 /* SettledArchiveSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettledArchiveSection.swift; sourceTree = "<group>"; };
 		1F36381E6841E39624D995C5 /* CashReceipt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashReceipt.swift; sourceTree = "<group>"; };
 		8D39ACB9D0B516D799650028 /* CashReceiptsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashReceiptsStore.swift; sourceTree = "<group>"; };
 		172F810A571573AB90926272 /* ReceiveCashSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiveCashSheet.swift; sourceTree = "<group>"; };
@@ -835,6 +837,7 @@
 		A9AAC2299FA145AE3E88A727 /* Activity */ = {
 			isa = PBXGroup;
 			children = (
+				A59908D33FA3B029C2765C86 /* SettledArchiveSection.swift */,
 				D79259438281AC696C2008A4 /* ActivityView.swift */,
 				7F29446024D8678BB8BC2B4E /* ActivityViewModel.swift */,
 				33F0B6C324934F424EB32F6B /* ActivityViewSections.swift */,
@@ -1108,6 +1111,7 @@
 				7B88D130072F804C0EDF47D8 /* AddMembersView.swift in Sources */,
 				B9A98D0B5B42A1AC556B9F5F /* AppEnumsModels.swift in Sources */,
 				EA79F21BE7044DED8360D3DF /* APIClientHeaders.swift in Sources */,
+				78B2B39535080AC1BA20B3A0 /* SettledArchiveSection.swift in Sources */,
 				4C8A365DDA74870637B3A91A /* CashReceipt.swift in Sources */,
 				A2FF9F60636A9FC884B85309 /* CashReceiptsStore.swift in Sources */,
 				F233A893ED8BC1DCA8CF4775 /* ReceiveCashSheet.swift in Sources */,

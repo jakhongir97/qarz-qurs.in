@@ -989,3 +989,65 @@ final class DebtRemindCenter: ObservableObject {
         inFlightDebtId = nil
     }
 }
+
+
+// MARK: - §11.1 Void / correct
+
+/// The two-sided cancel's client half (backend §9.1). One party asks; the
+/// counterparty confirms or declines; a live obligation never mutates in place.
+/// Availability follows the DebtRemindCenter pattern: a 404 latches the feature
+/// off for the session, so the pre-deploy server shows no dead buttons.
+@MainActor
+final class DebtVoidCenter: ObservableObject {
+    static let shared = DebtVoidCenter()
+
+    @Published private(set) var isUnavailable = false
+    @Published private(set) var inFlightDebtId: Int?
+    @Published var errorMessage: String?
+
+    private let apiClient: APIClient
+
+    init(apiClient: APIClient = .shared) {
+        self.apiClient = apiClient
+    }
+
+    func requestVoid(debtId: Int) async -> Bool {
+        await perform(debtId: debtId, endpoint: .voidRequestDebt(debtId: debtId))
+    }
+
+    func confirmVoid(debtId: Int) async -> Bool {
+        await perform(debtId: debtId, endpoint: .voidConfirmDebt(debtId: debtId))
+    }
+
+    func declineVoid(debtId: Int) async -> Bool {
+        await perform(debtId: debtId, endpoint: .voidDeclineDebt(debtId: debtId))
+    }
+
+    func reset() {
+        isUnavailable = false
+        inFlightDebtId = nil
+        errorMessage = nil
+    }
+
+    private func perform(debtId: Int, endpoint: APIEndpoints.Path) async -> Bool {
+        guard inFlightDebtId == nil else { return false }
+        inFlightDebtId = debtId
+        errorMessage = nil
+        defer { inFlightDebtId = nil }
+
+        do {
+            try await apiClient.requestVoid(endpoint, method: "POST")
+            return true
+        } catch {
+            if case APIError.serverError(let payload) = error, payload.status == 404 {
+                isUnavailable = true
+            }
+            // 409 debt.void_already_requested and 409 debt.not_voidable resolve
+            // to their own sentences through the standard mapping and render
+            // inline where the action was tapped.
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+                ?? ErrorMessageResolver.fallbackMessage
+            return false
+        }
+    }
+}

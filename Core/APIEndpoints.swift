@@ -203,7 +203,13 @@ struct APIEndpoints {
             counterpartyUserId: Int? = nil,
             sourceType: ObligationSourceType? = nil,
             sourceId: Int? = nil,
-            limit: Int? = nil
+            limit: Int? = nil,
+            // §11.2: "settled" opens the archive view (backend §9.2 — same row
+            // shape plus settled_at). Absent = today's open-items default.
+            state: String? = nil,
+            // §12.5 / backend §14: keyset cursor. A server that predates it
+            // ignores the parameter — the call stays backward compatible.
+            beforeId: Int? = nil
         )
         /// Pending cash handovers where the caller is payer or receiver. The
         /// backend caps `per_page` at 100 and returns standard pagination.
@@ -228,6 +234,15 @@ struct APIEndpoints {
         /// `POST /debts/{debt}/remind` (backend spec §5.2) — creditor nudges
         /// the debtor, throttled server-side at 1/24h per debt.
         case remindDebt(debtId: Int)
+        /// §11.1's two-sided cancel (backend §9.1): either party asks,
+        /// the counterparty confirms or declines.
+        case voidRequestDebt(debtId: Int)
+        case voidConfirmDebt(debtId: Int)
+        case voidDeclineDebt(debtId: Int)
+        /// §11.4 group manage (backend §9.3): owner/admin rename, and member
+        /// removal for members with zero open obligations in the group.
+        case updateGroup(id: Int)
+        case removeGroupMember(groupId: Int, userId: Int)
         case updateName
         case deleteAccount
         // GET /users is a *search* route, never a directory dump. Its controller
@@ -439,6 +454,11 @@ struct APIEndpoints {
             case .confirmReceipt(let id): return "/receipts/\(id)/confirm"
             case .disputeReceipt(let id): return "/receipts/\(id)/dispute"
             case .remindDebt(let debtId): return "/debts/\(debtId)/remind"
+            case .voidRequestDebt(let debtId): return "/debts/\(debtId)/void-request"
+            case .voidConfirmDebt(let debtId): return "/debts/\(debtId)/void-confirm"
+            case .voidDeclineDebt(let debtId): return "/debts/\(debtId)/void-decline"
+            case .updateGroup(let id): return "/groups/\(id)"
+            case .removeGroupMember(let groupId, let userId): return "/groups/\(groupId)/members/\(userId)"
             case .meLedgerEntry(let id): return "/me/ledger-entries/\(id)"
             case .settleLedgerEntry(let id): return "/me/ledger-entries/\(id)/settle"
             case .voidLedgerEntry(let id): return "/me/ledger-entries/\(id)/void"
@@ -552,7 +572,9 @@ struct APIEndpoints {
                 let counterpartyUserId,
                 let sourceType,
                 let sourceId,
-                let limit
+                let limit,
+                let state,
+                let beforeId
             ):
                 var items = [URLQueryItem(name: "type", value: type.rawValue)]
                 // `scope_type` and `scope_id` are both-or-neither on `/pay`, and
@@ -577,6 +599,12 @@ struct APIEndpoints {
                 // page, the only honest client default is the contract maximum.
                 let resolvedLimit = min(max(limit ?? APIEndpoints.meBalancesMaxLimit, 1), APIEndpoints.meBalancesMaxLimit)
                 items.append(URLQueryItem(name: "limit", value: "\(resolvedLimit)"))
+                if let state, !state.isEmpty {
+                    items.append(URLQueryItem(name: "state", value: state))
+                }
+                if let beforeId, beforeId > 0 {
+                    items.append(URLQueryItem(name: "before_id", value: "\(beforeId)"))
+                }
                 return items
             case .meCashPaymentRequests(let page, let perPage):
                 return paginationQueryItems(

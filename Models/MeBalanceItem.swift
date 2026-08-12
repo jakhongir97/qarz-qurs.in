@@ -68,6 +68,11 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
     /// predates receipts — decodes nil, drives no UI (the `contentHidden`
     /// precedent for a key the server does not send yet).
     let pendingReceipt: Bool?
+    /// §11.2: present only on archive rows (`state=settled`, backend §9.2). Its
+    /// PRESENCE is the honesty gate — a server that ignored the state parameter
+    /// returns open rows without it, and the archive drops those rather than
+    /// filing live money as settled.
+    let settledAt: String?
 
     enum CodingKeys: String, CodingKey {
         case obligationId = "obligation_id"
@@ -75,6 +80,7 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         case title
         case contentHidden = "content_hidden"
         case pendingReceipt = "pending_receipt"
+        case settledAt = "settled_at"
         case source
         case scope
         case counterparty
@@ -134,6 +140,7 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         balanceType = try container.decodeIfPresent(BalanceType.self, forKey: .balanceType)
         contentHidden = (try? container.decode(Bool.self, forKey: .contentHidden)) ?? false
         pendingReceipt = (try? container.decodeIfPresent(Bool.self, forKey: .pendingReceipt)) ?? nil
+        settledAt = (try? container.decodeIfPresent(String.self, forKey: .settledAt)) ?? nil
         let rawTitle = try container.decodeIfPresent(String.self, forKey: .title)
 
         let sourceContainer = try? container.nestedContainer(keyedBy: SourceKeys.self, forKey: .source)

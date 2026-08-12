@@ -18,6 +18,12 @@ struct GroupDetailView: View {
     @State private var pairErrorMessage: String?
     @State private var selectedPairId: Int?
     @State private var showPairChat = false
+    /// §11.4 group manage.
+    @State private var showRenamePrompt = false
+    @State private var renameDraft = ""
+    @State private var removeCandidate: GroupMember?
+    @State private var removeErrorMemberId: Int?
+    @State private var removeErrorMessage: String?
     private let shouldAutoLoadGroupDetails: Bool
     /// Name already known from the row/menu that opened this screen, so the
     /// title never degrades to a generic "Group" while the load is in flight.
@@ -103,6 +109,47 @@ struct GroupDetailView: View {
         !isArchived && isOwner
     }
 
+    /// §11.4's gate (backend §9.3): owner or admin, active group. Fails closed
+    /// when the viewer's row is unknown.
+    private var canManageGroup: Bool {
+        guard !isArchived else { return false }
+        if isOwner { return true }
+        guard let currentUserId = appState.currentUser?.id else { return false }
+        return viewModel.members.contains {
+            $0.userId == currentUserId && $0.role == .admin
+        }
+    }
+
+    private func performRename() {
+        let name = renameDraft
+        appState.performAfterIdentityVerification {
+            Task {
+                if await viewModel.renameGroup(to: name) {
+                    AppHaptics.success()
+                } else {
+                    AppHaptics.error()
+                }
+            }
+        }
+    }
+
+    private func performRemoval(of member: GroupMember) {
+        appState.performAfterIdentityVerification {
+            Task {
+                removeErrorMemberId = nil
+                removeErrorMessage = nil
+                if let explanation = await viewModel.removeMember(userId: member.userId) {
+                    // The 409 is an answer, rendered under the row it answers.
+                    AppHaptics.warning()
+                    removeErrorMemberId = member.userId
+                    removeErrorMessage = explanation
+                } else {
+                    AppHaptics.success()
+                }
+            }
+        }
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
@@ -129,7 +176,17 @@ struct GroupDetailView: View {
                             openingPairMemberId: openingPairMemberId,
                             pairErrorMemberId: pairErrorMemberId,
                             pairErrorMessage: pairErrorMessage,
-                            onSelectMember: openPairChat
+                            onSelectMember: openPairChat,
+                            canManageGroup: canManageGroup,
+                            onRename: {
+                                renameDraft = profileSnapshot.title
+                                showRenamePrompt = true
+                            },
+                            onRemoveMember: { member in
+                                removeCandidate = member
+                            },
+                            removeErrorMemberId: removeErrorMemberId,
+                            removeErrorMessage: removeErrorMessage
                         )
 
                         // The visible flag for the one string in a group that
@@ -199,6 +256,30 @@ struct GroupDetailView: View {
         }
         .task {
             await loadGroupDetailsIfNeeded()
+        }
+        .alert("group_rename_title".localized, isPresented: $showRenamePrompt) {
+            TextField("group_rename_prompt".localized, text: $renameDraft)
+            Button("group_rename_action".localized) { performRename() }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("group_rename_message".localized)
+        }
+        .confirmationDialog(
+            "group_remove_member_title".localized,
+            isPresented: Binding(
+                get: { removeCandidate != nil },
+                set: { if !$0 { removeCandidate = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("group_remove_member_action".localized, role: .destructive) {
+                if let member = removeCandidate {
+                    performRemoval(of: member)
+                }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("group_remove_member_message".localized)
         }
         .refreshable {
             await refreshGroupDetails()

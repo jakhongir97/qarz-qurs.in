@@ -8,6 +8,9 @@ struct ActivityView: View {
     @ObservedObject private var ledgerStore = LedgerStore.shared
     /// §5 receipts: shared store + the dispute prompt's state.
     @ObservedObject private var receiptsStore = CashReceiptsStore.shared
+    /// §11.2: the settled archive ("Yopilganlar") and which half is showing.
+    @StateObject private var settledArchive = SettledArchiveModel()
+    @State private var showsSettledArchive = false
     @State private var disputeTarget: CashReceipt?
     @State private var disputeNote = ""
     @State private var ledgerDetailEntry: PersonalLedgerEntry?
@@ -122,6 +125,21 @@ struct ActivityView: View {
                         onVerify: appState.requestIdentityVerification
                     )
 
+                    // §11.2: open ledger or the settled archive — one screen,
+                    // two honest halves.
+                    Picker("settled_archive_segment_label".localized, selection: $showsSettledArchive) {
+                        Text("settled_archive_segment_open".localized).tag(false)
+                        Text("settled_archive_segment_settled".localized).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+
+                    if showsSettledArchive {
+                        SettledArchiveSection(
+                            model: settledArchive,
+                            ledgerStore: ledgerStore,
+                            onOpenLedgerEntry: { ledgerDetailEntry = $0 }
+                        )
+                    } else {
                     ActivityHeaderSection(
                         selectedFilter: $selectedFilter,
                         summaryCounts: summaryCounts,
@@ -220,6 +238,7 @@ struct ActivityView: View {
                             handleVisibleItem(itemID)
                         }
                     )
+                    }
                 }
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)

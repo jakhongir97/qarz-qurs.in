@@ -71,6 +71,48 @@ enum DebtDirection: String, Codable, CaseIterable {
     }
 }
 
+/// §11.1's two-sided cancel (backend §9.1): one party asks, the other decides.
+/// Absent on every server that predates the feature — the nullable payload
+/// field IS the availability gate for rendering state.
+struct DebtVoidRequest: Codable, Hashable {
+    enum Status: Int, Codable, Hashable {
+        case pending = 1
+        case declined = 2
+        case confirmed = 3
+    }
+
+    let id: Int?
+    let requestedBy: Int?
+    private let statusRaw: Int?
+    let createdAt: String?
+
+    var status: Status? {
+        statusRaw.flatMap(Status.init(rawValue:))
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case requestedBy = "requested_by"
+        case statusRaw = "status"
+        case createdAt = "created_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try? container.decodeIfPresent(Int.self, forKey: .id)
+        requestedBy = try? container.decodeIfPresent(Int.self, forKey: .requestedBy)
+        statusRaw = try? container.decodeIfPresent(Int.self, forKey: .statusRaw)
+        createdAt = try? container.decodeIfPresent(String.self, forKey: .createdAt)
+    }
+
+    init(id: Int?, requestedBy: Int?, status: Status?, createdAt: String? = nil) {
+        self.id = id
+        self.requestedBy = requestedBy
+        self.statusRaw = status?.rawValue
+        self.createdAt = createdAt
+    }
+}
+
 struct Debt: Codable, Identifiable, Hashable {
     let id: Int
     let scopeType: ScopeType?
@@ -82,6 +124,10 @@ struct Debt: Codable, Identifiable, Hashable {
     /// `i_owe_them` debt the creator is the debtor.
     let creditorId: Int?
     let debtorId: Int?
+    /// §11.1: the live void request, when one exists. Nullable BY CONTRACT —
+    /// absence is both "no request" and "pre-deploy server", and the UI renders
+    /// nothing in either case.
+    let voidRequest: DebtVoidRequest?
     /// User-authored, and therefore masked at decode time against `creatorId` —
     /// see the block in `init(from:)`.
     let title: String
@@ -169,11 +215,13 @@ struct Debt: Codable, Identifiable, Hashable {
         case finalizedAt = "finalized_at"
         case settledAt = "settled_at"
         case createdAt = "created_at"
+        case voidRequest = "void_request"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
+        voidRequest = (try? container.decodeIfPresent(DebtVoidRequest.self, forKey: .voidRequest)) ?? nil
         // Lenient: a scope type this build does not know must cost the field,
         // not the whole row (handoff §19.1).
         scopeType = try? container.decodeIfPresent(ScopeType.self, forKey: .scopeType)

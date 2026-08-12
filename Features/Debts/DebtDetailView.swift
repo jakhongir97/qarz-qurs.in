@@ -16,6 +16,10 @@ struct DebtDetailView: View {
     /// §6 "Eslatish": app-wide cooldown state + this screen's transient result.
     @ObservedObject private var remindCenter = DebtRemindCenter.shared
     @State private var remindConfirmation: String?
+    /// §11.1: the two-sided cancel.
+    @ObservedObject private var voidCenter = DebtVoidCenter.shared
+    @State private var showVoidRequestConfirmation = false
+    @State private var showCorrectConfirmation = false
     @State private var showRejectConfirmation = false
     @State private var actionFailureMessage: String?
 
@@ -74,6 +78,59 @@ struct DebtDetailView: View {
             return true
         default:
             return false
+        }
+    }
+
+    /// §11.1's gate: a party to a LIVE debt, feature present on the server.
+    /// Bystanders in a group see nothing; unknown status acts on nothing.
+    private var canOfferVoid: Bool {
+        guard !voidCenter.isUnavailable, isPartyToThisDebt else { return false }
+        switch snapshot?.status {
+        case .active, .partiallyAccepted:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func performVoidRequest(thenCorrect: Bool) {
+        appState.performAfterIdentityVerification {
+            Task {
+                if await voidCenter.requestVoid(debtId: debtId) {
+                    AppHaptics.success()
+                    await loadDebtDetails()
+                    if thenCorrect, let debt = viewModel.selectedDebt {
+                        // §11.1's "correct": the old record is cancelled (once
+                        // the counterparty agrees), a corrected one is created
+                        // — never an in-place edit of a signed obligation.
+                        duplicateSource = debt
+                    }
+                } else {
+                    AppHaptics.error()
+                    if let message = voidCenter.errorMessage {
+                        actionFailureMessage = message
+                    }
+                }
+            }
+        }
+    }
+
+    private func performVoidDecision(confirm: Bool) {
+        appState.performAfterIdentityVerification {
+            Task {
+                let succeeded = confirm
+                    ? await voidCenter.confirmVoid(debtId: debtId)
+                    : await voidCenter.declineVoid(debtId: debtId)
+                if succeeded {
+                    confirm ? AppHaptics.warning() : AppHaptics.selection()
+                    await loadDebtDetails()
+                } else {
+                    AppHaptics.error()
+                    if let message = voidCenter.errorMessage {
+                        actionFailureMessage = message
+                    }
+                }
+            }
         }
     }
 
@@ -187,6 +244,23 @@ struct DebtDetailView: View {
                         // is working — so in the direct conversations App Review
                         // opens first, THIS is the report control a tester can
                         // find without knowing to long-press.
+                        // §11.1: void / correct. A live obligation never
+                        // mutates in place — one side asks, the other decides —
+                        // and "correct" is void-request plus §3's duplicate.
+                        if let debt = viewModel.selectedDebt, canOfferVoid {
+                            DebtVoidSection(
+                                debt: debt,
+                                currentUserId: currentUserId,
+                                voidCenter: voidCenter,
+                                onRequestVoid: { showVoidRequestConfirmation = true },
+                                onCorrect: { showCorrectConfirmation = true },
+                                onConfirmVoid: { performVoidDecision(confirm: true) },
+                                onDeclineVoid: { performVoidDecision(confirm: false) }
+                            )
+                            .appScreenGutter()
+                            .padding(.top, AppSpacing.large)
+                        }
+
                         // §6: the creditor's nudge. Rendered only for the
                         // creditor of a live debt, and only while the feature
                         // exists on the server. A cooldown is a plain sentence,
@@ -333,6 +407,30 @@ struct DebtDetailView: View {
             Button("cancel".localized, role: .cancel) {}
         } message: {
             Text("debt_reject_confirm_message".localized)
+        }
+        .confirmationDialog(
+            "debt_void_confirm_title".localized,
+            isPresented: $showVoidRequestConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("debt_void_request_action".localized, role: .destructive) {
+                performVoidRequest(thenCorrect: false)
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("debt_void_two_sided_rule".localized)
+        }
+        .confirmationDialog(
+            "debt_correct_confirm_title".localized,
+            isPresented: $showCorrectConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("debt_correct_action".localized) {
+                performVoidRequest(thenCorrect: true)
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("debt_correct_explainer".localized)
         }
         .alert(
             "action_failed_title".localized,
@@ -542,5 +640,134 @@ private struct DebtRemindButton: View {
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             }
         }
+    }
+}
+
+/// §11.1's one surface: the ask, the wait, the decision, the outcome — rendered
+/// from the payload's nullable `void_request` alone, so a pre-deploy server
+/// (which never sends it) shows only the request buttons, and those hide via
+/// the center's own 404 latch after the first refusal.
+private struct DebtVoidSection: View {
+    let debt: Debt
+    let currentUserId: Int?
+    @ObservedObject var voidCenter: DebtVoidCenter
+    let onRequestVoid: () -> Void
+    let onCorrect: () -> Void
+    let onConfirmVoid: () -> Void
+    let onDeclineVoid: () -> Void
+
+    private var request: DebtVoidRequest? {
+        debt.voidRequest
+    }
+
+    private var isMineRequest: Bool {
+        request?.requestedBy != nil && request?.requestedBy == currentUserId
+    }
+
+    private enum VoidSectionState {
+        case waitingOnCounterparty
+        case askedOfMe
+        case confirmed
+        case offerable(wasDeclined: Bool)
+        case unknown
+    }
+
+    private var resolvedState: VoidSectionState {
+        guard let request else { return .offerable(wasDeclined: false) }
+        switch request.status {
+        case .pending:
+            return isMineRequest ? .waitingOnCounterparty : .askedOfMe
+        case .confirmed:
+            return .confirmed
+        case .declined:
+            return .offerable(wasDeclined: true)
+        case nil:
+            return .unknown
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            switch resolvedState {
+            case .waitingOnCounterparty:
+                Label("debt_void_waiting_counterparty".localized, systemImage: "hourglass")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+            case .askedOfMe:
+                // The counterparty's card — the same accept/decline shape as
+                // the cash inbox.
+                VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                    Text("debt_void_asked_of_you".localized)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: AppSpacing.small) {
+                        Button(action: onConfirmVoid) {
+                            Label("debt_void_agree".localized, systemImage: "checkmark.circle")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(AppColors.primary)
+
+                        Button(action: onDeclineVoid) {
+                            Label("debt_void_decline".localized, systemImage: "xmark.circle")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
+            case .confirmed:
+                Label("debt_void_was_confirmed".localized, systemImage: "checkmark.circle")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+            case .offerable(let wasDeclined):
+                // No live request; a declined one re-arms the offer and says
+                // what happened to the last ask.
+                if wasDeclined {
+                    Label("debt_void_was_declined".localized, systemImage: "xmark.circle")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(AppColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: AppSpacing.small) {
+                    Button(action: onRequestVoid) {
+                        Label("debt_void_request_action".localized, systemImage: "arrow.uturn.backward.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button(action: onCorrect) {
+                        Label("debt_correct_action".localized, systemImage: "pencil.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+            case .unknown:
+                // A status this build cannot name is not acted on (§19.1) —
+                // render nothing rather than offer verbs that can only 409.
+                EmptyView()
+            }
+
+            if let error = voidCenter.errorMessage {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .disabled(voidCenter.inFlightDebtId != nil)
     }
 }

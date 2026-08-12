@@ -209,3 +209,102 @@ final class ActivityPushDestinationTests: XCTestCase {
         XCTAssertNotEqual(first.fingerprint, later.fingerprint)
     }
 }
+
+/// §11.1's wire contract: the nullable void_request decodes leniently and its
+/// absence renders nothing — the availability gate IS the payload.
+final class DebtVoidRequestTests: XCTestCase {
+
+    func testDebtDecodesTheVoidRequest() throws {
+        let debt = try JSONDecoder().decode(Debt.self, from: Data("""
+        {"id":9,"title":"Rent","void_request":
+          {"id":3,"requested_by":11,"status":1,"created_at":"2026-08-12T09:00:00Z"}}
+        """.utf8))
+        XCTAssertEqual(debt.voidRequest?.status, .pending)
+        XCTAssertEqual(debt.voidRequest?.requestedBy, 11)
+    }
+
+    func testAbsentAndMalformedVoidRequestsCostNothing() throws {
+        let absent = try JSONDecoder().decode(Debt.self, from: Data(
+            #"{"id":9,"title":"Rent"}"#.utf8
+        ))
+        XCTAssertNil(absent.voidRequest)
+
+        // A malformed object must cost the field, never the debt (§19.1).
+        let malformed = try JSONDecoder().decode(Debt.self, from: Data(
+            #"{"id":9,"title":"Rent","void_request":"corrupted"}"#.utf8
+        ))
+        XCTAssertNil(malformed.voidRequest)
+    }
+
+    /// The §9.1 integers: 1 PENDING, 2 DECLINED, 3 CONFIRMED — and unknown
+    /// values decode to nil, which the UI treats as act-on-nothing.
+    func testStatusIntegers() throws {
+        func status(_ raw: Int) throws -> DebtVoidRequest.Status? {
+            try JSONDecoder().decode(DebtVoidRequest.self, from: Data(
+                #"{"id":1,"requested_by":2,"status":\#(raw)}"#.utf8
+            )).status
+        }
+        XCTAssertEqual(try status(1), .pending)
+        XCTAssertEqual(try status(2), .declined)
+        XCTAssertEqual(try status(3), .confirmed)
+        XCTAssertNil(try status(9))
+    }
+}
+
+/// §11.2's honesty gate: only rows the server itself filed as settled enter
+/// the archive.
+final class SettledArchiveTests: XCTestCase {
+
+    func testSettledAtDecodesAndGates() throws {
+        let filed = try JSONDecoder().decode(MeBalanceItem.self, from: Data(
+            #"{"obligation_id":1,"type":"receive","settled_at":"2026-08-01T10:00:00Z"}"#.utf8
+        ))
+        XCTAssertNotNil(filed.settledAt)
+
+        let open = try JSONDecoder().decode(MeBalanceItem.self, from: Data(
+            #"{"obligation_id":2,"type":"receive"}"#.utf8
+        ))
+        XCTAssertNil(open.settledAt)
+    }
+
+    @MainActor
+    func testArchiveDropsUnmarkedRowsAndSaysWhy() async {
+        let tokenStore = ReceiptTestTokenStore()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+            )!
+            // A pre-§9.2 server: ignores state=settled, returns OPEN rows.
+            return (Data(#"{"data":{"type":"receive","items":[{"obligation_id":5,"type":"receive"}]}}"#.utf8), response)
+        }
+        let model = SettledArchiveModel(apiClient: client)
+
+        await model.loadInitial()
+
+        XCTAssertTrue(model.items.isEmpty, "open rows must never be filed as settled")
+        XCTAssertTrue(model.droppedUnmarkedRows, "and the drop must be sayable")
+    }
+
+    @MainActor
+    func testArchiveKeepsMarkedRowsNewestFirst() async {
+        let tokenStore = ReceiptTestTokenStore()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+            )!
+            return (Data("""
+            {"data":{"type":"receive","items":[
+                {"obligation_id":1,"type":"receive","settled_at":"2026-08-01T10:00:00Z"},
+                {"obligation_id":2,"type":"receive","settled_at":"2026-08-10T10:00:00Z"}]}}
+            """.utf8), response)
+        }
+        let model = SettledArchiveModel(apiClient: client)
+
+        await model.loadInitial()
+
+        XCTAssertEqual(model.items.count, 4)
+        XCTAssertFalse(model.droppedUnmarkedRows)
+        // Newest settlement first.
+        XCTAssertEqual(model.items.first?.settledAt, "2026-08-10T10:00:00Z")
+    }
+}
