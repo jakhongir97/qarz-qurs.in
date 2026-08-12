@@ -135,6 +135,28 @@ struct PushNotificationRoute: Hashable {
     }
 }
 
+/// A push that belongs to no pair and no group — §5's receipt events land on
+/// the Activity tab, whose inbox is account-wide by design (a receipt can span
+/// scopes since §0.0.10). Deliberately a closed set keyed on `data.type` alone:
+/// an unknown scope-less type must stay unroutable rather than yank the user
+/// to a tab that cannot explain why.
+struct ActivityPushDestination: Hashable {
+    static let receiptEventTypes: Set<String> = [
+        "receipt_recorded",
+        "receipt_disputed",
+        "receipt_finalized",
+    ]
+
+    let eventType: String
+    let occurredAt: String?
+
+    /// Dual-delivery dedupe (`content-available:1` sends every alert twice);
+    /// same job as `PushNotificationRoute.notificationFingerprint`.
+    var fingerprint: String {
+        ["activity", eventType, occurredAt ?? ""].joined(separator: "|")
+    }
+}
+
 enum ScopeContextResolver {
     static func resolveContext(from data: Data) -> ScopeContext? {
         guard !data.isEmpty,
@@ -175,6 +197,20 @@ enum ScopeContextResolver {
     static func resolvePushRoute(fromUserInfo userInfo: [AnyHashable: Any]) -> PushNotificationRoute? {
         let payload = dictionaryValue(userInfo) ?? [:]
         return resolvePushRoute(from: payload)
+    }
+
+    /// The scope-less sibling of `resolvePushRoute`, consulted only after the
+    /// scoped resolve returned nil.
+    static func resolveActivityDestination(fromUserInfo userInfo: [AnyHashable: Any]) -> ActivityPushDestination? {
+        let payload = notificationDataPayload(from: dictionaryValue(userInfo) ?? [:])
+        guard let type = stringValue(payload["type"]),
+              ActivityPushDestination.receiptEventTypes.contains(type) else {
+            return nil
+        }
+        return ActivityPushDestination(
+            eventType: type,
+            occurredAt: stringValue(payload["at"])
+        )
     }
 
     static func resolvePushRoute(from payload: [String: Any]) -> PushNotificationRoute? {

@@ -160,3 +160,52 @@ private final class ReceiptTestTokenStore: SessionTokenStore {
     func getToken() -> String? { token }
     func clearToken() { token = nil }
 }
+
+/// §10's scope-less push channel: only the three receipt event types resolve,
+/// and only when the scoped resolver has already refused.
+final class ActivityPushDestinationTests: XCTestCase {
+
+    func testReceiptEventTypesResolve() {
+        for type in ["receipt_recorded", "receipt_disputed", "receipt_finalized"] {
+            let destination = ScopeContextResolver.resolveActivityDestination(
+                fromUserInfo: ["data": ["type": type, "at": "2026-08-12T10:00:00Z"]]
+            )
+            XCTAssertEqual(destination?.eventType, type)
+        }
+    }
+
+    /// An unknown scope-less type stays unroutable — never yank the user to a
+    /// tab that cannot explain why.
+    func testUnknownAndScopedTypesDoNotResolve() {
+        XCTAssertNil(ScopeContextResolver.resolveActivityDestination(
+            fromUserInfo: ["data": ["type": "mystery_event"]]
+        ))
+        XCTAssertNil(ScopeContextResolver.resolveActivityDestination(
+            fromUserInfo: ["data": ["pair_id": 3, "type": "expense.created"]]
+        ))
+        XCTAssertNil(ScopeContextResolver.resolveActivityDestination(fromUserInfo: [:]))
+    }
+
+    /// A receipt push that DID carry a scope routes as a chat push, not as an
+    /// activity one — the scoped resolver wins by construction (the activity
+    /// resolve is only consulted after it returns nil), so the fingerprint
+    /// dedupe maps never double-handle one event.
+    func testScopedReceiptPushStillResolvesAsChatRoute() {
+        let userInfo: [AnyHashable: Any] = [
+            "data": ["type": "receipt_recorded", "pair_id": 7]
+        ]
+        XCTAssertNotNil(ScopeContextResolver.resolvePushRoute(fromUserInfo: userInfo))
+        // The activity resolver would also match on type; the manager's order
+        // (scoped first) is what keeps this single-routed.
+        XCTAssertNotNil(ScopeContextResolver.resolveActivityDestination(fromUserInfo: userInfo))
+    }
+
+    func testFingerprintSeparatesEventsByTimeAndType() {
+        let first = ActivityPushDestination(eventType: "receipt_recorded", occurredAt: "t1")
+        let repeatDelivery = ActivityPushDestination(eventType: "receipt_recorded", occurredAt: "t1")
+        let later = ActivityPushDestination(eventType: "receipt_recorded", occurredAt: "t2")
+
+        XCTAssertEqual(first.fingerprint, repeatDelivery.fingerprint)
+        XCTAssertNotEqual(first.fingerprint, later.fingerprint)
+    }
+}

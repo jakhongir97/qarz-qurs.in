@@ -298,6 +298,29 @@ struct ActivityView: View {
         .task {
             await receiptsStore.loadInitial()
         }
+        // §10: a receipt push landed us here (or arrived while here). Consume
+        // the request and pull the fresh truth — the push carries no amounts,
+        // deliberately, so the refetch is the content.
+        .onChange(of: appState.pendingActivityNavigation?.id) { _ in
+            guard let pending = appState.pendingActivityNavigation else { return }
+            appState.consumePendingActivityNavigation(id: pending.id)
+            Task {
+                await receiptsStore.loadInitial(force: true)
+                await viewModel.fetchObligations(forceRefresh: true)
+            }
+        }
+        .onAppear {
+            if let pending = appState.pendingActivityNavigation {
+                appState.consumePendingActivityNavigation(id: pending.id)
+                Task { await receiptsStore.loadInitial(force: true) }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .receiptsUpdated)) { _ in
+            Task {
+                await receiptsStore.loadInitial(force: true)
+                await viewModel.fetchObligations(forceRefresh: true)
+            }
+        }
         // The dispute asks one optional note (§5); iOS 16 alerts host a field.
         .alert(
             "receipt_dispute_title".localized,

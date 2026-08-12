@@ -227,6 +227,10 @@ private enum RealtimeConfig {
 
 extension Notification.Name {
     static let realtimeScopeUpdated = Notification.Name("RealtimeScopeUpdated")
+    /// §5: a receipt event arrived by push. Scope-less — receipts are
+    /// account-wide — so it cannot ride `.realtimeScopeUpdated`, whose event
+    /// requires a pair or group.
+    static let receiptsUpdated = Notification.Name("CashReceiptsUpdated")
 }
 
 struct ScopeUpdatedEvent: Decodable, Hashable {

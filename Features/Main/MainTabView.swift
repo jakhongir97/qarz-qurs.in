@@ -101,6 +101,9 @@ struct MainTabView: View {
         .onChange(of: appState.pendingChatNavigation?.id) { _ in
             activateChatTabIfNeeded()
         }
+        .onChange(of: appState.pendingActivityNavigation?.id) { _ in
+            activateActivityTabIfNeeded()
+        }
         // Was keyed off `capabilities.cashPaymentRecoveryEnabled`, and stays
         // unkeyed even now that `/enums` publishes a top-level `features` node
         // (`GetEnumsAction.php:108-115`): that node carries `payments.direct_enabled`
@@ -160,5 +163,13 @@ struct MainTabView: View {
     private func activateChatTabIfNeeded() {
         guard appState.pendingChatNavigation != nil else { return }
         router.select(.chat)
+    }
+
+    /// §10's receipt pushes: landing on the tab IS the destination, so unlike
+    /// the chat twin there is no second observer racing to push anything — the
+    /// tab-bar race this file documents cannot arise here.
+    private func activateActivityTabIfNeeded() {
+        guard appState.pendingActivityNavigation != nil else { return }
+        router.select(.activity)
     }
 }

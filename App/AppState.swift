@@ -9,6 +9,15 @@ protocol PushNotificationControlling: AnyObject {
     func syncCurrentUserId(_ userId: Int?)
     @MainActor
     func setOpenedNotificationHandler(_ handler: @escaping (PushNotificationRoute) -> Void)
+    /// §10's scope-less channel (receipt pushes → the Activity tab). Defaulted
+    /// to a no-op so the test fakes stay four members.
+    @MainActor
+    func setOpenedActivityHandler(_ handler: @escaping (ActivityPushDestination) -> Void)
+}
+
+extension PushNotificationControlling {
+    @MainActor
+    func setOpenedActivityHandler(_ handler: @escaping (ActivityPushDestination) -> Void) {}
 }
 
 extension PushNotificationControlling {
@@ -128,6 +137,10 @@ class AppState: ObservableObject {
     @Published private(set) var legalAcceptanceError: String?
     @Published private(set) var accountDeletionErrorMessage: String?
     @Published private(set) var pendingChatNavigation: PendingChatNavigation?
+    /// §10: a receipt push's destination — the Activity tab. Its own channel,
+    /// never `pendingChatNavigation`: MainTabView selects the Chat tab whenever
+    /// that one is non-nil.
+    @Published private(set) var pendingActivityNavigation: PendingActivityNavigation?
     @Published private(set) var activePushRoutingContext: ScopeContext?
     @Published var identityVerificationRequest: IdentityVerificationRequest?
     @Published private(set) var hasTrustedMyIDCompletion = false
@@ -228,6 +241,9 @@ class AppState: ObservableObject {
         refreshContactsSyncReminder()
         pushManager.setOpenedNotificationHandler { [weak self] route in
             self?.requestNavigation(to: route)
+        }
+        pushManager.setOpenedActivityHandler { [weak self] _ in
+            self?.requestActivityNavigation()
         }
         NotificationCenter.default.publisher(for: .apiSessionExpired)
             .sink { [weak self] _ in
@@ -383,6 +399,7 @@ class AppState: ObservableObject {
         // the NEXT account into the previous account's conversation, which errors.
         // `beginOnboardingSession` has always cleared these; `login` did not.
         pendingChatNavigation = nil
+        pendingActivityNavigation = nil
         activePushRoutingContext = nil
         refreshContactsSyncReminder()
         refreshCapabilities()
@@ -408,6 +425,7 @@ class AppState: ObservableObject {
         defaults.set(false, forKey: Self.onboardingCompleteKey)
         defaults.set(normalizedStep, forKey: Self.onboardingStepKey)
         pendingChatNavigation = nil
+        pendingActivityNavigation = nil
         activePushRoutingContext = nil
         refreshContactsSyncReminder()
         Analytics.track("auth_onboarding_incomplete", properties: ["resume_step": "\(normalizedStep)"])
@@ -764,6 +782,17 @@ class AppState: ObservableObject {
         pendingChatNavigation = nil
     }
 
+    /// The scope-less sibling: same signed-out refusal, same consume-by-id.
+    func requestActivityNavigation() {
+        guard sessionState.isLoggedIn else { return }
+        pendingActivityNavigation = PendingActivityNavigation()
+    }
+
+    func consumePendingActivityNavigation(id: UUID) {
+        guard pendingActivityNavigation?.id == id else { return }
+        pendingActivityNavigation = nil
+    }
+
     func setActivePushRoutingContext(_ context: ScopeContext?) {
         activePushRoutingContext = context
     }
@@ -1104,6 +1133,7 @@ class AppState: ObservableObject {
         realtimeStartedUserId = nil
         realtimeStartedToken = nil
         pendingChatNavigation = nil
+        pendingActivityNavigation = nil
         activePushRoutingContext = nil
         identityVerificationRequest = nil
         actionAfterIdentityVerification = nil
@@ -1415,6 +1445,13 @@ class AppState: ObservableObject {
 struct InviteAcceptOutcome {
     let success: Bool
     let context: ScopeContext?
+}
+
+/// §10's scope-less navigation request: "land on the Activity tab". No payload
+/// beyond identity — arriving IS the destination (the receipts inbox sits at
+/// the top of that tab).
+struct PendingActivityNavigation: Equatable, Identifiable {
+    let id = UUID()
 }
 
 struct PendingChatNavigation: Equatable, Identifiable {

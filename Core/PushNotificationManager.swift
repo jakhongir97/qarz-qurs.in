@@ -28,6 +28,11 @@ final class PushNotificationManager: NSObject, ObservableObject {
     private let appEnvironment: String
     private var openedNotificationHandler: ((PushNotificationRoute) -> Void)?
     private var pendingOpenedRoute: PushNotificationRoute?
+    private var openedActivityHandler: ((ActivityPushDestination) -> Void)?
+    private var pendingOpenedActivityDestination: ActivityPushDestination?
+    /// Per-channel dual-delivery dedupe for the scope-less destinations, the
+    /// same 2-second window the scoped routes get.
+    private var activityFingerprints: [RouteProcessingChannel: [String: Date]] = [:]
     private let pushPreferenceKey = "pref_push_notifications"
     private let deviceTokenKey = "apns_device_token"
     private let syncedTokenKey = "apns_synced_device_token"
@@ -143,6 +148,19 @@ final class PushNotificationManager: NSObject, ObservableObject {
             fromUserInfo: userInfo,
             channel: .opened
         ) else {
+            // No pair and no group: §5's receipt events are account-wide and
+            // land on the Activity tab, through their own channel — never
+            // through pendingChatNavigation, whose observer yanks to Chats.
+            if let destination = resolveProcessableActivityDestination(
+                fromUserInfo: userInfo,
+                channel: .opened
+            ) {
+                if let openedActivityHandler {
+                    openedActivityHandler(destination)
+                } else {
+                    pendingOpenedActivityDestination = destination
+                }
+            }
             return
         }
 
@@ -150,6 +168,16 @@ final class PushNotificationManager: NSObject, ObservableObject {
             openedNotificationHandler(route)
         } else {
             pendingOpenedRoute = route
+        }
+    }
+
+    @MainActor
+    func setOpenedActivityHandler(_ handler: @escaping (ActivityPushDestination) -> Void) {
+        openedActivityHandler = handler
+
+        if let pendingOpenedActivityDestination {
+            self.pendingOpenedActivityDestination = nil
+            handler(pendingOpenedActivityDestination)
         }
     }
 
@@ -175,6 +203,12 @@ final class PushNotificationManager: NSObject, ObservableObject {
     @MainActor
     func handleForegroundNotification(userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
         guard let route = ScopeContextResolver.resolvePushRoute(fromUserInfo: userInfo) else {
+            if let destination = resolveProcessableActivityDestination(
+                fromUserInfo: userInfo,
+                channel: .refresh
+            ) {
+                NotificationCenter.default.post(name: .receiptsUpdated, object: destination)
+            }
             // A payload whose scope we cannot resolve is still a server alert.
             return [.badge, .sound, .banner, .list]
         }
@@ -201,6 +235,13 @@ final class PushNotificationManager: NSObject, ObservableObject {
             fromUserInfo: userInfo,
             channel: .refresh
         ) else {
+            if let destination = resolveProcessableActivityDestination(
+                fromUserInfo: userInfo,
+                channel: .refresh
+            ) {
+                NotificationCenter.default.post(name: .receiptsUpdated, object: destination)
+                return .newData
+            }
             return .noData
         }
 
@@ -555,6 +596,28 @@ final class PushNotificationManager: NSObject, ObservableObject {
         if inFlightTokenSyncKey == syncKey {
             inFlightTokenSyncKey = nil
         }
+    }
+
+    @MainActor
+    private func resolveProcessableActivityDestination(
+        fromUserInfo userInfo: [AnyHashable: Any],
+        channel: RouteProcessingChannel
+    ) -> ActivityPushDestination? {
+        guard let destination = ScopeContextResolver.resolveActivityDestination(
+            fromUserInfo: userInfo
+        ) else {
+            return nil
+        }
+
+        let now = Date()
+        var seen = activityFingerprints[channel, default: [:]]
+        if let last = seen[destination.fingerprint], now.timeIntervalSince(last) < 2 {
+            return nil
+        }
+        seen = seen.filter { now.timeIntervalSince($0.value) < 2 }
+        seen[destination.fingerprint] = now
+        activityFingerprints[channel] = seen
+        return destination
     }
 
     @MainActor
