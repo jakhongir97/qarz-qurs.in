@@ -243,6 +243,16 @@ struct APIEndpoints {
         /// removal for members with zero open obligations in the group.
         case updateGroup(id: Int)
         case removeGroupMember(groupId: Int, userId: Int)
+        /// §8 attachments (backend §6). POST is multipart; GET answers a 302
+        /// to a short-lived signed URL; DELETE is uploader-only while the
+        /// parent record is open. Mounted phone-only, with the write-tier check
+        /// enforced in-action for non-ledger attachables.
+        case attachments
+        case attachment(id: Int)
+        case recordAttachments(attachableType: String, attachableId: Int)
+        /// §9 pair chat text (backend §7). 1:1 ONLY — no group messages.
+        case pairMessages(pairId: Int, limit: Int? = nil, beforeId: Int? = nil)
+        case sendPairMessage(pairId: Int)
         case updateName
         case deleteAccount
         // GET /users is a *search* route, never a directory dump. Its controller
@@ -459,6 +469,11 @@ struct APIEndpoints {
             case .voidDeclineDebt(let debtId): return "/debts/\(debtId)/void-decline"
             case .updateGroup(let id): return "/groups/\(id)"
             case .removeGroupMember(let groupId, let userId): return "/groups/\(groupId)/members/\(userId)"
+            case .attachments: return "/attachments"
+            case .attachment(let id): return "/attachments/\(id)"
+            case .recordAttachments: return "/attachments"
+            case .pairMessages(let pairId, _, _): return "/pairs/\(pairId)/messages"
+            case .sendPairMessage(let pairId): return "/pairs/\(pairId)/messages"
             case .meLedgerEntry(let id): return "/me/ledger-entries/\(id)"
             case .settleLedgerEntry(let id): return "/me/ledger-entries/\(id)/settle"
             case .voidLedgerEntry(let id): return "/me/ledger-entries/\(id)/void"
@@ -611,6 +626,20 @@ struct APIEndpoints {
                     page: page,
                     perPage: perPage.map { min($0, 100) }
                 )
+            case .pairMessages(_, let limit, let beforeId):
+                var items: [URLQueryItem] = []
+                if let limit, limit > 0 {
+                    items.append(URLQueryItem(name: "limit", value: "\(min(limit, 100))"))
+                }
+                if let beforeId, beforeId > 0 {
+                    items.append(URLQueryItem(name: "before_id", value: "\(beforeId)"))
+                }
+                return items
+            case .recordAttachments(let attachableType, let attachableId):
+                return [
+                    URLQueryItem(name: "attachable_type", value: attachableType),
+                    URLQueryItem(name: "attachable_id", value: "\(attachableId)")
+                ]
             case .meReceipts(let limit, let beforeId):
                 var items: [URLQueryItem] = []
                 if let limit, limit > 0 {

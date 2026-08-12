@@ -16,9 +16,16 @@ struct LedgerEntryDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
+    /// §8: photos on the entry. Ledger attachments are phone-only end to end.
+    @StateObject private var attachmentsModel: RecordAttachmentsModel
+
     init(entryId: Int, store: LedgerStore = .shared) {
         self.entryId = entryId
         self.store = store
+        _attachmentsModel = StateObject(wrappedValue: RecordAttachmentsModel(
+            attachableType: .ledgerEntry,
+            attachableId: entryId
+        ))
     }
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
@@ -44,6 +51,13 @@ struct LedgerEntryDetailView: View {
                             if entry.isOpen {
                                 settleCard(for: entry)
                             }
+
+                            // §8: the receipt photo. No write gate — ledger
+                            // attachments are the phone-only attachable.
+                            RecordAttachmentsSection(
+                                model: attachmentsModel,
+                                performWrite: { work in work() }
+                            )
 
                             actionList(for: entry)
                         }

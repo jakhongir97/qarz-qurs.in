@@ -1,0 +1,309 @@
+import SwiftUI
+import PhotosUI
+
+/// §8's client (backend §6): photos pinned to a record. One shared section
+/// serves the debt, expense and notebook detail screens.
+///
+/// Availability follows the house pattern — the first list load that meets a
+/// 404 latches the feature off for the session, and no attachment UI renders
+/// anywhere. Content only ever loads through the signed-URL redirect
+/// (`GET /attachments/{id}` → 302), lazily, per §6's existence-vs-content rule.
+@MainActor
+final class RecordAttachmentsModel: ObservableObject {
+    static let maxPixelSize: CGFloat = 2048
+    static let perRecordLimit = 3
+
+    @Published private(set) var attachments: [RecordAttachment] = []
+    @Published private(set) var isLoading = false
+    @Published private(set) var isUploading = false
+    @Published private(set) var hasLoaded = false
+    @Published private(set) var isUnavailable = false
+    @Published var errorMessage: String?
+
+    private let apiClient: APIClient
+    private let attachableType: RecordAttachment.AttachableType
+    private let attachableId: Int
+
+    init(
+        attachableType: RecordAttachment.AttachableType,
+        attachableId: Int,
+        apiClient: APIClient = .shared
+    ) {
+        self.attachableType = attachableType
+        self.attachableId = attachableId
+        self.apiClient = apiClient
+    }
+
+    func loadInitial() async {
+        guard !isLoading, !hasLoaded else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let page: RecordAttachmentsPage = try await apiClient.request(
+                .recordAttachments(
+                    attachableType: attachableType.rawValue,
+                    attachableId: attachableId
+                )
+            )
+            attachments = page.items
+            hasLoaded = true
+            isUnavailable = false
+        } catch {
+            if case APIError.serverError(let payload) = error, payload.status == 404 {
+                isUnavailable = true
+                hasLoaded = true
+                return
+            }
+            // A quiet section: load failures render nothing rather than a
+            // banner on a screen about something else.
+        }
+    }
+
+    func upload(imageData: Data) async -> Bool {
+        errorMessage = nil
+        isUploading = true
+        defer { isUploading = false }
+        do {
+            let response: APIResponse<RecordAttachment> = try await apiClient.uploadMultipart(
+                .attachments,
+                fileData: imageData,
+                fileName: "photo.jpg",
+                mimeType: "image/jpeg",
+                fields: [
+                    "attachable_type": attachableType.rawValue,
+                    "attachable_id": String(attachableId),
+                ]
+            )
+            attachments.append(response.data)
+            return true
+        } catch {
+            if case APIError.serverError(let payload) = error, payload.status == 404 {
+                isUnavailable = true
+            }
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            return false
+        }
+    }
+
+    func delete(attachmentId: Int) async -> Bool {
+        errorMessage = nil
+        do {
+            try await apiClient.requestVoid(.attachment(id: attachmentId), method: "DELETE")
+            attachments.removeAll { $0.id == attachmentId }
+            return true
+        } catch {
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            return false
+        }
+    }
+
+    /// Content, through the signed-URL redirect. URLSession follows the 302
+    /// transparently, so the bytes come back in one call.
+    func loadImageData(attachmentId: Int) async -> Data? {
+        try? await apiClient.requestData(.attachment(id: attachmentId))
+    }
+
+    /// §6's client-side downscale: ≤2048px on the long edge, re-encoded jpeg.
+    /// Run BEFORE upload so a 12MP receipt shot does not spend 8MB of the
+    /// user's data plan on a 5MB-capped route.
+    nonisolated static func downscaledJpeg(from data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let longEdge = max(image.size.width, image.size.height)
+        guard longEdge > maxPixelSize else {
+            return image.jpegData(compressionQuality: 0.85)
+        }
+        let scale = maxPixelSize / longEdge
+        let targetSize = CGSize(
+            width: (image.size.width * scale).rounded(),
+            height: (image.size.height * scale).rounded()
+        )
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let resized = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+        return resized.jpegData(compressionQuality: 0.85)
+    }
+}
+
+/// The section itself: thumbnails, an add button while under the limit, a
+/// full-screen viewer, delete for what the server allows deleted.
+struct RecordAttachmentsSection: View {
+    @ObservedObject var model: RecordAttachmentsModel
+    /// Uploading to a money record is a write; the caller supplies the gate.
+    let performWrite: (@escaping () -> Void) -> Void
+
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var viewerAttachment: RecordAttachment?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    var body: some View {
+        if !model.isUnavailable {
+            VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                Text("attachments_section_title".localized)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+
+                if let error = model.errorMessage {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                ScrollView(.horizontal) {
+                    HStack(spacing: AppSpacing.small) {
+                        ForEach(Array(model.attachments.enumerated()), id: \.element.id) { index, attachment in
+                            AttachmentThumbnail(model: model, attachment: attachment)
+                                .onTapGesture { viewerAttachment = attachment }
+                                .accessibilityLabel(String(
+                                    format: "attachment_accessibility_label".localized,
+                                    index + 1,
+                                    model.attachments.count
+                                ))
+                                .accessibilityAddTraits(.isButton)
+                        }
+
+                        if model.attachments.count < RecordAttachmentsModel.perRecordLimit {
+                            PhotosPicker(
+                                selection: $pickerItem,
+                                matching: .images,
+                                photoLibrary: .shared()
+                            ) {
+                                VStack(spacing: 4) {
+                                    if model.isUploading {
+                                        ProgressView()
+                                    } else {
+                                        Image(systemName: "plus")
+                                            .font(.title3.weight(.semibold))
+                                    }
+                                    Text("attachment_add_button".localized)
+                                        .font(.caption2)
+                                }
+                                .frame(width: 72, height: 72)
+                                .foregroundStyle(AppColors.primary)
+                                .appSurface(cornerRadius: AppRadius.small, shadow: .none)
+                                .contentShape(Rectangle())
+                            }
+                            .disabled(model.isUploading)
+                        }
+                    }
+                }
+                .appBoundedScroll()
+            }
+            .padding(AppSpacing.large)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            .task { await model.loadInitial() }
+            .onChange(of: pickerItem) { item in
+                guard let item else { return }
+                pickerItem = nil
+                performWrite {
+                    Task {
+                        guard let raw = try? await item.loadTransferable(type: Data.self),
+                              let jpeg = RecordAttachmentsModel.downscaledJpeg(from: raw) else {
+                            AppHaptics.error()
+                            return
+                        }
+                        if await model.upload(imageData: jpeg) {
+                            AppHaptics.success()
+                        } else {
+                            AppHaptics.error()
+                        }
+                    }
+                }
+            }
+            .sheet(item: $viewerAttachment) { attachment in
+                AttachmentViewer(model: model, attachment: attachment)
+            }
+        }
+    }
+}
+
+/// A lazy thumbnail: the bytes load once, through the signed URL, when the
+/// tile first appears.
+private struct AttachmentThumbnail: View {
+    @ObservedObject var model: RecordAttachmentsModel
+    let attachment: RecordAttachment
+    @State private var imageData: Data?
+
+    var body: some View {
+        Group {
+            if let imageData, let image = UIImage(data: imageData) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "photo")
+                    .font(.title3)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+        }
+        .frame(width: 72, height: 72)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small))
+        .task {
+            guard imageData == nil else { return }
+            imageData = await model.loadImageData(attachmentId: attachment.id)
+        }
+    }
+}
+
+/// Full screen, with delete where the server will allow it — the server is the
+/// judge (uploader-only, open records), so the button always shows and a
+/// refusal explains itself.
+private struct AttachmentViewer: View {
+    @ObservedObject var model: RecordAttachmentsModel
+    let attachment: RecordAttachment
+    @State private var imageData: Data?
+    @State private var showDeleteConfirmation = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+
+                if let imageData, let image = UIImage(data: imageData) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("close".localized) { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .destructive) {
+                        showDeleteConfirmation = true
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .accessibilityLabel("attachment_delete_action".localized)
+                }
+            }
+            .confirmationDialog(
+                "attachment_delete_title".localized,
+                isPresented: $showDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("attachment_delete_action".localized, role: .destructive) {
+                    Task {
+                        if await model.delete(attachmentId: attachment.id) {
+                            AppHaptics.warning()
+                            dismiss()
+                        } else {
+                            AppHaptics.error()
+                        }
+                    }
+                }
+                Button("cancel".localized, role: .cancel) {}
+            }
+        }
+        .task {
+            imageData = await model.loadImageData(attachmentId: attachment.id)
+        }
+    }
+}

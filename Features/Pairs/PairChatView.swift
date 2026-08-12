@@ -45,6 +45,10 @@ struct PairChatView: View {
     /// §5: the creditor-side receive-cash sheet.
     @State private var showReceiveCashSheet = false
     @ObservedObject private var receiptsStore = CashReceiptsStore.shared
+    /// §9: this thread's text half.
+    @StateObject private var messagesModel: PairMessagesModel
+    @State private var messageDraft = ""
+    @State private var messageReportTarget: ReportContentTarget?
     @State private var showBorrowRequestSheet = false
     /// The lender-records-cash-already-given flow. Reached from the borrow
     /// sheet, which is the only surface that names cash loans at all.
@@ -73,6 +77,7 @@ struct PairChatView: View {
         _debtsViewModel = StateObject(wrappedValue: DebtsViewModel(scope: .pair(pairId)))
         _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .pair(pairId)))
         _payViewModel = StateObject(wrappedValue: PayViewModel(scope: .pair(pairId)))
+        _messagesModel = StateObject(wrappedValue: PairMessagesModel(pairId: pairId))
     }
 
     private var titleText: String {
@@ -278,9 +283,43 @@ struct PairChatView: View {
                     appState.performAfterIdentityVerification {
                         duplicateDebtRequest = PairDuplicateDebtRequest(draft: .duplicating(item))
                     }
+                },
+                messages: messagesModel.messages,
+                outgoingMessages: messagesModel.outgoing,
+                onReportMessage: { message in
+                    messageReportTarget = ReportContentTarget(
+                        reportableType: .message,
+                        reportableId: message.id,
+                        context: .pair,
+                        subject: message.body ?? ""
+                    )
+                },
+                onRetryOutgoingMessage: { id in
+                    Task { await messagesModel.retry(outgoingId: id) }
+                },
+                onDiscardOutgoingMessage: { id in
+                    messagesModel.discard(outgoingId: id)
                 }
             )
         } bottomBar: {
+            VStack(spacing: AppSpacing.small) {
+            // §9: words above money verbs. Hidden entirely until the server
+            // has the routes; disabled with the standing blocked copy when
+            // moderation says so.
+            if messagesModel.composerIsAvailable {
+                PairMessageComposer(
+                    draft: $messageDraft,
+                    isBlocked: messagesModel.isBlockedByModeration,
+                    onSend: {
+                        let body = messageDraft
+                        messageDraft = ""
+                        appState.performAfterIdentityVerification {
+                            Task { await messagesModel.send(body: body) }
+                        }
+                    }
+                )
+            }
+
             PairChatActionBar(
                 onCreateExpense: {
                     appState.performAfterIdentityVerification {
@@ -323,6 +362,7 @@ struct PairChatView: View {
                     }
                 }
             )
+            }
         }
         .pairChatPresentations(
             pairId: pairId,
@@ -356,6 +396,13 @@ struct PairChatView: View {
         // a no-op after the first launch-wide load.
         .task {
             await receiptsStore.loadInitial()
+        }
+        // §9: the thread's words load beside its money.
+        .task {
+            await messagesModel.loadInitial()
+        }
+        .sheet(item: $messageReportTarget) { target in
+            ReportContentSheet(target: target)
         }
         .moneyChatLifecycle(
             scenePhase: scenePhase,
@@ -866,6 +913,9 @@ struct PairChatView: View {
             fetchContent: { await viewModel.fetchPairDetails() },
             fetchTargetOptions: { await payViewModel.fetchTargetOptions(forceRefresh: true) }
         )
+        // §9: a message_received push lands here through the realtime refresh
+        // path, so the words reload with the money.
+        await messagesModel.loadInitial(force: true)
         didCompleteInitialLoad = true
     }
 

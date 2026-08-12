@@ -240,6 +240,13 @@ struct PairChatTimelineContent: View {
     /// silently re-divide money. Full-fidelity expense duplicates live on the
     /// detail screen this row already opens.
     var onDuplicateHistoryItem: ((PairHistoryItem) -> Void)? = nil
+    /// §9: text messages interleaved into the same timeline, plus the
+    /// optimistic outgoing tail.
+    var messages: [PairMessage] = []
+    var outgoingMessages: [PairMessagesModel.OutgoingMessage] = []
+    var onReportMessage: ((PairMessage) -> Void)? = nil
+    var onRetryOutgoingMessage: ((String) -> Void)? = nil
+    var onDiscardOutgoingMessage: ((String) -> Void)? = nil
 
     @ViewBuilder
     var body: some View {
@@ -283,24 +290,48 @@ struct PairChatTimelineContent: View {
                             }
                     }
 
-                    ForEach(historyItems.reversed(), id: \.stableId) { item in
-                        if shouldRenderHistoryItem(item) {
-                            PairHistoryItemCard(
-                                item: item,
-                                currentUserId: currentUserId,
-                                counterpartyName: counterpartyName,
-                                isUpdatingCashRequest: isUpdatingCashRequest,
-                                onCashRequestAction: performCashRequestAction,
-                                onOpen: { onOpenHistoryItem(item) },
-                                payRequest: targetedPayRequestForHistoryItem(item),
-                                payTitle: payTitleForHistoryItem(item),
-                                onDuplicate: onDuplicateHistoryItem.flatMap { handler in
-                                    item.normalizedType == "debt" ? { handler(item) } : nil
-                                },
-                                currentUserName: currentUserName,
-                                agreementEvidenceRequestId: agreementEvidenceRequestId(for: item)
+                    ForEach(
+                        PairThreadTimelineEntry.merge(
+                            historyOldestFirst: Array(historyItems.reversed()),
+                            messages: messages
+                        )
+                    ) { entry in
+                        switch entry {
+                        case .history(let item):
+                            if shouldRenderHistoryItem(item) {
+                                PairHistoryItemCard(
+                                    item: item,
+                                    currentUserId: currentUserId,
+                                    counterpartyName: counterpartyName,
+                                    isUpdatingCashRequest: isUpdatingCashRequest,
+                                    onCashRequestAction: performCashRequestAction,
+                                    onOpen: { onOpenHistoryItem(item) },
+                                    payRequest: targetedPayRequestForHistoryItem(item),
+                                    payTitle: payTitleForHistoryItem(item),
+                                    onDuplicate: onDuplicateHistoryItem.flatMap { handler in
+                                        item.normalizedType == "debt" ? { handler(item) } : nil
+                                    },
+                                    currentUserName: currentUserName,
+                                    agreementEvidenceRequestId: agreementEvidenceRequestId(for: item)
+                                )
+                            }
+                        case .message(let message):
+                            PairMessageBubble(
+                                message: message,
+                                isMine: message.senderId == currentUserId,
+                                onReport: message.senderId == currentUserId
+                                    ? nil
+                                    : onReportMessage.map { handler in { handler(message) } }
                             )
                         }
+                    }
+
+                    ForEach(outgoingMessages) { outgoingMessage in
+                        PairOutgoingMessageBubble(
+                            message: outgoingMessage,
+                            onRetry: { onRetryOutgoingMessage?(outgoingMessage.id) },
+                            onDiscard: { onDiscardOutgoingMessage?(outgoingMessage.id) }
+                        )
                     }
                 } else {
                     ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in

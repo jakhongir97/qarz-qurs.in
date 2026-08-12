@@ -132,6 +132,57 @@ class APIClient: ObservableObject {
          try await performRequestVoid(endpoint, method: method, body: AnyEncodable(body), headers: headers)
     }
 
+    /// §8's one multipart path (backend §6) — a method, not a parallel client:
+    /// it rides the same prepareRequest (auth, standing headers, correlation
+    /// id) and the same response pipeline as every JSON call, differing only
+    /// in how the body is encoded.
+    func uploadMultipart<T: Decodable>(
+        _ endpoint: APIEndpoints.Path,
+        fileData: Data,
+        fileName: String,
+        mimeType: String,
+        fields: [String: String] = [:]
+    ) async throws -> T {
+        let prepared = try prepareRequest(endpoint, method: "POST", body: nil)
+        var request = prepared.urlRequest
+
+        let boundary = "qq-\(UUID().uuidString)"
+        request.setValue(
+            "multipart/form-data; boundary=\(boundary)",
+            forHTTPHeaderField: "Content-Type"
+        )
+
+        var body = Data()
+        for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
+            body.append(Data("--\(boundary)\r\n".utf8))
+            body.append(Data("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".utf8))
+            body.append(Data("\(value)\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data(
+            "Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n".utf8
+        ))
+        body.append(Data("Content-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(fileData)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        request.httpBody = body
+
+        let data = try await loadRequestData(
+            PreparedRequest(
+                urlRequest: request,
+                session: prepared.session,
+                correlationID: prepared.correlationID
+            ),
+            isVoid: false
+        )
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            debugLogDecodingError(error, endpoint: endpoint)
+            throw APIError.decodingError
+        }
+    }
+
     /// Performs a request and returns the raw response bytes.
     /// Useful for binary responses (CSV/PDF) or flexible payload parsing.
     func requestData(

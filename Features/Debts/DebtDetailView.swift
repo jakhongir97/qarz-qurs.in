@@ -168,10 +168,17 @@ struct DebtDetailView: View {
         )
     }
 
+    /// §8: photos on the debt. A non-ledger attachable is write-tier.
+    @StateObject private var attachmentsModel: RecordAttachmentsModel
+
     init(scope: ScopeContext, debtId: Int) {
         self.scope = scope
         self.debtId = debtId
         _viewModel = StateObject(wrappedValue: DebtsViewModel(scope: scope))
+        _attachmentsModel = StateObject(wrappedValue: RecordAttachmentsModel(
+            attachableType: .debt,
+            attachableId: debtId
+        ))
     }
 
     var body: some View {
@@ -244,6 +251,18 @@ struct DebtDetailView: View {
                         // is working — so in the direct conversations App Review
                         // opens first, THIS is the report control a tester can
                         // find without knowing to long-press.
+                        // §8: receipt photos, party-visible, content lazy.
+                        if isPartyToThisDebt {
+                            RecordAttachmentsSection(
+                                model: attachmentsModel,
+                                performWrite: { work in
+                                    appState.performAfterIdentityVerification { work() }
+                                }
+                            )
+                            .appScreenGutter()
+                            .padding(.top, AppSpacing.large)
+                        }
+
                         // §11.1: void / correct. A live obligation never
                         // mutates in place — one side asks, the other decides —
                         // and "correct" is void-request plus §3's duplicate.

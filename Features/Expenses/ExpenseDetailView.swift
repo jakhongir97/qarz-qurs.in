@@ -19,11 +19,18 @@ struct ExpenseDetailView: View {
         self.init(scope: scope, expenseId: expense.id, seedExpense: expense)
     }
 
+    /// §8: photos on the expense. A non-ledger attachable is write-tier.
+    @StateObject private var attachmentsModel: RecordAttachmentsModel
+
     init(scope: ScopeContext, expenseId: Int, seedExpense: Expense? = nil) {
         self.scope = scope
         self.expenseId = expenseId
         self.seedExpense = seedExpense
         _viewModel = StateObject(wrappedValue: ExpensesViewModel(scope: scope))
+        _attachmentsModel = StateObject(wrappedValue: RecordAttachmentsModel(
+            attachableType: .expense,
+            attachableId: expenseId
+        ))
     }
 
     /// Tags the report for the moderator. The server defaults it to `pair`, so
@@ -134,6 +141,18 @@ struct ExpenseDetailView: View {
                                 creditorId: currentExpense.paidByUserId ?? currentExpense.creatorId,
                                 currencyCode: currentExpense.currencyCode
                             )
+                        )
+                        .appScreenGutter()
+                        .padding(.top, AppSpacing.large)
+                    }
+
+                    // §8: receipt photos, party-visible, content lazy.
+                    if isParty(to: currentExpense) {
+                        RecordAttachmentsSection(
+                            model: attachmentsModel,
+                            performWrite: { work in
+                                appState.performAfterIdentityVerification { work() }
+                            }
                         )
                         .appScreenGutter()
                         .padding(.top, AppSpacing.large)

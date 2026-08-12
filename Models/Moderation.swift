@@ -71,6 +71,8 @@ enum ReportableType: String, Codable, Hashable {
     case borrowRequest = "borrow_request"
     case group
     case user
+    /// §9 (backend §7): a pair-thread text message. UGC like every other case.
+    case message
 
     /// The reportable type behind a `GET /pairs/{pair}/history` row.
     ///

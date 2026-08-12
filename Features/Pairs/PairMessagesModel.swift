@@ -1,0 +1,343 @@
+import SwiftUI
+
+/// The 1:1 thread's text half (§9, backend §7). Per-thread, like the detail
+/// view models — messages belong to one pair.
+///
+/// Availability follows the house pattern: the first list load that meets a
+/// 404 latches the feature off for this session and the composer never
+/// renders. A block between the parties disables the composer server-side with
+/// 422 `moderation.user_blocked` — the same code, the same status, the
+/// existing contract — and the client mirrors it with the standing blocked
+/// affordance rather than minting new copy.
+@MainActor
+final class PairMessagesModel: ObservableObject {
+
+    /// An optimistic outgoing message: on screen the moment Send is tapped,
+    /// wearing its state until the server answers. The Idempotency-Key is
+    /// minted per message (not per attempt), so Retry replays one write.
+    struct OutgoingMessage: Identifiable, Hashable {
+        enum State: Hashable {
+            case sending
+            case failed(message: String)
+        }
+
+        let id: String
+        let body: String
+        let createdAt: Date
+        var state: State
+    }
+
+    @Published private(set) var messages: [PairMessage] = []
+    @Published private(set) var outgoing: [OutgoingMessage] = []
+    @Published private(set) var isUnavailable = false
+    @Published private(set) var hasLoaded = false
+    /// The parties are blocked in one direction or the other: the composer
+    /// renders disabled with the standing blocked copy.
+    @Published private(set) var isBlockedByModeration = false
+
+    private let pairId: Int
+    private let apiClient: APIClient
+    private let idempotencyStore: CashLoanIdempotencyStore
+    private let pageSize = 50
+
+    init(
+        pairId: Int,
+        apiClient: APIClient = .shared,
+        idempotencyStore: CashLoanIdempotencyStore = .shared
+    ) {
+        self.pairId = pairId
+        self.apiClient = apiClient
+        self.idempotencyStore = idempotencyStore
+    }
+
+    var composerIsAvailable: Bool {
+        !isUnavailable
+    }
+
+    func loadInitial(force: Bool = false) async {
+        guard force || !hasLoaded else { return }
+        do {
+            let page: PairMessagesPage = try await apiClient.request(
+                .pairMessages(pairId: pairId, limit: pageSize)
+            )
+            messages = page.items.sorted { $0.id < $1.id }
+            hasLoaded = true
+            isUnavailable = false
+            // Confirmed messages replace their optimistic twins.
+            let confirmedBodies = Set(messages.compactMap(\.body))
+            outgoing.removeAll { $0.state == .sending && confirmedBodies.contains($0.body) }
+        } catch {
+            if case APIError.serverError(let payload) = error, payload.status == 404 {
+                isUnavailable = true
+                hasLoaded = true
+            }
+            // Other failures: the thread's money content is the screen's job;
+            // a failed message load stays quiet and retries on next entry.
+        }
+    }
+
+    /// Optimistic: the bubble appears immediately; the write follows. One
+    /// message = one intent = one Idempotency-Key, so a retry after a timeout
+    /// replays instead of double-sending.
+    func send(body: String) async {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 1000 else { return }
+
+        let localId = UUID().uuidString
+        outgoing.append(OutgoingMessage(
+            id: localId,
+            body: trimmed,
+            createdAt: Date(),
+            state: .sending
+        ))
+        await deliver(localId: localId)
+    }
+
+    func retry(outgoingId: String) async {
+        guard let index = outgoing.firstIndex(where: { $0.id == outgoingId }) else { return }
+        outgoing[index].state = .sending
+        await deliver(localId: outgoingId)
+    }
+
+    func discard(outgoingId: String) {
+        outgoing.removeAll { $0.id == outgoingId }
+        idempotencyStore.clear(for: intent(for: outgoingId))
+    }
+
+    func reset() {
+        messages = []
+        outgoing = []
+        hasLoaded = false
+        isUnavailable = false
+        isBlockedByModeration = false
+    }
+
+    private func intent(for localId: String) -> String {
+        "pair-message|v1|\(pairId)|\(localId)"
+    }
+
+    private func deliver(localId: String) async {
+        guard let index = outgoing.firstIndex(where: { $0.id == localId }) else { return }
+        let body = outgoing[index].body
+        let intent = intent(for: localId)
+
+        do {
+            let response: APIResponse<PairMessage> = try await apiClient.request(
+                .sendPairMessage(pairId: pairId),
+                method: "POST",
+                body: ["body": body],
+                headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
+            )
+            idempotencyStore.clear(for: intent)
+            outgoing.removeAll { $0.id == localId }
+            if !messages.contains(where: { $0.id == response.data.id }) {
+                messages.append(response.data)
+            }
+            isBlockedByModeration = false
+        } catch {
+            var failureMessage = ErrorMessageResolver.visibleMessage(for: error)
+                ?? ErrorMessageResolver.fallbackMessage
+            if case APIError.serverError(let payload) = error {
+                if payload.status == 404 {
+                    isUnavailable = true
+                }
+                if payload.code == "moderation.user_blocked" {
+                    // The existing contract: a block disables the composer.
+                    isBlockedByModeration = true
+                    failureMessage = "chat_blocked_composer".localized
+                }
+                // Terminal refusals spend the key (the cash-loan discipline);
+                // network failures keep it so Retry replays.
+                switch payload.status {
+                case 403, 404, 409, 422:
+                    idempotencyStore.clear(for: intent)
+                default:
+                    break
+                }
+            }
+            if let failedIndex = outgoing.firstIndex(where: { $0.id == localId }) {
+                outgoing[failedIndex].state = .failed(message: failureMessage)
+            }
+        }
+    }
+}
+
+/// One text bubble. Mine trail, theirs lead; theirs carry Report (messages are
+/// UGC) and both carry Copy. Money bubbles keep their own richer card — the
+/// two kinds share the TIMELINE, which is the honest half of "one renderer
+/// path" available without rebuilding the money card this release.
+struct PairMessageBubble: View {
+    let message: PairMessage
+    let isMine: Bool
+    let onReport: (() -> Void)?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    var body: some View {
+        HStack {
+            if isMine { Spacer(minLength: 48) }
+
+            VStack(alignment: isMine ? .trailing : .leading, spacing: 2) {
+                Text(message.body ?? "")
+                    .font(.body)
+                    .foregroundStyle(isMine ? AppColors.onPrimary : .primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .padding(.vertical, AppSpacing.small)
+                    .background(
+                        isMine ? AppColors.primary : palette.surfaceAlt,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small)
+                    )
+
+                if let date = DateParser.parse(message.createdAt) {
+                    Text(AppDateFormat.receipt(date))
+                        .font(.caption2)
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+            .contextMenu {
+                Button {
+                    UIPasteboard.general.string = message.body
+                    AppHaptics.selection()
+                } label: {
+                    Label("copy_action".localized, systemImage: "doc.on.doc")
+                }
+                if let onReport {
+                    Button {
+                        AppHaptics.selection()
+                        onReport()
+                    } label: {
+                        Label("report_action".localized, systemImage: "flag")
+                    }
+                }
+            }
+
+            if !isMine { Spacer(minLength: 48) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// An optimistic outgoing bubble wearing its delivery state; a failure offers
+/// Retry and Discard where the bubble is.
+struct PairOutgoingMessageBubble: View {
+    let message: PairMessagesModel.OutgoingMessage
+    let onRetry: () -> Void
+    let onDiscard: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 48)
+
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(message.body)
+                    .font(.body)
+                    .foregroundStyle(AppColors.onPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .padding(.vertical, AppSpacing.small)
+                    .background(
+                        AppColors.primary.opacity(message.state == .sending ? 0.6 : 0.8),
+                        in: RoundedRectangle(cornerRadius: AppRadius.small)
+                    )
+
+                switch message.state {
+                case .sending:
+                    Text("chat_message_sending".localized)
+                        .font(.caption2)
+                        .foregroundStyle(palette.textSecondary)
+                case .failed:
+                    HStack(spacing: AppSpacing.small) {
+                        Text("chat_message_failed".localized)
+                            .font(.caption2)
+                            .foregroundStyle(palette.textSecondary)
+                        Button("retry".localized, action: onRetry)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(AppColors.primary)
+                        Button("chat_message_discard".localized, action: onDiscard)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The composer row: hidden until the server has the routes, disabled with the
+/// standing blocked copy when moderation says so.
+struct PairMessageComposer: View {
+    @Binding var draft: String
+    let isBlocked: Bool
+    let onSend: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    private var canSend: Bool {
+        !isBlocked && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        HStack(spacing: AppSpacing.small) {
+            TextField(
+                (isBlocked ? "chat_blocked_composer" : "chat_composer_prompt").localized,
+                text: $draft,
+                axis: .vertical
+            )
+            .lineLimit(1...4)
+            .disabled(isBlocked)
+            .padding(.horizontal, AppSpacing.medium)
+            .padding(.vertical, AppSpacing.small)
+            .appSurface(cornerRadius: AppRadius.medium, shadow: .none)
+
+            Button(action: onSend) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(canSend ? AppColors.primary : AppColors.textSecondary)
+            }
+            .disabled(!canSend)
+            .contentShape(Rectangle())
+            .accessibilityLabel("chat_send_message".localized)
+        }
+    }
+}
+
+/// §9's interleave: money events and text messages share ONE timeline, merged
+/// by moment. History arrives oldest-first (the section already reverses it);
+/// messages sort by id. A row missing its date sorts to the top rather than
+/// vanishing.
+enum PairThreadTimelineEntry: Identifiable {
+    case history(PairHistoryItem)
+    case message(PairMessage)
+
+    var id: String {
+        switch self {
+        case .history(let item): return "h-\(item.stableId)"
+        case .message(let message): return "m-\(message.id)"
+        }
+    }
+
+    var sortDate: Date {
+        switch self {
+        case .history(let item): return DateParser.parse(item.eventAt) ?? .distantPast
+        case .message(let message): return DateParser.parse(message.createdAt) ?? .distantPast
+        }
+    }
+
+    static func merge(
+        historyOldestFirst: [PairHistoryItem],
+        messages: [PairMessage]
+    ) -> [PairThreadTimelineEntry] {
+        let entries = historyOldestFirst.map(PairThreadTimelineEntry.history)
+            + messages.map(PairThreadTimelineEntry.message)
+        // Stable across equal dates: history before messages at the same tick,
+        // which keeps a money event above the words it prompted.
+        return entries.sorted { $0.sortDate < $1.sortDate }
+    }
+}
