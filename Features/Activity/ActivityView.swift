@@ -4,6 +4,10 @@ struct ActivityView: View {
     @StateObject private var viewModel: ActivityViewModel
     @State private var selectedFilter: ActivityFilter = .all
     @State private var quickPayRequest: ActivityQuickPayRequest?
+    /// §4 notebook: shared store + this tab's presentation state.
+    @ObservedObject private var ledgerStore = LedgerStore.shared
+    @State private var ledgerDetailEntry: PersonalLedgerEntry?
+    @State private var showLedgerCreate = false
     @State private var isExporting = false
     @State private var exportItem: ActivityExportShareItem?
     // The sheet's onDismiss is handed no item, so the URL to delete has to be held
@@ -146,6 +150,14 @@ struct ActivityView: View {
                         onAction: performCashPaymentRequestAction
                     )
 
+                    // §4: notebook entries ride the same tab, chip-marked and
+                    // outside every server-derived figure.
+                    LedgerEntriesSection(
+                        store: ledgerStore,
+                        onOpenEntry: { ledgerDetailEntry = $0 },
+                        onCreateEntry: { showLedgerCreate = true }
+                    )
+
                     ActivityContentSection(
                         isLoading: viewModel.isLoading,
                         filteredSections: filteredSections,
@@ -237,6 +249,15 @@ struct ActivityView: View {
         }
         .sheet(item: $quickPayRequest, onDismiss: reconcileAfterQuickPay) { request in
             quickPaySheet(for: request)
+        }
+        .sheet(item: $ledgerDetailEntry) { entry in
+            LedgerEntryDetailView(entryId: entry.id)
+        }
+        .sheet(isPresented: $showLedgerCreate) {
+            LedgerEntryFormView()
+        }
+        .task {
+            await ledgerStore.loadInitial()
         }
         .onReceive(NotificationCenter.default.publisher(for: .cashPaymentRequestsCreated)) { notification in
             adoptCreatedCashPaymentRequests(notification)

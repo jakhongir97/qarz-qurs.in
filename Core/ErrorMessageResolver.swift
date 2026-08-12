@@ -248,6 +248,16 @@ enum ErrorMessageResolver {
     private static func localizationKey(forServerCode code: String) -> String? {
         switch code {
 
+        // MARK: Personal ledger (backend spec §3.2)
+        case "ledger.not_editable":
+            return "error_code_ledger_not_editable"
+        case "ledger.not_voidable":
+            return "error_code_ledger_not_voidable"
+        case "ledger.settle_exceeds_amount":
+            return "error_code_ledger_settle_exceeds"
+        case "ledger.entry_terminal":
+            return "error_code_ledger_entry_terminal"
+
         // MARK: Shared API envelope
         case "unauthenticated":
             return "session_expired"

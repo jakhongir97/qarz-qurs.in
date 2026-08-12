@@ -97,6 +97,11 @@
 		6D1AE772F93F1A9FCD6FC840 /* PayFlowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A422970D4D336BF701077D88 /* PayFlowSupport.swift */; };
 		6D1DFE9CA084F40819C84851 /* DebtDetailSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63B4B170D88F7886E2BD7E82 /* DebtDetailSections.swift */; };
 		EA79F21BE7044DED8360D3DF /* APIClientHeaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF6B1B43068499187806D24 /* APIClientHeaders.swift */; };
+		C2A4DC657F88AB3A03681620 /* PersonalLedgerEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00BCA9B506793DA982B1D7FE /* PersonalLedgerEntry.swift */; };
+		DFEE8748639F03F44276EE1D /* LedgerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E101EBAFB8F851B93BD4630 /* LedgerStore.swift */; };
+		4F83AFA3A49413E7A5C1E152 /* LedgerEntryFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 302469C12B85FD65D9AE4970 /* LedgerEntryFormView.swift */; };
+		68E035BBB1658D4638A33BD8 /* LedgerEntryDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B301624CC87004EF4A1015 /* LedgerEntryDetailView.swift */; };
+		8B076BFBACA26183D0BD6678 /* LedgerSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1838C5C748AB756814262162 /* LedgerSections.swift */; };
 		E3D6F1C985E1C59C74CA1EB0 /* ReviewPromptCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE8940DB46D3D799E3E28A5 /* ReviewPromptCoordinator.swift */; };
 		6E8FB53020892859A88FA970 /* AppLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A36215C39F58B10EDEF46B0 /* AppLockManager.swift */; };
 		6E9F68D5F1EAD18421EA906E /* SessionTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36494E1289AAC41364A1A649 /* SessionTokenStore.swift */; };
@@ -225,6 +230,7 @@
 		14D8D0CD284F4515804672FE /* AgreementDocumentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8936FEB9223F458082246229 /* AgreementDocumentCard.swift */; };
 		BD9951C043DAEF7E295AB2E3 /* AgreementEntryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */; };
 		F7E7D1280573706F58D126BB /* HandoffCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986F6B694608585E91E0812F /* HandoffCompletionTests.swift */; };
+		55BDD9270F7946A049E48EA2 /* LedgerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 764AA8ECBFC2229C99B7F919 /* LedgerTests.swift */; };
 		304D8BDE0C079966593AD5EC /* ReviewPromptCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38BF1A3F51370191B477AA8B /* ReviewPromptCoordinatorTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -281,6 +287,11 @@
 		250F0E95AB3D7ABCC5D8F9A2 /* AuthScaffold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthScaffold.swift; sourceTree = "<group>"; };
 		2722F020FA7A59EB754BFB55 /* ContactsViewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsViewSupport.swift; sourceTree = "<group>"; };
 		5EF6B1B43068499187806D24 /* APIClientHeaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClientHeaders.swift; sourceTree = "<group>"; };
+		00BCA9B506793DA982B1D7FE /* PersonalLedgerEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalLedgerEntry.swift; sourceTree = "<group>"; };
+		9E101EBAFB8F851B93BD4630 /* LedgerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerStore.swift; sourceTree = "<group>"; };
+		302469C12B85FD65D9AE4970 /* LedgerEntryFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerEntryFormView.swift; sourceTree = "<group>"; };
+		A1B301624CC87004EF4A1015 /* LedgerEntryDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerEntryDetailView.swift; sourceTree = "<group>"; };
+		1838C5C748AB756814262162 /* LedgerSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerSections.swift; sourceTree = "<group>"; };
 		1FE8940DB46D3D799E3E28A5 /* ReviewPromptCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPromptCoordinator.swift; sourceTree = "<group>"; };
 		2A36215C39F58B10EDEF46B0 /* AppLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockManager.swift; sourceTree = "<group>"; };
 		2ACA19310A4C6722C6CCC315 /* BalanceSectionHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceSectionHeader.swift; sourceTree = "<group>"; };
@@ -465,6 +476,7 @@
 		8936FEB9223F458082246229 /* AgreementDocumentCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementDocumentCard.swift; sourceTree = "<group>"; };
 		A7543D389D0D76178DB39589 /* AgreementEntryButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgreementEntryButton.swift; sourceTree = "<group>"; };
 		986F6B694608585E91E0812F /* HandoffCompletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoffCompletionTests.swift; sourceTree = "<group>"; };
+		764AA8ECBFC2229C99B7F919 /* LedgerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerTests.swift; sourceTree = "<group>"; };
 		38BF1A3F51370191B477AA8B /* ReviewPromptCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPromptCoordinatorTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -527,6 +539,7 @@
 		0786F9276FEEBBD3F52A6C30 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				00BCA9B506793DA982B1D7FE /* PersonalLedgerEntry.swift */,
 				13676433A2D5EA7CAEA32165 /* Moderation.swift */,
 				34DC22ECA4A5848BAB09ED16 /* APIPagination.swift */,
 				049B4477E01FC7BD9EFA375F /* APIResponse.swift */,
@@ -615,6 +628,17 @@
 				0C4A587C081E1F93B8A0B72B /* QarzQursApp.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		27F027308D6BE25B40262AEB /* Ledger */ = {
+			isa = PBXGroup;
+			children = (
+				9E101EBAFB8F851B93BD4630 /* LedgerStore.swift */,
+				302469C12B85FD65D9AE4970 /* LedgerEntryFormView.swift */,
+				A1B301624CC87004EF4A1015 /* LedgerEntryDetailView.swift */,
+				1838C5C748AB756814262162 /* LedgerSections.swift */,
+			);
+			path = Ledger;
 			sourceTree = "<group>";
 		};
 		56886C4597F2E2A7D22514CC /* Core */ = {
@@ -720,6 +744,7 @@
 		81CAAC2920A8980C9318A8F5 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				27F027308D6BE25B40262AEB /* Ledger */,
 				810AB74573806642B5EB88A2 /* Moderation */,
 				B85D74A73321E02EE820B9DD /* ContactPhoneNormalization.swift */,
 				B99F1392697D044CAA71FB5E /* ContactsViewModel.swift */,
@@ -769,6 +794,7 @@
 				A30000000000000000000002 /* AuditFixesTests.swift */,
 				B50000000000000000000002 /* BackendContractHardeningTests.swift */,
 				986F6B694608585E91E0812F /* HandoffCompletionTests.swift */,
+				764AA8ECBFC2229C99B7F919 /* LedgerTests.swift */,
 				38BF1A3F51370191B477AA8B /* ReviewPromptCoordinatorTests.swift */,
 			);
 			path = QarzQursTests;
@@ -1058,6 +1084,11 @@
 				7B88D130072F804C0EDF47D8 /* AddMembersView.swift in Sources */,
 				B9A98D0B5B42A1AC556B9F5F /* AppEnumsModels.swift in Sources */,
 				EA79F21BE7044DED8360D3DF /* APIClientHeaders.swift in Sources */,
+				C2A4DC657F88AB3A03681620 /* PersonalLedgerEntry.swift in Sources */,
+				DFEE8748639F03F44276EE1D /* LedgerStore.swift in Sources */,
+				4F83AFA3A49413E7A5C1E152 /* LedgerEntryFormView.swift in Sources */,
+				68E035BBB1658D4638A33BD8 /* LedgerEntryDetailView.swift in Sources */,
+				8B076BFBACA26183D0BD6678 /* LedgerSections.swift in Sources */,
 				E3D6F1C985E1C59C74CA1EB0 /* ReviewPromptCoordinator.swift in Sources */,
 				6E8FB53020892859A88FA970 /* AppLockManager.swift in Sources */,
 				07E5A654259861DEF08B8C46 /* AppPreferences.swift in Sources */,
@@ -1239,6 +1270,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F7E7D1280573706F58D126BB /* HandoffCompletionTests.swift in Sources */,
+				55BDD9270F7946A049E48EA2 /* LedgerTests.swift in Sources */,
 				304D8BDE0C079966593AD5EC /* ReviewPromptCoordinatorTests.swift in Sources */,
 				072BD2E8027354E640CA0372 /* PairThreadModerationTests.swift in Sources */,
 				EAA92912FBCF555499B64BE3 /* ModerationTests.swift in Sources */,

@@ -1,0 +1,201 @@
+import Foundation
+
+/// Which way the money runs on a notebook entry, in the server's own integers
+/// (backend spec §3.1). Decoded leniently: a value this build does not know
+/// costs the direction caption, never the row.
+enum LedgerDirection: Int, Codable, Hashable, CaseIterable {
+    case theyOweMe = 1
+    case iOweThem = 2
+}
+
+/// One row of the user's private notebook (backend spec §3, Cut 1).
+///
+/// NOT an obligation: nothing here is signed, carries no acceptance document,
+/// and the named counterparty never learns the entry exists. Status semantics
+/// (spec §3.1): 1 UNCONFIRMED is the living entry; 4 SETTLED and 5 VOID are
+/// terminal; 2 CLAIM_PENDING and 3 CONVERTED belong to Cut 2 and decode here
+/// only so a flag-flipped server can never break the list.
+///
+/// Every field except `id` decodes tolerantly (`try?` per field — the §19.1
+/// rule): one bad row must never empty the notebook, and an unknown status or
+/// direction costs its caption, not the screen.
+struct PersonalLedgerEntry: Decodable, Identifiable, Hashable {
+    enum Status: Int, Hashable {
+        case unconfirmed = 1
+        case claimPending = 2
+        case converted = 3
+        case settled = 4
+        case void = 5
+    }
+
+    let id: Int
+    let counterpartyName: String?
+    let counterpartyPhone: String?
+    private let directionRaw: Int?
+    let amountMinor: Int?
+    let currency: String?
+    let settledMinor: Int?
+    let dueDate: String?
+    let note: String?
+    private let statusRaw: Int?
+    let createdAt: String?
+    let updatedAt: String?
+
+    var direction: LedgerDirection? {
+        directionRaw.flatMap(LedgerDirection.init(rawValue:))
+    }
+
+    var status: Status? {
+        statusRaw.flatMap(Status.init(rawValue:))
+    }
+
+    /// The living, act-on-able state. An UNKNOWN status is deliberately not
+    /// open: settle/void/edit against a state this build cannot name invites
+    /// 409s the user cannot interpret.
+    var isOpen: Bool {
+        status == .unconfirmed
+    }
+
+    var remainingMinor: Int {
+        max((amountMinor ?? 0) - (settledMinor ?? 0), 0)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case counterpartyName = "counterparty_name"
+        case counterpartyPhone = "counterparty_phone"
+        case directionRaw = "direction"
+        case amountMinor = "amount_minor"
+        case currency
+        case settledMinor = "settled_minor"
+        case dueDate = "due_date"
+        case note
+        case statusRaw = "status"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        counterpartyName = try? container.decodeIfPresent(String.self, forKey: .counterpartyName)
+        counterpartyPhone = try? container.decodeIfPresent(String.self, forKey: .counterpartyPhone)
+        directionRaw = try? container.decodeIfPresent(Int.self, forKey: .directionRaw)
+        amountMinor = try? container.decodeIfPresent(Int.self, forKey: .amountMinor)
+        currency = try? container.decodeIfPresent(String.self, forKey: .currency)
+        settledMinor = try? container.decodeIfPresent(Int.self, forKey: .settledMinor)
+        dueDate = try? container.decodeIfPresent(String.self, forKey: .dueDate)
+        note = try? container.decodeIfPresent(String.self, forKey: .note)
+        statusRaw = try? container.decodeIfPresent(Int.self, forKey: .statusRaw)
+        createdAt = try? container.decodeIfPresent(String.self, forKey: .createdAt)
+        updatedAt = try? container.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
+
+    init(
+        id: Int,
+        counterpartyName: String?,
+        counterpartyPhone: String? = nil,
+        direction: LedgerDirection? = .theyOweMe,
+        amountMinor: Int?,
+        currency: String? = "UZS",
+        settledMinor: Int? = 0,
+        dueDate: String? = nil,
+        note: String? = nil,
+        status: Status? = .unconfirmed,
+        createdAt: String? = nil,
+        updatedAt: String? = nil
+    ) {
+        self.id = id
+        self.counterpartyName = counterpartyName
+        self.counterpartyPhone = counterpartyPhone
+        self.directionRaw = direction?.rawValue
+        self.amountMinor = amountMinor
+        self.currency = currency
+        self.settledMinor = settledMinor
+        self.dueDate = dueDate
+        self.note = note
+        self.statusRaw = status?.rawValue
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+/// The §1.6 keyset page: `{items, has_more, total_count}`. Items decode through
+/// the lenient path; `has_more` and `total_count` tolerate absence (an older or
+/// newer server must never blank the notebook).
+struct PersonalLedgerEntriesPage: Decodable {
+    let items: [PersonalLedgerEntry]
+    let hasMore: Bool
+    let totalCount: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case items
+        case data
+        case hasMore = "has_more"
+        case totalCount = "total_count"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        items = LenientArrayDecoding.decode(PersonalLedgerEntry.self, from: container, forKey: .items)
+            ?? LenientArrayDecoding.decode(PersonalLedgerEntry.self, from: container, forKey: .data)
+            ?? []
+        hasMore = (try? container.decodeIfPresent(Bool.self, forKey: .hasMore)) ?? false
+        totalCount = try? container.decodeIfPresent(Int.self, forKey: .totalCount)
+    }
+}
+
+/// Body of `POST /me/ledger-entries` (spec §3.2). Amounts are integer minor
+/// units on this contract — the §1.8 rule for every NEW route; never the major
+/// decimal string `POST /pay` grandfathers.
+struct CreateLedgerEntryRequest: Encodable {
+    let counterpartyName: String
+    let counterpartyPhone: String?
+    let direction: Int
+    let amountMinor: Int
+    let currency: String
+    let dueDate: String?
+    let note: String?
+
+    enum CodingKeys: String, CodingKey {
+        case counterpartyName = "counterparty_name"
+        case counterpartyPhone = "counterparty_phone"
+        case direction
+        case amountMinor = "amount_minor"
+        case currency
+        case dueDate = "due_date"
+        case note
+    }
+}
+
+/// Body of `PATCH /me/ledger-entries/{id}` — any §3.1 writable field; only
+/// status-1 entries accept it (else 409 `ledger.not_editable`).
+struct UpdateLedgerEntryRequest: Encodable {
+    var counterpartyName: String?
+    var counterpartyPhone: String?
+    var direction: Int?
+    var amountMinor: Int?
+    var currency: String?
+    var dueDate: String?
+    var note: String?
+
+    enum CodingKeys: String, CodingKey {
+        case counterpartyName = "counterparty_name"
+        case counterpartyPhone = "counterparty_phone"
+        case direction
+        case amountMinor = "amount_minor"
+        case currency
+        case dueDate = "due_date"
+        case note
+    }
+}
+
+/// Body of `POST /me/ledger-entries/{id}/settle`. Nil amount = the server's
+/// default, the full remainder.
+struct SettleLedgerEntryRequest: Encodable {
+    let amountMinor: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case amountMinor = "amount_minor"
+    }
+}

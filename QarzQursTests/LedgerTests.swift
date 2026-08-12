@@ -1,0 +1,360 @@
+import XCTest
+@testable import Qarz_Qurs
+
+/// §4 Cut 1: the notebook is one-sided, phone-only, and must never be able to
+/// poison a server-derived figure or empty a screen with one bad row.
+final class LedgerDecodingTests: XCTestCase {
+
+    private func decode(_ json: String) throws -> PersonalLedgerEntry {
+        try JSONDecoder().decode(PersonalLedgerEntry.self, from: Data(json.utf8))
+    }
+
+    func testEntryDecodesTheWireShape() throws {
+        let entry = try decode("""
+        {"id":4,"counterparty_name":"Karim","counterparty_phone":"+998901112233",
+         "direction":1,"amount_minor":500000,"currency":"UZS","settled_minor":200000,
+         "due_date":"2026-09-01","note":"Osh","status":1,
+         "created_at":"2026-08-12T09:00:00Z"}
+        """)
+
+        XCTAssertEqual(entry.counterpartyName, "Karim")
+        XCTAssertEqual(entry.direction, .theyOweMe)
+        XCTAssertEqual(entry.status, .unconfirmed)
+        XCTAssertEqual(entry.remainingMinor, 300000)
+        XCTAssertTrue(entry.isOpen)
+    }
+
+    /// The §1.5 forward-compat rule: an unknown enum decodes to nil, never
+    /// throws — and an unknown status is NOT treated as open, because settle
+    /// and void against a state this build cannot name only earns a 409.
+    func testUnknownEnumsDecodeToNilAndAreNotOpen() throws {
+        let entry = try decode("""
+        {"id":5,"counterparty_name":"A","direction":97,"amount_minor":1000,
+         "currency":"UZS","status":98}
+        """)
+
+        XCTAssertNil(entry.direction)
+        XCTAssertNil(entry.status)
+        XCTAssertFalse(entry.isOpen)
+    }
+
+    /// Cut 2's statuses decode today even though nothing emits them yet, so a
+    /// flag-flipped server can never break the list.
+    func testCutTwoStatusesDecode() throws {
+        XCTAssertEqual(
+            try decode(#"{"id":6,"status":2}"#).status,
+            .claimPending
+        )
+        XCTAssertEqual(
+            try decode(#"{"id":7,"status":3}"#).status,
+            .converted
+        )
+    }
+
+    /// One malformed row must not empty the notebook (the §0.2 lenient rule).
+    func testPageDropsOnlyTheBadRow() throws {
+        let page = try JSONDecoder().decode(PersonalLedgerEntriesPage.self, from: Data("""
+        {"items":[
+            {"id":1,"counterparty_name":"Ok","amount_minor":100,"status":1},
+            {"counterparty_name":"missing id"},
+            {"id":3,"counterparty_name":"Also ok","amount_minor":300,"status":1}],
+         "has_more":true,"total_count":9}
+        """.utf8))
+
+        XCTAssertEqual(page.items.map(\.id), [1, 3])
+        XCTAssertTrue(page.hasMore)
+        XCTAssertEqual(page.totalCount, 9)
+    }
+
+    /// A server that predates keyset metadata must still list.
+    func testPageToleratesMissingPaginationMetadata() throws {
+        let page = try JSONDecoder().decode(PersonalLedgerEntriesPage.self, from: Data(
+            #"{"data":[{"id":1,"status":1}]}"#.utf8
+        ))
+        XCTAssertEqual(page.items.count, 1)
+        XCTAssertFalse(page.hasMore)
+        XCTAssertNil(page.totalCount)
+    }
+
+    func testRemainingNeverGoesNegative() throws {
+        let entry = try decode(#"{"id":8,"amount_minor":100,"settled_minor":250,"status":1}"#)
+        XCTAssertEqual(entry.remainingMinor, 0)
+    }
+}
+
+/// The one-sided form's own rules: any E.164 phone from day one (no +998
+/// restriction, ever), name and amount required, dates never inherited by a
+/// duplicate.
+final class LedgerDraftTests: XCTestCase {
+
+    private func draft(phone: String) -> LedgerEntryDraft {
+        var draft = LedgerEntryDraft()
+        draft.name = "Karim"
+        draft.amount = "1000"
+        draft.phone = phone
+        return draft
+    }
+
+    func testAnyValidE164PhoneIsAccepted() {
+        for phone in ["+998901112233", "998901112233", "+7 495 123 45 67", "+1 (415) 555-2671"] {
+            let normalized = draft(phone: phone).normalizedPhone
+            XCTAssertNotNil(normalized, phone)
+            XCTAssertEqual(normalized??.first, "+", phone)
+        }
+    }
+
+    func testEmptyPhoneIsValidAndOptional() {
+        let normalized = draft(phone: "  ").normalizedPhone
+        XCTAssertNotNil(normalized)
+        XCTAssertNil(normalized ?? nil)
+        XCTAssertTrue(draft(phone: "").isValid)
+    }
+
+    func testJunkPhoneBlocksSubmit() {
+        XCTAssertNil(draft(phone: "12").normalizedPhone)
+        XCTAssertFalse(draft(phone: "12").isValid)
+        XCTAssertNil(draft(phone: "abc123456").normalizedPhone)
+    }
+
+    func testNameAndPositiveAmountAreRequired() {
+        var noName = LedgerEntryDraft()
+        noName.amount = "1000"
+        XCTAssertFalse(noName.isValid)
+
+        var noAmount = LedgerEntryDraft()
+        noAmount.name = "Karim"
+        XCTAssertFalse(noAmount.isValid)
+
+        var zero = LedgerEntryDraft()
+        zero.name = "Karim"
+        zero.amount = "0"
+        XCTAssertFalse(zero.isValid)
+    }
+
+    func testDuplicateRebasesTheDueDateButEditKeepsIt() throws {
+        let entry = PersonalLedgerEntry(
+            id: 3,
+            counterpartyName: "Karim",
+            counterpartyPhone: "+998901112233",
+            direction: .iOweThem,
+            amountMinor: 250_000,
+            currency: "UZS",
+            settledMinor: 0,
+            dueDate: "2026-08-08",
+            note: "Osh",
+            status: .unconfirmed,
+            createdAt: "2026-08-01T00:00:00Z"
+        )
+
+        let duplicate = LedgerEntryDraft.duplicating(entry)
+        XCTAssertEqual(duplicate.name, "Karim")
+        XCTAssertEqual(duplicate.direction, .iOweThem)
+        XCTAssertEqual(duplicate.note, "Osh")
+        XCTAssertEqual(duplicate.amountMinor, 250_000)
+        // Terms copy; the source's own date does not.
+        XCTAssertNotEqual(duplicate.dueDate, "2026-08-08")
+
+        // Editing corrects THIS entry, so its date stays its own.
+        XCTAssertEqual(LedgerEntryDraft.editing(entry).dueDate, "2026-08-08")
+    }
+}
+
+/// The store's contract with the network: writes carry an Idempotency-Key
+/// header, a pre-deploy 404 is remembered as "unavailable" rather than shouted
+/// as an error, and the notebook never survives a session.
+@MainActor
+final class LedgerStoreTests: XCTestCase {
+
+    private func makeStore(
+        status: @escaping (String, String) -> Int,
+        body: @escaping (String) -> String,
+        log: LedgerRequestLog = LedgerRequestLog()
+    ) -> (LedgerStore, LedgerRequestLog, String) {
+        let suiteName = "LedgerStoreTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let tokenStore = LedgerTokenStore(token: "phone-only-token")
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let path = request.url?.path ?? ""
+            let method = request.httpMethod ?? "GET"
+            log.record(
+                path: path,
+                method: method,
+                idempotencyKey: request.value(forHTTPHeaderField: "Idempotency-Key")
+            )
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: status(path, method),
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (Data(body(path).utf8), response)
+        }
+        let store = LedgerStore(
+            apiClient: client,
+            idempotencyStore: CashLoanIdempotencyStore(defaults: defaults)
+        )
+        return (store, log, suiteName)
+    }
+
+    func testCreateSendsAnIdempotencyKeyHeader() async {
+        let (store, log, suite) = makeStore(
+            status: { _, _ in 201 },
+            body: { _ in #"{"data":{"id":1,"counterparty_name":"Karim","amount_minor":1000,"status":1}}"# }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let created = await store.create(
+            counterpartyName: "Karim",
+            counterpartyPhone: nil,
+            direction: .theyOweMe,
+            amountMinor: 1000,
+            currency: "UZS",
+            dueDate: nil,
+            note: nil
+        )
+
+        XCTAssertTrue(created)
+        XCTAssertEqual(store.entries.map(\.id), [1])
+        let key = log.entries.first { $0.method == "POST" }?.idempotencyKey
+        XCTAssertNotNil(key)
+        XCTAssertNotNil(UUID(uuidString: key ?? ""))
+    }
+
+    /// A repeated create of the SAME entry replays under one key; a different
+    /// entry mints its own. (Two taps of Save must not write two debts.)
+    func testSameEntryReusesItsKeyAndADifferentOneDoesNot() async {
+        let (store, log, suite) = makeStore(
+            status: { _, _ in 500 },
+            body: { _ in "{}" }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        for _ in 0..<2 {
+            _ = await store.create(
+                counterpartyName: "Karim", counterpartyPhone: nil, direction: .theyOweMe,
+                amountMinor: 1000, currency: "UZS", dueDate: nil, note: nil
+            )
+        }
+        _ = await store.create(
+            counterpartyName: "Karim", counterpartyPhone: nil, direction: .theyOweMe,
+            amountMinor: 2000, currency: "UZS", dueDate: nil, note: nil
+        )
+
+        let keys = log.entries.compactMap(\.idempotencyKey)
+        XCTAssertEqual(keys.count, 3)
+        // A 5xx keeps the key so the retry replays…
+        XCTAssertEqual(keys[0], keys[1])
+        // …but a genuinely different entry is a different intent.
+        XCTAssertNotEqual(keys[1], keys[2])
+    }
+
+    /// The pre-deploy server: `/me/ledger-entries` does not exist yet. That is
+    /// remembered as unavailable and shows NOTHING — never an error banner on
+    /// Home for a feature the backend has not shipped.
+    func testMissingEndpointIsUnavailableNotAnError() async {
+        let (store, _, suite) = makeStore(
+            status: { _, _ in 404 },
+            body: { _ in #"{"message":"Not Found"}"# }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+
+        XCTAssertTrue(store.isUnavailable)
+        XCTAssertNil(store.errorMessage)
+        XCTAssertTrue(store.entries.isEmpty)
+    }
+
+    func testLoadKeepsOnlyOpenEntriesInTheOpenProjection() async {
+        let (store, _, suite) = makeStore(
+            status: { _, _ in 200 },
+            body: { _ in """
+            {"items":[
+                {"id":1,"counterparty_name":"Open","amount_minor":100,"status":1},
+                {"id":2,"counterparty_name":"Settled","amount_minor":100,"status":4},
+                {"id":3,"counterparty_name":"Void","amount_minor":100,"status":5}],
+             "has_more":false}
+            """ }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+
+        XCTAssertEqual(store.entries.count, 3)
+        XCTAssertEqual(store.openEntries.map(\.id), [1])
+        XCTAssertEqual(store.settledEntries.map(\.id), [2])
+    }
+
+    /// The notebook is one user's private data: session end wipes it.
+    func testResetClearsEverything() async {
+        let (store, _, suite) = makeStore(
+            status: { _, _ in 200 },
+            body: { _ in #"{"items":[{"id":1,"amount_minor":100,"status":1}],"has_more":true}"# }
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        await store.loadInitial()
+        XCTAssertFalse(store.entries.isEmpty)
+
+        store.reset()
+
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertFalse(store.hasLoaded)
+        XCTAssertFalse(store.hasMore)
+        XCTAssertNil(store.errorMessage)
+    }
+}
+
+/// Lock-guarded because the transport closure is not main-actor isolated.
+private final class LedgerRequestLog: @unchecked Sendable {
+    struct Entry {
+        let path: String
+        let method: String
+        let idempotencyKey: String?
+    }
+
+    private let lock = NSLock()
+    private var storage: [Entry] = []
+
+    func record(path: String, method: String, idempotencyKey: String?) {
+        lock.lock()
+        defer { lock.unlock() }
+        storage.append(Entry(path: path, method: method, idempotencyKey: idempotencyKey))
+    }
+
+    var entries: [Entry] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+}
+
+private final class LedgerTokenStore: SessionTokenStore {
+    private var token: String?
+    private let lock = NSLock()
+
+    var isLoggedIn: Bool { getToken() != nil }
+
+    init(token: String?) {
+        self.token = token
+    }
+
+    func saveToken(_ token: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        self.token = token
+        return true
+    }
+
+    func getToken() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return token
+    }
+
+    func clearToken() {
+        lock.lock()
+        defer { lock.unlock() }
+        token = nil
+    }
+}

@@ -101,6 +101,10 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
     case agreementDocument = "agreement-document"
     case agreementDocumentUnsigned = "agreement-document-unsigned"
     case phoneOnlySession = "phone-only-session"
+    case ledgerEntryOpen = "ledger-entry-open"
+    case ledgerEntryPartSettled = "ledger-entry-part-settled"
+    case ledgerEntrySettled = "ledger-entry-settled"
+    case ledgerCreateForm = "ledger-create-form"
 
     static var showcaseRoutes: [DebugUIStateRoute] {
         [
@@ -202,7 +206,11 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             .groupChatEmptyThread,
             .agreementDocument,
             .agreementDocumentUnsigned,
-            .phoneOnlySession
+            .phoneOnlySession,
+            .ledgerEntryOpen,
+            .ledgerEntryPartSettled,
+            .ledgerEntrySettled,
+            .ledgerCreateForm
         ]
     }
 
@@ -410,6 +418,14 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_agreement_document_unsigned_title".localized
         case .phoneOnlySession:
             return "Phone-only session"
+        case .ledgerEntryOpen:
+            return "Notebook \u{00b7} Open"
+        case .ledgerEntryPartSettled:
+            return "Notebook \u{00b7} Part-settled"
+        case .ledgerEntrySettled:
+            return "Notebook \u{00b7} Settled"
+        case .ledgerCreateForm:
+            return "Notebook \u{00b7} New entry"
         }
     }
 
@@ -615,6 +631,14 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_agreement_document_unsigned_subtitle".localized
         case .phoneOnlySession:
             return "Read tier \u{00b7} every tab renders, writes raise MyID"
+        case .ledgerEntryOpen:
+            return "One-sided entry, nothing settled yet"
+        case .ledgerEntryPartSettled:
+            return "Partial repayment recorded"
+        case .ledgerEntrySettled:
+            return "Terminal by payment \u{00b7} no actions offered"
+        case .ledgerCreateForm:
+            return "The phone-only create form"
         }
     }
 
@@ -698,6 +722,8 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "doc.text"
         case .phoneOnlySession:
             return "person.badge.shield.checkmark"
+        case .ledgerEntryOpen, .ledgerEntryPartSettled, .ledgerEntrySettled, .ledgerCreateForm:
+            return "text.book.closed"
         }
     }
 }
@@ -1054,6 +1080,14 @@ private struct DebugUIStateScene: View {
             DebugAgreementDocumentStateView(signed: false)
         case .phoneOnlySession:
             DebugPhoneOnlySessionStateView()
+        case .ledgerEntryOpen:
+            DebugLedgerEntryStateView(kind: .open)
+        case .ledgerEntryPartSettled:
+            DebugLedgerEntryStateView(kind: .partSettled)
+        case .ledgerEntrySettled:
+            DebugLedgerEntryStateView(kind: .settled)
+        case .ledgerCreateForm:
+            DebugLedgerCreateFormStateView()
         }
     }
 }
@@ -1075,6 +1109,37 @@ private struct DebugPhoneOnlySessionStateView: View {
     var body: some View {
         MainTabView()
             .environmentObject(appState)
+    }
+}
+
+/// The three states a §4 notebook entry can be seen in (§13's rig lane).
+private enum DebugLedgerEntryKind {
+    case open
+    case partSettled
+    case settled
+}
+
+@MainActor
+private struct DebugLedgerEntryStateView: View {
+    let kind: DebugLedgerEntryKind
+    @StateObject private var store: LedgerStore
+
+    init(kind: DebugLedgerEntryKind) {
+        self.kind = kind
+        _store = StateObject(wrappedValue: DebugUIStateFixtures.ledgerStore(kind: kind))
+    }
+
+    var body: some View {
+        LedgerEntryDetailView(entryId: 1, store: store)
+    }
+}
+
+@MainActor
+private struct DebugLedgerCreateFormStateView: View {
+    @StateObject private var store = DebugUIStateFixtures.ledgerStore(kind: .open)
+
+    var body: some View {
+        LedgerEntryFormView(store: store)
     }
 }
 
@@ -4632,6 +4697,44 @@ private enum DebugUIStateFixtures {
 
     static func allocationLabel(for allocation: PayAllocation) -> String {
         PayFlowTargetSupport.targetDescription(for: allocation)
+    }
+
+    /// A ledger store seeded offline: the transport refuses everything, so the
+    /// rig can never reach the network, and the entry list is injected as the
+    /// decoded fixture the screen renders.
+    @MainActor
+    static func ledgerStore(kind: DebugLedgerEntryKind) -> LedgerStore {
+        let tokenStore = DebugPhoneOnlyTokenStore()
+        _ = tokenStore.saveToken("debug-ledger-token")
+        let client = APIClient(tokenStore: tokenStore) { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+        let store = LedgerStore(apiClient: client)
+        let json: String
+        switch kind {
+        case .open:
+            json = """
+            {"id":1,"counterparty_name":"Karim aka","counterparty_phone":"+998901112233",
+             "direction":1,"amount_minor":50000000,"currency":"UZS","settled_minor":0,
+             "due_date":"2026-09-01","note":"Do\u{2018}kon uchun","status":1,
+             "created_at":"2026-08-01T09:00:00Z"}
+            """
+        case .partSettled:
+            json = """
+            {"id":1,"counterparty_name":"Karim aka","counterparty_phone":"+998901112233",
+             "direction":1,"amount_minor":50000000,"currency":"UZS","settled_minor":20000000,
+             "due_date":"2026-09-01","note":"Do\u{2018}kon uchun","status":1,
+             "created_at":"2026-08-01T09:00:00Z"}
+            """
+        case .settled:
+            json = """
+            {"id":1,"counterparty_name":"Karim aka","direction":1,
+             "amount_minor":50000000,"currency":"UZS","settled_minor":50000000,
+             "status":4,"created_at":"2026-08-01T09:00:00Z"}
+            """
+        }
+        store.adoptForDebug([decode(json) as PersonalLedgerEntry])
+        return store
     }
 
     @MainActor

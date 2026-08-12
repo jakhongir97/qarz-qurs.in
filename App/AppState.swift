@@ -1124,6 +1124,9 @@ class AppState: ObservableObject {
     private func resetSessionScopedCaches() {
         GroupsViewModel.clearCache()
         PairsViewModel.clearCache()
+        // The notebook is one user's private data; it must not survive into
+        // the next session (§4).
+        LedgerStore.shared.reset()
         // Not a cache but session-scoped all the same: the mute/archive sets are
         // stored under unnamespaced device-wide keys.
         PairChatLocalStateStore.shared.clearForSessionEnd()

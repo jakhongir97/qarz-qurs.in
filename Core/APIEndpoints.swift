@@ -208,6 +208,15 @@ struct APIEndpoints {
         /// Pending cash handovers where the caller is payer or receiver. The
         /// backend caps `per_page` at 100 and returns standard pagination.
         case meCashPaymentRequests(page: Int? = nil, perPage: Int? = nil)
+        /// The user's private notebook (backend spec §3, Cut 1). Phone-only
+        /// tier: mounted OUTSIDE `identity.verified` — the whole point of the
+        /// feature is working before MyID. Keyset pagination per spec §1.6
+        /// (`limit` ≤ 100, `before_id` cursor); `status` filters as a CSV of
+        /// the §3.1 integers.
+        case meLedgerEntries(statuses: [Int]? = nil, limit: Int? = nil, beforeId: Int? = nil)
+        case meLedgerEntry(id: Int)
+        case settleLedgerEntry(id: Int)
+        case voidLedgerEntry(id: Int)
         case updateName
         case deleteAccount
         // GET /users is a *search* route, never a directory dump. Its controller
@@ -412,6 +421,10 @@ struct APIEndpoints {
             case .me: return "/me"
             case .meBalances: return "/me/balances"
             case .meCashPaymentRequests: return "/me/cash-payment-requests"
+            case .meLedgerEntries: return "/me/ledger-entries"
+            case .meLedgerEntry(let id): return "/me/ledger-entries/\(id)"
+            case .settleLedgerEntry(let id): return "/me/ledger-entries/\(id)/settle"
+            case .voidLedgerEntry(let id): return "/me/ledger-entries/\(id)/void"
             case .updateName: return "/me/name"
             case .deleteAccount: return "/me"
             case .users(_, _, _): return "/users"
@@ -553,6 +566,21 @@ struct APIEndpoints {
                     page: page,
                     perPage: perPage.map { min($0, 100) }
                 )
+            case .meLedgerEntries(let statuses, let limit, let beforeId):
+                var items: [URLQueryItem] = []
+                if let statuses, !statuses.isEmpty {
+                    items.append(URLQueryItem(
+                        name: "status",
+                        value: statuses.map(String.init).joined(separator: ",")
+                    ))
+                }
+                if let limit, limit > 0 {
+                    items.append(URLQueryItem(name: "limit", value: "\(min(limit, 100))"))
+                }
+                if let beforeId, beforeId > 0 {
+                    items.append(URLQueryItem(name: "before_id", value: "\(beforeId)"))
+                }
+                return items
             case .users(let search, let page, let perPage):
                 // `search` goes on the wire verbatim apart from the trim the
                 // controller itself performs (UsersListController.php:34). We do not

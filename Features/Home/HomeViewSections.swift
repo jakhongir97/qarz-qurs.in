@@ -428,6 +428,10 @@ struct HomeRecentActivitiesSection: View {
     let onPayNow: (HomeQuickPayRequest) -> Void
     var onRetry: (() -> Void)? = nil
     var onCreateDebt: (() -> Void)? = nil
+    /// §4's empty-state rewrite: the zero-coverage first run offers "write your
+    /// first entry" — a path that works with no counterparty installed and no
+    /// MyID — beside the invite-shaped one.
+    var onWriteFirstLedgerEntry: (() -> Void)? = nil
 
     @Environment(\.mainTabRouter) private var mainTabRouter
 
@@ -460,13 +464,32 @@ struct HomeRecentActivitiesSection: View {
                 // An empty ledger is exactly where the app's core job must be
                 // offered: copy promising content "as you use Qarz-Qurs" with no
                 // way to use it is what made the first launch a dead end.
-                AppEmptyState(
-                    systemImage: "clock",
-                    title: "no_activity".localized,
-                    subtitle: "no_activity_desc".localized,
-                    actionTitle: onCreateDebt == nil ? nil : "home_record_first_debt".localized,
-                    action: onCreateDebt
-                )
+                VStack(spacing: 0) {
+                    AppEmptyState(
+                        systemImage: "clock",
+                        title: "no_activity".localized,
+                        subtitle: "ledger_empty_first_run_subtitle".localized,
+                        actionTitle: onWriteFirstLedgerEntry == nil
+                            ? nil
+                            : "ledger_write_first_entry".localized,
+                        action: onWriteFirstLedgerEntry
+                    )
+
+                    // The two-sided path stays offered, second: it needs a
+                    // counterparty on the app, which the first-run user this
+                    // state exists for usually does not have.
+                    if let onCreateDebt {
+                        Button(action: onCreateDebt) {
+                            Text("home_record_first_debt".localized)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(AppColors.primary)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, AppSpacing.small)
+                    }
+                }
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
                 // Rows and error are NOT mutually exclusive. Pay and receive are two
@@ -555,6 +578,11 @@ struct HomeNewDebtCounterpartyPicker: View {
     var onRetry: (() -> Void)? = nil
     let onSelect: (HomeContactSummary) -> Void
     let onStartChat: () -> Void
+    /// §4: the notebook path — "someone not on Qarz-Qurs yet". First-class,
+    /// phone-only, and rendered FIRST for a read-only session, where it is the
+    /// one row that works without MyID.
+    var onCreateLedgerEntry: (() -> Void)? = nil
+    var showsLedgerRowFirst: Bool = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -592,6 +620,10 @@ struct HomeNewDebtCounterpartyPicker: View {
 
     @ViewBuilder
     private var content: some View {
+        if showsLedgerRowFirst {
+            ledgerEntryRow
+        }
+
         if isLoading && contacts.isEmpty {
             HomeSectionLoadingRow(title: "loading_direct_chats".localized)
         } else if let errorMessage, contacts.isEmpty {
@@ -640,6 +672,51 @@ struct HomeNewDebtCounterpartyPicker: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+
+        if !showsLedgerRowFirst {
+            ledgerEntryRow
+        }
+    }
+
+    /// The one-sided form's front door. Deliberately styled as a full row card
+    /// — this is a first-class way to record a debt, not a fallback link.
+    @ViewBuilder
+    private var ledgerEntryRow: some View {
+        if let onCreateLedgerEntry {
+            Button {
+                AppHaptics.selection()
+                onCreateLedgerEntry()
+            } label: {
+                HStack(spacing: AppSpacing.medium) {
+                    Image(systemName: "text.book.closed")
+                        .font(.title3)
+                        .foregroundStyle(AppColors.primary)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("ledger_picker_row_title".localized)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text("ledger_picker_row_subtitle".localized)
+                            .font(.caption)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppColors.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .padding(AppSpacing.medium)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            .accessibilityElement(children: .combine)
         }
     }
 

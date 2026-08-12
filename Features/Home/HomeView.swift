@@ -25,6 +25,11 @@ struct HomeView: View {
     @State private var pendingNewDebtTarget: HomeNewDebtTarget?
     @State private var newDebtTarget: HomeNewDebtTarget?
     @State private var opensContactsAfterNewDebtPicker = false
+    /// §4 notebook: the shared store plus this screen's presentation state.
+    @ObservedObject private var ledgerStore = LedgerStore.shared
+    @State private var ledgerDetailEntry: PersonalLedgerEntry?
+    @State private var showLedgerCreate = false
+    @State private var opensLedgerEntryAfterNewDebtPicker = false
     // Toggled on each "+" tap so the create glyph bounces (iOS 17+), giving the
     // primary creation gesture the same tactile-visual confirmation the keypad gets.
     @State private var newDebtTapCount = 0
@@ -258,6 +263,15 @@ struct HomeView: View {
 
                     frequentContactsSection
 
+                    // §4: the private notebook, merged client-side and clearly
+                    // marked. Never part of any server-derived total above.
+                    LedgerEntriesSection(
+                        store: ledgerStore,
+                        onOpenEntry: { ledgerDetailEntry = $0 },
+                        onCreateEntry: { showLedgerCreate = true },
+                        maxRows: 4
+                    )
+
                     HomeRecentActivitiesSection(
                         items: recentActivityEntries,
                         isLoading: viewModel.isLoadingActivity,
@@ -265,7 +279,8 @@ struct HomeView: View {
                         errorPayload: activityErrorPayload,
                         onPayNow: presentQuickPay,
                         onRetry: retryActivityLoad,
-                        onCreateDebt: presentNewDebtPicker
+                        onCreateDebt: presentNewDebtPicker,
+                        onWriteFirstLedgerEntry: { showLedgerCreate = true }
                     )
                 }
                 .appScreenGutter(top: true)
@@ -376,16 +391,25 @@ struct HomeView: View {
                 errorPayload: pairsViewModel.errorPayload,
                 onRetry: retryPairsLoad,
                 onSelect: { contact in
-                    pendingNewDebtTarget = HomeNewDebtTarget(
-                        pairId: contact.pairId,
-                        displayName: contact.displayName
-                    )
-                    showNewDebtPicker = false
+                    // A two-sided debt is a write: the tap meets the MyID sheet
+                    // on a read-only session (the picker no longer pre-gates).
+                    appState.performAfterIdentityVerification {
+                        pendingNewDebtTarget = HomeNewDebtTarget(
+                            pairId: contact.pairId,
+                            displayName: contact.displayName
+                        )
+                        showNewDebtPicker = false
+                    }
                 },
                 onStartChat: {
                     opensContactsAfterNewDebtPicker = true
                     showNewDebtPicker = false
-                }
+                },
+                onCreateLedgerEntry: {
+                    opensLedgerEntryAfterNewDebtPicker = true
+                    showNewDebtPicker = false
+                },
+                showsLedgerRowFirst: appState.identityTier == .readOnly
             )
         }
         .sheet(item: $newDebtTarget, onDismiss: handleNewDebtDismiss) { target in
@@ -395,6 +419,12 @@ struct HomeView: View {
             )
         }
         .sheet(isPresented: $showDebugQuickPaySheet, content: debugQuickPaySheet)
+        .sheet(item: $ledgerDetailEntry) { entry in
+            LedgerEntryDetailView(entryId: entry.id)
+        }
+        .sheet(isPresented: $showLedgerCreate) {
+            LedgerEntryFormView()
+        }
     }
 
     /// Records a debt straight against a known contact (the Home contact-strip
@@ -409,14 +439,15 @@ struct HomeView: View {
     }
 
     private func presentNewDebtPicker() {
-        appState.performAfterIdentityVerification {
-            // A cold Home may not have the partner list yet; the picker must not open
-            // on an empty roster the user actually has.
-            if pairsViewModel.pairs.isEmpty, !pairsViewModel.isLoading {
-                retryPairsLoad()
-            }
-            showNewDebtPicker = true
+        // The picker itself opens for every session (§4): its notebook row is
+        // the phone-only path and MUST be reachable without MyID. Selecting a
+        // real counterparty re-gates below, so the write tier is intact.
+        // A cold Home may not have the partner list yet; the picker must not
+        // open on an empty roster the user actually has.
+        if pairsViewModel.pairs.isEmpty, !pairsViewModel.isLoading {
+            retryPairsLoad()
         }
+        showNewDebtPicker = true
     }
 
     private func handleNewDebtPickerDismiss() {
@@ -426,6 +457,9 @@ struct HomeView: View {
         } else if opensContactsAfterNewDebtPicker {
             opensContactsAfterNewDebtPicker = false
             showContacts = true
+        } else if opensLedgerEntryAfterNewDebtPicker {
+            opensLedgerEntryAfterNewDebtPicker = false
+            showLedgerCreate = true
         }
     }
 
@@ -514,15 +548,16 @@ struct HomeView: View {
 
     @MainActor
     private func loadHomeContent(forceRefresh: Bool) async {
+        async let ledgerTask: Void = ledgerStore.loadInitial(force: forceRefresh)
         async let obligationsTask: Void = viewModel.fetchRecentObligations(limit: 8, forceRefresh: forceRefresh)
         // Pairs are a read too: fetched for every non-suspended session since
         // the read-tier ungate, not just verified ones.
         guard appState.identityAccessState != .accountRestricted else {
-            await obligationsTask
+            _ = await (obligationsTask, ledgerTask)
             return
         }
         async let pairsTask: Void = pairsViewModel.fetchPairs(forceRefresh: forceRefresh)
-        _ = await (obligationsTask, pairsTask)
+        _ = await (obligationsTask, pairsTask, ledgerTask)
     }
 
     private func handleQuickPayDismiss() {
